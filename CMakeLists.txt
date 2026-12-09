@@ -1,0 +1,134 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(KnowledgeFlow VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# 自动 moc/uic/rcc（AUTOUIC 暂未用到，先只开 moc）
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_AUTOUIC OFF)
+
+# --- 警告基线（ENGINEERING_RULES：CI 门禁必须 0 warning） ---
+if(MSVC)
+    add_compile_options(/W4 /permissive-)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+# 出口设置：统一到出口头文件再开（A01 尚无导出类）
+# set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+
+# ---------------------------------------------------------------
+# kf_core：Domain + Application + Infrastructure（无 GUI 依赖）
+# ---------------------------------------------------------------
+add_library(kf_core STATIC
+    src/Domain/AppError.h
+    src/Domain/AppPaths.h
+    src/Domain/AppPaths.cpp
+    src/Domain/Subject.h
+    src/Application/SubjectService.h
+    src/Application/SubjectService.cpp
+    src/Infrastructure/Config.h
+    src/Infrastructure/Config.cpp
+    src/Infrastructure/Database.h
+    src/Infrastructure/Database.cpp
+    src/Infrastructure/Logger.h
+    src/Infrastructure/Logger.cpp
+    src/Infrastructure/SubjectRepository.h
+    src/Infrastructure/SubjectRepository.cpp
+)
+target_include_directories(kf_core PUBLIC src)
+find_package(Qt6 REQUIRED COMPONENTS Core Sql)
+target_link_libraries(kf_core PUBLIC Qt6::Core Qt6::Sql)
+
+# ---------------------------------------------------------------
+# kf_presentation：Presentation 层（Widgets，静态库便于 UI 测试复用）
+# ---------------------------------------------------------------
+add_library(kf_presentation STATIC
+    src/Presentation/Theme.h
+    src/Presentation/Theme.cpp
+    src/Presentation/MainWindow.h
+    src/Presentation/MainWindow.cpp
+    src/Presentation/pages/HomePage.h
+    src/Presentation/pages/HomePage.cpp
+    src/Presentation/pages/PlaceholderPage.h
+    src/Presentation/pages/PlaceholderPage.cpp
+    src/Presentation/pages/SubjectsPage.h
+    src/Presentation/pages/SubjectsPage.cpp
+    src/Presentation/dialogs/SubjectDialog.h
+    src/Presentation/dialogs/SubjectDialog.cpp
+)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+target_link_libraries(kf_presentation PUBLIC kf_core Qt6::Widgets)
+
+# ---------------------------------------------------------------
+# knowledgeflow：可执行
+# ---------------------------------------------------------------
+add_executable(knowledgeflow MACOSX_BUNDLE
+    src/Presentation/main.cpp
+)
+target_link_libraries(knowledgeflow PRIVATE kf_presentation Qt6::Widgets)
+
+# Bundle / 版本信息（发包用；Windows RC 版本资源随 C10 完善）
+set_target_properties(knowledgeflow PROPERTIES
+    OUTPUT_NAME "KnowledgeFlow"
+    MACOSX_BUNDLE_BUNDLE_NAME "KnowledgeFlow"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "cn.immerzu.knowledgeflow"
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+)
+
+# macOS Bundle 信息（Windows RC 版本资源留给 A13 前置批次）
+if(APPLE)
+    set_target_properties(knowledgeflow PROPERTIES
+        MACOSX_BUNDLE_BUNDLE_NAME "KnowledgeFlow"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "cn.immerzu.knowledgeflow"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0")
+endif()
+
+# ---------------------------------------------------------------
+# kf_tests：冒烟测试（Qt Test + CTest）
+# ---------------------------------------------------------------
+enable_testing()
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+add_executable(kf_tests
+    src/tests/test_smoke.cpp
+)
+target_link_libraries(kf_tests PRIVATE kf_core Qt6::Test Qt6::Widgets)
+
+add_test(NAME kf_smoke COMMAND kf_tests)
+
+# ---------------------------------------------------------------
+# kf_db_tests：数据库层测试（A02）
+# ---------------------------------------------------------------
+add_executable(kf_db_tests
+    src/tests/test_database.cpp
+)
+target_link_libraries(kf_db_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_database COMMAND kf_db_tests)
+
+# ---------------------------------------------------------------
+# kf_ui_tests：主窗口导航（A03）
+# ---------------------------------------------------------------
+add_executable(kf_ui_tests
+    src/tests/test_ui.cpp
+)
+target_link_libraries(kf_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets)
+
+add_test(NAME kf_ui COMMAND kf_ui_tests)
+
+# ---------------------------------------------------------------
+# kf_subject_tests：主题管理用例与页面（A04）
+# ---------------------------------------------------------------
+add_executable(kf_subject_tests
+    src/tests/test_subjects.cpp
+)
+target_link_libraries(kf_subject_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets)
+
+add_test(NAME kf_subjects COMMAND kf_subject_tests)

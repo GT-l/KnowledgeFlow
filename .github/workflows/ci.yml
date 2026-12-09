@@ -1,0 +1,93 @@
+name: CI
+
+# D1 决策：双平台编译门禁（编译 + Qt Test）。
+# D18 ③：打包管线提前 —— 每次 push 产出双平台安装包 artifact；打 tag（v*）自动创建 Release。
+# CI 不替代跨平台 UI 验收 —— 文件对话框 / DPI / 退出清理在 A13 人工验证。
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6.9.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.3'
+          archives: 'qtbase'
+          cache: true
+
+      - name: Configure (CMake + Ninja)
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --parallel
+
+      - name: Tests (CTest)
+        shell: bash
+        run: ctest --test-dir build --output-on-failure --timeout 120
+
+      # ---- macOS 打包（D18 ③）----
+      - name: Package macOS (DMG)
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          VERSION=$(sed -nE 's/^project\(KnowledgeFlow VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          "$QT_ROOT_DIR/bin/macdeployqt" build/KnowledgeFlow.app -no-strip
+          mkdir -p dist
+          hdiutil create -volname "KnowledgeFlow $VERSION" \
+            -srcfolder build/KnowledgeFlow.app -ov -format UDZO \
+            "dist/KnowledgeFlow-$VERSION-macOS-arm64.dmg"
+
+      # ---- Windows 打包（D18 ③；正式安装器随 C10，先发便携 zip）----
+      - name: Package Windows (portable zip)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          VERSION=$(sed -nE 's/^project\(KnowledgeFlow VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          "$QT_ROOT_DIR/bin/windeployqt" --release --no-translations \
+            --no-system-d3d-compiler --no-opengl-sw build/knowledgeflow.exe
+          mkdir -p "dist/KnowledgeFlow-$VERSION-Windows-x64"
+          cp build/knowledgeflow.exe "dist/KnowledgeFlow-$VERSION-Windows-x64/"
+          cp build/*.dll "dist/KnowledgeFlow-$VERSION-Windows-x64/" 2>/dev/null || true
+          (cd dist && 7z a "KnowledgeFlow-$VERSION-Windows-x64.zip" \
+            "KnowledgeFlow-$VERSION-Windows-x64")
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: KnowledgeFlow-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    # Pixora 模式：tag 触发 → 自动建 Release 附双平台包。tag 与版本号需一致（v0.1.0 ↔ 0.1.0）。
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build]  # 矩阵展开后两个平台构建+测试都通过才发版
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

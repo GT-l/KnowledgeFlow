@@ -1,0 +1,245 @@
+#include "SubjectsPage.h"
+
+#include "../Theme.h"
+#include "../dialogs/SubjectDialog.h"
+#include "../../Application/SubjectService.h"
+
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QVBoxLayout>
+
+namespace kf
+{
+namespace presentation
+{
+
+SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent)
+    : QWidget(parent), m_service(service)
+{
+    auto *lay = new QVBoxLayout(this);
+    lay->setContentsMargins(32, 28, 32, 28);
+    lay->setSpacing(Theme::spacingUnit() * 2);
+
+    auto *title = new QLabel(QStringLiteral("学习主题"), this);
+    title->setObjectName(QStringLiteral("pageTitle"));
+    title->setFont(Theme::fontTitle());
+    lay->addWidget(title);
+
+    auto *subtitle = new QLabel(
+        QStringLiteral("创建与管理学习主题；资料采集与知识整理将在后续批次接入。"), this);
+    subtitle->setObjectName(QStringLiteral("pageSubtitle"));
+    lay->addWidget(subtitle);
+
+    m_list = new QListWidget(this);
+    m_list->setMinimumHeight(260);
+    lay->addWidget(m_list, 1);
+
+    auto *btnRow = new QHBoxLayout();
+    m_createBtn = new QPushButton(QStringLiteral("新建主题"), this);
+    m_createBtn->setObjectName(QStringLiteral("primary"));
+    m_editBtn = new QPushButton(QStringLiteral("编辑"), this);
+    m_pauseResumeBtn = new QPushButton(QStringLiteral("暂停"), this);
+    m_archiveBtn = new QPushButton(QStringLiteral("归档"), this);
+    m_deleteBtn = new QPushButton(QStringLiteral("删除"), this);
+    for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+        b->setEnabled(false); // 无选中时禁用（真实行为，不摆样子）
+
+    btnRow->addWidget(m_createBtn);
+    btnRow->addWidget(m_editBtn);
+    btnRow->addWidget(m_pauseResumeBtn);
+    btnRow->addWidget(m_archiveBtn);
+    btnRow->addWidget(m_deleteBtn);
+    btnRow->addStretch(1);
+    lay->addLayout(btnRow);
+
+    m_errorLabel = new QLabel(this);
+    m_errorLabel->setObjectName(QStringLiteral("hint"));
+    m_errorLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
+    m_errorLabel->setWordWrap(true);
+    m_errorLabel->hide();
+    lay->addWidget(m_errorLabel);
+
+    connect(m_createBtn, &QPushButton::clicked, this, &SubjectsPage::onCreateClicked);
+    connect(m_editBtn, &QPushButton::clicked, this, &SubjectsPage::onEditClicked);
+    connect(m_pauseResumeBtn, &QPushButton::clicked, this, &SubjectsPage::onPauseResumeClicked);
+    connect(m_archiveBtn, &QPushButton::clicked, this, &SubjectsPage::onArchiveClicked);
+    connect(m_deleteBtn, &QPushButton::clicked, this, &SubjectsPage::onDeleteClicked);
+    connect(m_list, &QListWidget::itemSelectionChanged, this, [this] {
+        const bool hasSel = !m_list->selectedItems().isEmpty();
+        for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+            b->setEnabled(hasSel);
+        if (hasSel)
+        {
+            bool ok = false;
+            const qint64 id = selectedSubjectId(&ok);
+            if (ok)
+            {
+                domain::Subject s;
+                if (m_service && m_service->findById(id, &s).isOk())
+                {
+                    m_pauseResumeBtn->setText(
+                        s.status == domain::SubjectStatus::Active
+                            ? QStringLiteral("暂停") : QStringLiteral("恢复"));
+                }
+            }
+        }
+    });
+
+    refresh();
+}
+
+void SubjectsPage::refresh()
+{
+    if (!m_service)
+        return;
+    QList<domain::Subject> subjects;
+    const domain::AppError err = m_service->list(&subjects);
+    if (!err.isOk())
+    {
+        showError(err.userMessage());
+        return;
+    }
+    m_list->clear();
+    for (const domain::Subject &s : subjects)
+    {
+        m_list->addItem(QStringLiteral("%1  ·  %2")
+            .arg(s.name, domain::subjectStatusToString(s.status)));
+    }
+}
+
+void SubjectsPage::openCreateDialog()
+{
+    onCreateClicked();
+}
+
+void SubjectsPage::onCreateClicked()
+{
+    if (!m_service)
+        return;
+    SubjectDialog dlg(m_service, nullptr, this);
+    if (dlg.exec() == QDialog::Accepted)
+    {
+        refresh();
+        emit dataChanged();
+    }
+}
+
+void SubjectsPage::onEditClicked()
+{
+    bool ok = false;
+    const qint64 id = selectedSubjectId(&ok);
+    domain::Subject s;
+    if (!ok || !m_service->findById(id, &s).isOk())
+        return;
+    SubjectDialog dlg(m_service, &s, this);
+    if (dlg.exec() == QDialog::Accepted)
+    {
+        refresh();
+        emit dataChanged();
+    }
+}
+
+void SubjectsPage::onPauseResumeClicked()
+{
+    bool ok = false;
+    const qint64 id = selectedSubjectId(&ok);
+    if (!ok)
+        return;
+    domain::Subject s;
+    if (!m_service->findById(id, &s).isOk())
+        return;
+
+    const domain::AppError err =
+        (s.status == domain::SubjectStatus::Active) ? m_service->pause(id)
+                                                    : m_service->resume(id);
+    if (!err.isOk())
+    {
+        showError(err.userMessage());
+        return;
+    }
+    refresh();
+    emit dataChanged();
+}
+
+void SubjectsPage::onArchiveClicked()
+{
+    bool ok = false;
+    const qint64 id = selectedSubjectId(&ok);
+    if (!ok)
+        return;
+    const domain::AppError err = m_service->archive(id);
+    if (!err.isOk())
+    {
+        showError(err.userMessage());
+        return;
+    }
+    refresh();
+    emit dataChanged();
+}
+
+void SubjectsPage::onDeleteClicked()
+{
+    bool ok = false;
+    const qint64 id = selectedSubjectId(&ok);
+    if (!ok || !m_service)
+        return;
+
+    domain::Subject s;
+    if (!m_service->findById(id, &s).isOk())
+        return;
+
+    // 删除影响（真实统计，规范：删除必须说明影响范围）
+    int resources = 0, points = 0;
+    const domain::AppError imp = m_service->deletionImpact(id, &resources, &points);
+    if (!imp.isOk())
+    {
+        showError(imp.userMessage());
+        return;
+    }
+
+    QMessageBox::StandardButton choice =
+        QMessageBox::question(this, QStringLiteral("删除主题"),
+            QStringLiteral("将永久删除主题「%1」及其全部数据：\n"
+                           "· 资料 %2 份\n· 知识点 %3 个\n· 学习记录与题目\n\n"
+                           "此操作不可撤销，确定删除吗？")
+                .arg(s.name).arg(resources).arg(points),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (choice != QMessageBox::Yes)
+        return;
+
+    const domain::AppError err = m_service->remove(id);
+    if (!err.isOk())
+    {
+        showError(err.userMessage());
+        return;
+    }
+    refresh();
+    emit dataChanged();
+}
+
+qint64 SubjectsPage::selectedSubjectId(bool *ok) const
+{
+    *ok = false;
+    if (!m_service || m_list->selectedItems().isEmpty())
+        return 0;
+    // 行序即 list() 返回序（updated_at 倒序）；重新查询避免持有陈旧索引
+    const int row = m_list->currentRow();
+    QList<domain::Subject> subjects;
+    const domain::AppError err = m_service->list(&subjects);
+    if (!err.isOk() || row < 0 || row >= subjects.size())
+        return 0;
+    *ok = true;
+    return subjects[row].id;
+}
+
+void SubjectsPage::showError(const QString &text)
+{
+    m_errorLabel->setText(text);
+    m_errorLabel->show();
+}
+
+} // namespace presentation
+} // namespace kf

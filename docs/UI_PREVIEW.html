@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>KnowledgeFlow · UI 设计预览</title>
+<style>
+:root{
+  --bg:#f2f4f7; --surface:#ffffff; --surface-2:#f8fafc; --surface-3:#f1f4f8;
+  --accent:#3b6fd4; --accent-soft:#eaf0fb; --accent-deep:#2f5cbf;
+  --success:#4f9a6e; --success-soft:#e9f4ee;
+  --warn:#c08a2e; --warn-soft:#fbf1e0;
+  --danger:#c75a5a; --danger-soft:#fbeaea;
+  --purple:#6552b8; --purple-soft:#f0eefb;
+  --text:#2b3038; --text-2:#6b7280; --text-3:#98a1ae;
+  --border:#e4e7eb; --border-strong:#d5dae1;
+  --radius:10px; --radius-sm:8px;
+  --shadow:0 1px 2px rgba(27,36,50,.05);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#e9edf2;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;color:#2b3038}
+
+/* ===== 文档外壳 ===== */
+.doc{max-width:1520px;margin:0 auto;padding:40px 28px 90px}
+.doc-head{margin-bottom:34px;padding-left:6px}
+.doc-head h1{font-size:22px;font-weight:650;letter-spacing:-.3px}
+.doc-head p{font-size:13px;color:#6b7280;margin-top:8px;line-height:1.7}
+.doc-head .warnbar{margin-top:14px;display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#a1731f;background:#fbf1e0;border:1px solid #f0e0c4;padding:7px 12px;border-radius:8px}
+.frame-block{margin-bottom:46px}
+.frame-cap{display:flex;align-items:baseline;gap:10px;margin-bottom:11px;padding-left:4px;flex-wrap:wrap}
+.frame-cap .no{font-size:11.5px;font-weight:700;color:#3b6fd4;background:#e3ebf9;padding:3px 9px;border-radius:20px;letter-spacing:.4px}
+.frame-cap h2{font-size:15.5px;font-weight:600}
+.frame-cap em{font-size:12.5px;color:#6b7280;font-style:normal}
+
+/* ===== 应用窗口 ===== */
+.app{
+  width:1440px;height:900px;display:grid;
+  grid-template-columns:224px 1fr;grid-template-rows:56px 1fr;
+  background:var(--bg);overflow:hidden;color:var(--text);
+  border-radius:14px;box-shadow:0 20px 44px -14px rgba(20,30,50,.30),0 0 0 1px rgba(20,30,50,.07);
+}
+body.solo{background:#f2f4f7}
+body.solo .app{border-radius:0;box-shadow:none;width:1440px;height:900px}
+
+/* 顶栏 */
+.topbar{grid-column:1/-1;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center}
+.logo{width:224px;padding-left:20px;display:flex;align-items:center;gap:9px;font-size:14px;font-weight:600;letter-spacing:-.2px}
+.logo .mark{width:23px;height:23px;border-radius:7px;background:linear-gradient(135deg,#5c8ae8,#2f5cbf);display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700;letter-spacing:-.5px}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:12px;padding-right:18px}
+.search{width:262px;height:33px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:12.5px;color:var(--text-3)}
+.search svg{width:15px;height:15px;stroke:#98a1ae;fill:none;stroke-width:1.7}
+.search kbd{margin-left:auto;font-family:inherit;font-size:10.5px;color:#98a1ae;background:#fff;border:1px solid var(--border);border-radius:4px;padding:1px 4px}
+.icon-btn{width:33px;height:33px;border-radius:8px;border:1px solid var(--border);background:#fff;display:grid;place-items:center}
+.icon-btn svg{width:16px;height:16px;stroke:#6b7280;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.avatar{width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent-deep);display:grid;place-items:center;font-size:12px;font-weight:600}
+
+/* 侧栏 */
+.sidebar{background:#fff;border-right:1px solid var(--border);padding:12px 12px 14px;display:flex;flex-direction:column}
+.nav-item{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border-radius:8px;font-size:13.5px;color:var(--text-2);margin-bottom:1px}
+.nav-item svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.nav-item.active{background:var(--accent-soft);color:var(--accent-deep);font-weight:600}
+.nav-item .badge{margin-left:auto;font-size:11px;font-weight:600;background:var(--warn-soft);color:#a1731f;border-radius:20px;padding:1px 7px}
+.nav-sep{height:1px;background:var(--border);margin:10px 8px}
+.side-foot{margin-top:auto}
+
+/* 主区 */
+.main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.page{flex:1;min-height:0;padding:18px 26px 18px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.head-row h1{font-size:20px;font-weight:650;letter-spacing:-.3px}
+.head-row .sub{font-size:12.5px;color:var(--text-2);margin-top:5px;line-height:1.55}
+.head-actions{display:flex;gap:9px;flex:none}
+
+.card{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:15px 17px;box-shadow:var(--shadow);min-height:0;display:flex;flex-direction:column}
+.card-h{display:flex;align-items:center;gap:9px;margin-bottom:13px}
+.card-h h3{font-size:14px;font-weight:600}
+.card-h .right{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-3)}
+.muted{color:var(--text-2)}
+.tiny{font-size:11.5px;color:var(--text-3)}
+
+.btn{height:34px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;border:1px solid var(--border-strong);background:#fff;color:var(--text);display:inline-flex;align-items:center;gap:7px;font-family:inherit}
+.btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.soft{background:var(--surface-2);border-color:var(--border);color:var(--text-2)}
+.btn.sm{height:29px;padding:0 11px;font-size:12.5px;border-radius:7px}
+.btn.text{border-color:transparent;background:transparent;color:var(--accent-deep);padding:0 6px}
+
+.tag{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border-radius:6px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.tag.new{background:var(--accent-soft);color:#2f5cbf}
+.tag.review{background:var(--purple-soft);color:#54459c}
+.tag.test{background:var(--warn-soft);color:#a1731f}
+.tag.ok{background:var(--success-soft);color:#3d7f59}
+.tag.warn{background:var(--warn-soft);color:#a1731f}
+.tag.err{background:var(--danger-soft);color:#a84a4a}
+.tag.neutral{background:var(--surface-3);color:#6b7280}
+.tag .dot{width:5px;height:5px;border-radius:50%;background:currentColor}
+
+.progress{height:6px;border-radius:99px;background:#eaeef4;overflow:hidden}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.progress.thin{height:4px}
+
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;grid-template-rows:minmax(0,1fr)}
+.grid2{display:grid;grid-template-columns:1.18fr .82fr;gap:12px;min-height:0;grid-template-rows:minmax(0,1fr)}
+.grid2b{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0;grid-template-rows:minmax(0,1fr)}
+.fill{flex:1;min-height:0}
+
+/* 统计条 */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);flex:none}
+.stat{padding:11px 18px;border-right:1px solid var(--border)}
+.stat:last-child{border-right:none}
+.stat .k{font-size:12px;color:var(--text-2);display:flex;align-items:center;gap:6px}
+.stat .v{font-size:19px;font-weight:650;margin-top:4px;letter-spacing:-.4px}
+.stat .v small{font-size:12px;font-weight:500;color:var(--text-3);margin-left:3px;letter-spacing:0}
+
+/* 任务列表 */
+.tasklist{display:flex;flex-direction:column}
+.task{display:flex;align-items:center;gap:11px;height:43px;padding:0 6px;border-radius:8px}
+.task + .task{border-top:1px solid #f2f4f7}
+.task .box{width:16px;height:16px;border-radius:5px;border:1.5px solid #c8cfd9;flex:none;display:grid;place-items:center}
+.task .box.done{background:var(--accent);border-color:var(--accent)}
+.task .box.done svg{width:11px;height:11px;stroke:#fff;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.task .name{font-size:13.5px}
+.task .name.done{color:var(--text-3);text-decoration:line-through;text-decoration-color:#c8cfd9}
+.task .meta{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-3)}
+
+/* 知识树 */
+.tree{font-size:13px;display:flex;flex-direction:column;gap:1px}
+.tree-row{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:7px;color:var(--text)}
+.tree-row.sel{background:var(--accent-soft);color:var(--accent-deep);font-weight:600}
+.tree-row .tw{width:13px;font-size:9px;color:var(--text-3);flex:none;text-align:center}
+.tree-row .cnt{margin-left:auto;font-size:11px;color:var(--text-3)}
+.tree-row .conf{font-size:10.5px;color:#a1731f;background:var(--warn-soft);padding:1px 5px;border-radius:4px;margin-left:4px}
+
+/* 详情 */
+.kv{display:grid;grid-template-columns:74px 1fr;gap:8px 12px;font-size:12.5px}
+.kv .k{color:var(--text-3)}
+.body-text{font-size:13px;line-height:1.85;color:#3c424c}
+.code{background:#f7f9fc;border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:"SF Mono",Menlo,Consolas,monospace;font-size:12px;line-height:1.75;color:#3c424c;white-space:pre;overflow:hidden}
+.code .c{color:#8b94a3}
+.code .k{color:#2f5cbf}
+.src{display:flex;align-items:center;gap:9px;padding:8px 0;font-size:12.5px;border-top:1px solid #f2f4f7}
+.src .idx{width:19px;height:19px;border-radius:5px;background:var(--surface-3);color:var(--text-2);display:grid;place-items:center;font-size:10.5px;font-weight:600;flex:none}
+.src .host{color:var(--text-3);font-size:11.5px}
+
+/* 日程 */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--border);border-radius:8px;overflow:hidden;flex:1;min-height:0}
+.cal-col{border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0}
+.cal-col:last-child{border-right:none}
+.cal-col.today{background:#fbfcfe}
+.cal-d{padding:7px 9px;font-size:11.5px;color:var(--text-2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:5px}
+.cal-d b{font-size:12.5px;color:var(--text);font-weight:600}
+.cal-col.today .cal-d{background:var(--accent-soft);color:var(--accent-deep)}
+.cal-col.today .cal-d b{color:var(--accent-deep)}
+.cal-body{padding:7px;display:flex;flex-direction:column;gap:5px;overflow:hidden;flex:1}
+.pill{font-size:11px;line-height:1.45;padding:4px 7px;border-radius:5px;border-left:3px solid;background:var(--surface-2);color:#4b5261}
+.pill.new{border-color:#5c8ae8;background:#f2f6fd}
+.pill.review{border-color:#8a7ad0;background:#f6f4fd}
+.pill.test{border-color:#d3a24c;background:#fdf7ec}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-size:11.5px;font-weight:600;color:var(--text-3);padding:0 0 9px;letter-spacing:.2px}
+th.r,td.r{text-align:right}
+td{padding:10px 0;border-top:1px solid #f2f4f7;vertical-align:middle}
+tr:first-child td{border-top:none}
+
+/* 表单 */
+.field{margin-bottom:15px}
+.field > label{display:block;font-size:12.5px;font-weight:500;margin-bottom:6px;color:#4b5261}
+.input{height:36px;border:1px solid var(--border-strong);border-radius:8px;background:#fff;display:flex;align-items:center;padding:0 12px;font-size:13px;color:var(--text)}
+.input.ph{color:var(--text-3)}
+.seg{display:inline-flex;background:var(--surface-3);border-radius:8px;padding:2px;gap:2px}
+.seg span{font-size:12.5px;padding:5px 12px;border-radius:6px;color:var(--text-2)}
+.seg span.on{background:#fff;color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(27,36,50,.08)}
+.switch{width:34px;height:19px;border-radius:99px;background:#d5dae1;position:relative;flex:none}
+.switch i{position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.switch.on{background:var(--accent)}
+.switch.on i{left:17px}
+.setting-row{display:flex;align-items:center;gap:16px;padding:13px 0;border-top:1px solid #f2f4f7}
+.setting-row:first-of-type{border-top:none}
+.setting-row .t{font-size:13px;font-weight:500}
+.setting-row .d{font-size:11.5px;color:var(--text-3);margin-top:3px}
+.setting-row .ctrl{margin-left:auto;flex:none;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--text-2)}
+
+/* 步骤条 */
+.steps{display:flex;align-items:center;gap:0;flex:none}
+.step{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-3);flex:none}
+.step .n{width:22px;height:22px;border-radius:50%;border:1px solid var(--border-strong);display:grid;place-items:center;font-size:11px;font-weight:600;background:#fff}
+.step.on{color:var(--accent-deep);font-weight:600}
+.step.on .n{background:var(--accent);border-color:var(--accent);color:#fff}
+.step.done .n{background:var(--success-soft);border-color:#bcdcc8;color:#3d7f59}
+.step-line{flex:1;height:1px;background:var(--border);margin:0 10px;min-width:8px}
+
+/* 图表 */
+.bars{display:flex;align-items:flex-end;gap:12px;flex:1;padding-top:6px}
+.bars .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+.bars .bar{width:100%;max-width:34px;background:linear-gradient(180deg,#6f9ae8,#3b6fd4);border-radius:5px 5px 2px 2px;margin-top:auto}
+.bars .bar.zero{background:#e6eaf0}
+.legend{display:flex;gap:16px;font-size:11.5px;color:var(--text-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:8px;height:8px;border-radius:2px}
+
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;flex:1}
+.empty .ic{width:40px;height:40px;border-radius:50%;background:var(--surface-3);display:grid;place-items:center}
+.empty .ic svg{width:19px;height:19px;stroke:#98a1ae;fill:none;stroke-width:1.6}
+.empty .t{font-size:13px;font-weight:500;color:#4b5261}
+.empty .d{font-size:12px;color:var(--text-3);max-width:300px;line-height:1.7}
+
+/* ===== 交互版：填满视口 ===== */
+html,body{height:100%;overflow:hidden;background:var(--bg)}
+.app{position:fixed;inset:0;width:auto;height:auto;border-radius:0;box-shadow:none}
+.page{overflow-y:auto;overflow-x:hidden}
+.page::-webkit-scrollbar{width:9px}
+.page::-webkit-scrollbar-thumb{background:#d8dfe8;border-radius:9px;border:2px solid var(--bg)}
+.nav-item{cursor:pointer;user-select:none}
+.nav-item:hover{background:#f5f7fa;color:var(--text)}
+.nav-item.active:hover{background:var(--accent-soft);color:var(--accent-deep)}
+.btn,.icon-btn,.seg span,.switch,.tag{user-select:none}
+.btn,.icon-btn,button{cursor:pointer;font-family:inherit}
+.btn:hover{border-color:#c3cbd6}
+.btn.primary:hover{background:#3565c6;border-color:#3565c6}
+.btn.soft:hover{background:#f1f4f8}
+.btn.text:hover{background:var(--accent-soft)}
+.icon-btn:hover{background:#f5f7fa}
+.seg span{cursor:pointer}
+.seg span:hover{color:var(--text)}
+tr:hover td{background:#fbfcfe}
+.row166{flex:none;height:176px!important}
+.row196{flex:none;height:196px!important}
+.setting-row{padding:7px 0!important}
+.setting-row .t{font-size:12.8px}
+[data-page="settings"] .card-h{margin-top:0}
+.fade{animation:fadeIn .18s ease-out}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+#toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(12px);background:#2b3038;color:#fff;font-size:12.5px;padding:9px 16px;border-radius:9px;opacity:0;pointer-events:none;transition:.22s;box-shadow:0 8px 24px rgba(20,30,50,.22);z-index:99}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:1180px){
+  .app{grid-template-columns:64px 1fr}
+  .logo{width:64px;padding-left:0;justify-content:center;font-size:0;gap:0}
+  .nav-item span:not(.badge),.nav-item .badge{display:none}
+  .nav-item{justify-content:center;padding:0}
+  .search{width:180px}
+}
+
+@media (max-height:880px){
+  .grid2,.grid2b,.grid3{grid-template-rows:none!important;align-items:start}
+  .row166,.row196{height:auto!important;min-height:0!important}
+  .grid2 > .card,.grid2b > .card,.grid3 > .card{align-self:start;height:auto}
+  .card{min-height:0}
+  .page{gap:11px}
+  .page > .card.fill,.page > .grid2{flex:none}
+  .page > div[style*="grid-template-columns"]{grid-template-rows:none!important;align-items:start;flex:none}
+  .page > div[style*="grid-template-columns"] > .card{align-self:start;height:auto}
+  .page > div[style*="grid-template-columns"] .card{min-height:0}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+const ICON = {
+  home:'<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.6V20h13V9.6"/><path d="M9.8 20v-5.2h4.4V20"/>',
+  layers:'<path d="M12 3.5 20 8l-8 4.5L4 8l8-4.5Z"/><path d="M4 12.2 12 16.7l8-4.5"/><path d="M4 16.3 12 20.8l8-4.5"/>',
+  tree:'<path d="M6 4v14"/><path d="M6 8h6a3 3 0 0 1 3 3v1"/><path d="M6 14h6a3 3 0 0 0 3-3v-1"/><circle cx="6" cy="3.6" r="1.3"/><circle cx="17.4" cy="12.6" r="1.3"/>',
+  calendar:'<rect x="3.8" y="5.4" width="16.4" height="14.4" rx="2.4"/><path d="M8 3.2v4M16 3.2v4M3.8 10.2h16.4"/>',
+  check:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.4 12.2l2.6 2.6 4.6-5"/>',
+  alert:'<path d="M12 4.2 20 19H4l8-14.8Z"/><path d="M12 10v4"/><path d="M12 16.6v.1"/>',
+  chart:'<path d="M4 20h16"/><rect x="5.6" y="12" width="3.4" height="6" rx="1"/><rect x="10.3" y="8" width="3.4" height="10" rx="1"/><rect x="15" y="4.5" width="3.4" height="13.5" rx="1"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3.2v2M12 18.8v2M4.9 7.9l1.7 1M17.4 15.1l1.7 1M4.9 16.1l1.7-1M17.4 8.9l1.7-1"/>',
+  search:'<circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4 20 20"/>',
+  play:'<path d="M8.5 5.8 18 12l-9.5 6.2V5.8Z"/>',
+  plus:'<path d="M12 5.2v13.6M5.2 12h13.6"/>',
+  arrow:'<path d="M5.5 12h13M13.2 6.6 18.6 12l-5.4 5.4"/>',
+  refresh:'<path d="M19.4 12a7.4 7.4 0 1 1-2.2-5.3"/><path d="M19.8 4.6v4.2h-4.2"/>',
+  back:'<path d="M18.5 12h-13M10.8 17.4 5.4 12l5.4-5.4"/>',
+  folder:'<path d="M3.8 7.2h5.4l1.8 2.2h9.2v8.6a1.6 1.6 0 0 1-1.6 1.6H5.4a1.6 1.6 0 0 1-1.6-1.6V7.2Z"/>',
+  link:'<path d="M10.2 13.8a3.6 3.6 0 0 1 0-5.1l2-2a3.6 3.6 0 0 1 5.1 5.1l-1 1"/><path d="M13.8 10.2a3.6 3.6 0 0 1 0 5.1l-2 2a3.6 3.6 0 0 1-5.1-5.1l1-1"/>',
+  pause:'<rect x="8" y="5.4" width="2.8" height="13.2" rx="1"/><rect x="13.2" y="5.4" width="2.8" height="13.2" rx="1"/>',
+  info:'<circle cx="12" cy="12" r="8.4"/><path d="M12 11.2v5"/><path d="M12 7.9v.1"/>',
+  pen:'<path d="M15.4 4.8 19.2 8.6 9 18.8H5.2v-3.8L15.4 4.8Z"/>',
+  db:'<ellipse cx="12" cy="6.2" rx="7.2" ry="2.8"/><path d="M4.8 6.2v11.6c0 1.5 3.2 2.8 7.2 2.8s7.2-1.3 7.2-2.8V6.2"/>'
+};
+function ic(name, size){ return '<svg viewBox="0 0 24 24" width="'+(size||17)+'" height="'+(size||17)+'" stroke="currentColor" fill="none" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+ICON[name]+'</svg>'; }
+
+const NAV = [
+  {id:'dashboard', label:'首页',        icon:'home',     badge:''},
+  {id:'learning',  label:'我的学习',    icon:'layers',   badge:''},
+  {id:'knowledge', label:'知识体系',    icon:'tree',     badge:''},
+  {id:'plan',      label:'学习计划',    icon:'calendar', badge:''},
+  {id:'today',     label:'今日任务',    icon:'check',    badge:'2'},
+  {id:'mistakes',  label:'错题本',      icon:'alert',    badge:''},
+  {id:'stats',     label:'学习统计',    icon:'chart',    badge:''}
+];
+
+function shell(activeId, content){
+  const nav = NAV.map(n => '<div class="nav-item'+(n.id===activeId?' active':'')+'" data-page="'+n.id+'">'+ic(n.icon)+'<span>'+n.label+'</span>'+(n.badge?'<span class="badge">'+n.badge+'</span>':'')+'</div>').join('');
+  return '' +
+  '<div class="app">' +
+    '<div class="topbar">' +
+      '<div class="logo"><span class="mark">KF</span>KnowledgeFlow</div>' +
+      '<div class="top-right">' +
+        '<div class="search">'+ic('search',15)+'<span>搜索主题、知识点</span><kbd>⌘K</kbd></div>' +
+        '<div class="icon-btn">'+ic('gear',16)+'</div>' +
+        '<div class="avatar">祖</div>' +
+      '</div>' +
+    '</div>' +
+    '<aside class="sidebar">' + nav +
+      '<div class="nav-sep"></div>' +
+      '<div class="nav-item'+(activeId==='wizard'?' active':'')+'" data-page="wizard"><span style="width:17px;color:#98a1ae;font-size:13px;text-align:center">+</span><span>新建学习主题</span></div>' +
+      '<div class="side-foot"><div class="nav-item'+(activeId==='settings'?' active':'')+'" data-page="settings">'+ic('gear')+'<span>设置</span></div></div>' +
+    '</aside>' +
+    '<main class="main">' + content + '</main>' +
+  '</div>';
+}
+
+/* ========== 01 首页 ========== */
+const pDashboard = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>早上好，继续保持学习节奏</h1>
+      <div class="sub">今天安排 3 个新知识点、2 项复习，预计 45 分钟</div>
+    </div>
+    <div class="head-actions">
+      <button class="btn soft">查看学习计划</button>
+      <button class="btn primary" data-page="today">${ic('play',14)} 开始今日学习</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">今日任务</div><div class="v">3 / 5 <small>已完成 3 项</small></div></div>
+    <div class="stat"><div class="k">待复习</div><div class="v">4 <small>项到期</small></div></div>
+    <div class="stat"><div class="k">本周学习</div><div class="v">210 <small>分钟</small></div></div>
+  </div>
+
+  <div class="grid2 fill">
+    <div class="card">
+      <div class="card-h"><h3>今日学习</h3><div class="right">2 个新知识 · 1 项复习</div></div>
+      <div class="tasklist">
+        <div class="task"><span class="box done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="name done">mutex 基本概念</span><span class="meta"><span class="tag new">新知识</span>15 分钟</span></div>
+        <div class="task"><span class="box done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="name done">lock_guard 用法</span><span class="meta"><span class="tag new">新知识</span>15 分钟</span></div>
+        <div class="task"><span class="box"></span><span class="name">条件变量 condition_variable</span><span class="meta"><span class="tag review">复习</span>10 分钟</span></div>
+        <div class="task"><span class="box"></span><span class="name">随堂测试 · 线程同步</span><span class="meta"><span class="tag test">测试</span>5 分钟</span></div>
+      </div>
+      <div style="margin-top:auto;padding-top:14px;display:flex;align-items:center;gap:10px">
+        <div class="progress" style="flex:1"><i style="width:50%"></i></div>
+        <span class="tiny">50%</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>当前学习主题</h3><div class="right"><span class="tag neutral">进行中</span></div></div>
+      <div style="font-size:16px;font-weight:600;letter-spacing:-.2px">C++ 多线程</div>
+      <div class="tiny" style="margin-top:5px">43 个知识点 · 预计 6 月 18 日完成</div>
+      <div style="margin-top:16px;display:flex;align-items:baseline;justify-content:space-between">
+        <span class="tiny">总体进度</span><span style="font-size:13px;font-weight:600">42%</span>
+      </div>
+      <div class="progress" style="margin-top:7px"><i style="width:42%"></i></div>
+      <div style="margin-top:14px;display:flex;gap:20px;font-size:12.5px;color:#6b7280">
+        <div><b style="color:#2b3038;font-size:14px">18</b> 已掌握</div>
+        <div><b style="color:#2b3038;font-size:14px">43</b> 总数</div>
+        <div><b style="color:#2b3038;font-size:14px">6</b> 学习中</div>
+      </div>
+      <div style="margin-top:auto;padding-top:14px"><button class="btn" data-page="knowledge" style="width:100%;justify-content:center">进入知识体系 ${ic('arrow',14)}</button></div>
+    </div>
+  </div>
+
+  <div class="grid2b row166">
+    <div class="card">
+      <div class="card-h"><h3>最近学习记录</h3><div class="right">仅显示真实记录</div></div>
+      <table>
+        <tbody>
+          <tr><td style="width:auto">mutex 临界区保护</td><td class="r"><span class="tag ok"><span class="dot"></span>已掌握</span></td><td class="r" style="width:76px;color:#98a1ae;font-size:11.5px">今天 18:12</td></tr>
+          <tr><td>std::thread 生命周期</td><td class="r"><span class="tag ok"><span class="dot"></span>已掌握</span></td><td class="r" style="color:#98a1ae;font-size:11.5px">今天 17:40</td></tr>
+          <tr><td>条件变量虚假唤醒</td><td class="r"><span class="tag warn"><span class="dot"></span>待复习</span></td><td class="r" style="color:#98a1ae;font-size:11.5px">昨天 21:05</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>薄弱知识点</h3><div class="right">依据测试错误率</div></div>
+      <table>
+        <tbody>
+          <tr><td>条件变量 · 虚假唤醒</td><td class="r"><span class="tag err">错误 3 次</span></td></tr>
+          <tr><td>unique_lock 与锁粒度</td><td class="r"><span class="tag err">错误 2 次</span></td></tr>
+          <tr><td>atomic 内存序</td><td class="r"><span class="tag warn">错误 1 次</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>`;
+
+/* ========== 02 我的学习 ========== */
+const pLearning = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>我的学习</h1>
+      <div class="sub">共 3 个学习主题 · 全部知识点 128 个 · 已掌握 46 个</div>
+    </div>
+    <div class="head-actions">
+      <button class="btn soft">${ic('folder',14)} 导入本地资料</button>
+      <button class="btn primary">${ic('plus',14)} 新建学习主题</button>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:8px;align-items:center;flex:none">
+    <div class="seg"><span class="on">全部</span><span>进行中</span><span>已归档</span></div>
+    <div class="search" style="width:220px;margin-left:6px">${ic('search',15)}<span>搜索主题</span></div>
+    <div style="margin-left:auto;font-size:12px;color:#98a1ae">按最近学习排序</div>
+  </div>
+
+  <div class="grid3" style="flex:none">
+    <div class="card">
+      <div class="card-h"><h3 style="font-size:15px">C++ 多线程</h3><div class="right"><span class="tag neutral">进行中</span></div></div>
+      <div class="tiny" style="margin-top:-6px">关键词：mutex, condition_variable, 内存序</div>
+      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:16px">
+        <span class="tiny">总体进度</span><span style="font-size:13px;font-weight:600">42%</span>
+      </div>
+      <div class="progress" style="margin-top:7px"><i style="width:42%"></i></div>
+      <div style="display:flex;gap:16px;margin-top:12px;font-size:12px;color:#6b7280">
+        <span>知识点 <b style="color:#2b3038">43</b></span>
+        <span>已掌握 <b style="color:#2b3038">18</b></span>
+        <span>待复习 <b style="color:#2b3038">4</b></span>
+      </div>
+      <div style="margin-top:auto;padding-top:16px;display:flex;align-items:center;justify-content:space-between">
+        <span class="tiny">下次学习 今天 20:00</span>
+        <button class="btn sm" data-page="today">继续学习</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3 style="font-size:15px">中级软件设计师</h3><div class="right"><span class="tag neutral">进行中</span></div></div>
+      <div class="tiny" style="margin-top:-6px">关键词：操作系统, 数据库范式, 软件工程</div>
+      <div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:16px">
+        <span class="tiny">总体进度</span><span style="font-size:13px;font-weight:600">68%</span>
+      </div>
+      <div class="progress" style="margin-top:7px"><i style="width:68%"></i></div>
+      <div style="display:flex;gap:16px;margin-top:12px;font-size:12px;color:#6b7280">
+        <span>知识点 <b style="color:#2b3038">62</b></span>
+        <span>已掌握 <b style="color:#2b3038">42</b></span>
+        <span>待复习 <b style="color:#2b3038">7</b></span>
+      </div>
+      <div style="margin-top:auto;padding-top:16px;display:flex;align-items:center;justify-content:space-between">
+        <span class="tiny">下次学习 明天 07:00</span>
+        <button class="btn sm" data-page="today">继续学习</button>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fafbfd;border-style:dashed">
+      <div style="width:38px;height:38px;border-radius:50%;background:#eaf0fb;display:grid;place-items:center;color:#3b6fd4">${ic('plus',19)}</div>
+      <div style="font-size:13.5px;font-weight:500;margin-top:12px">新建学习主题</div>
+      <div class="tiny" style="margin-top:6px;text-align:center;max-width:200px;line-height:1.7">输入关键词，自动采集资料并生成知识体系与学习计划</div>
+      <button class="btn sm primary" style="margin-top:14px">开始创建</button>
+    </div>
+  </div>
+
+  <div class="card fill">
+    <div class="card-h"><h3>学习主题概览</h3><div class="right">按掌握率升序 · 优先补薄弱主题</div></div>
+    <table>
+      <thead><tr><th>主题</th><th>知识点</th><th>已掌握</th><th style="width:180px">掌握率</th><th>待复习</th><th>状态</th><th class="r">下次安排</th></tr></thead>
+      <tbody>
+        <tr><td>C++ 多线程</td><td>43</td><td>18</td><td><div style="display:flex;align-items:center;gap:8px"><div class="progress thin" style="flex:1"><i style="width:42%"></i></div><span class="tiny">42%</span></div></td><td>4</td><td><span class="tag ok">进行中</span></td><td class="r tiny">今天 20:00</td></tr>
+        <tr><td>中级软件设计师</td><td>62</td><td>42</td><td><div style="display:flex;align-items:center;gap:8px"><div class="progress thin" style="flex:1"><i style="width:68%"></i></div><span class="tiny">68%</span></div></td><td>7</td><td><span class="tag ok">进行中</span></td><td class="r tiny">明天 07:00</td></tr>
+        <tr><td>C++ 内存管理</td><td>23</td><td>23</td><td><div style="display:flex;align-items:center;gap:8px"><div class="progress thin" style="flex:1"><i style="width:100%;background:#4f9a6e"></i></div><span class="tiny">100%</span></div></td><td>0</td><td><span class="tag neutral">已归档</span></td><td class="r tiny">—</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>`;
+
+/* ========== 03 知识体系 ========== */
+const pKnowledge = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>知识体系 · C++ 多线程</h1>
+      <div class="sub">43 个知识点 · 其中 6 个为自动分类建议，待你确认</div>
+    </div>
+    <div class="head-actions">
+      <div class="seg"><span class="on">树形</span><span>关系图</span></div>
+      <button class="btn soft">${ic('refresh',14)} 重新分析</button>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:396px 1fr;grid-template-rows:minmax(0,1fr);gap:12px;flex:1;min-height:0">
+    <div class="card" style="overflow:hidden">
+      <div class="search" style="width:100%;margin-bottom:12px">${ic('search',15)}<span>搜索知识点</span></div>
+      <div class="tree">
+        <div class="tree-row"><span class="tw">▾</span><b style="font-weight:600">C++ 多线程</b><span class="cnt">43</span></div>
+        <div class="tree-row" style="padding-left:20px"><span class="tw">▾</span>线程基础<span class="cnt">12</span></div>
+        <div class="tree-row" style="padding-left:38px"><span class="tw"></span>thread<span class="cnt">掌握</span></div>
+        <div class="tree-row" style="padding-left:38px"><span class="tw"></span>join / detach<span class="cnt">掌握</span></div>
+        <div class="tree-row" style="padding-left:20px"><span class="tw">▾</span>线程同步<span class="cnt">18</span></div>
+        <div class="tree-row sel" style="padding-left:38px"><span class="tw"></span>mutex<span class="cnt">待学习</span></div>
+        <div class="tree-row" style="padding-left:38px"><span class="tw"></span>lock_guard<span class="cnt">掌握</span></div>
+        <div class="tree-row" style="padding-left:38px"><span class="tw"></span>unique_lock<span class="cnt">待复习</span></div>
+        <div class="tree-row" style="padding-left:38px"><span class="tw"></span>条件变量<span class="cnt">待复习</span><span class="conf">建议 86%</span></div>
+        <div class="tree-row" style="padding-left:20px"><span class="tw">▸</span>线程通信<span class="cnt">7</span></div>
+        <div class="tree-row" style="padding-left:20px"><span class="tw">▸</span>并发数据结构<span class="cnt">6</span></div>
+        <div class="tree-row" style="padding-left:20px"><span class="tw">▸</span>原子操作与内存序<span class="conf" style="margin-left:0">建议 74%</span><span class="cnt">0</span></div>
+      </div>
+      <div style="margin-top:auto;padding-top:14px;border-top:1px solid #f2f4f7;display:flex;gap:10px">
+        <button class="btn sm">${ic('plus',13)} 新增节点</button>
+        <button class="btn sm">合并</button>
+        <button class="btn sm">移动</button>
+      </div>
+    </div>
+
+    <div class="card" style="overflow:hidden">
+      <div style="display:flex;align-items:flex-start;gap:12px;padding-bottom:14px;border-bottom:1px solid #f2f4f7">
+        <div>
+          <div style="font-size:18px;font-weight:650;letter-spacing:-.2px">mutex</div>
+          <div style="display:flex;gap:7px;margin-top:8px">
+            <span class="tag neutral">待学习</span>
+            <span class="tag neutral">难度 中等</span>
+            <span class="tag neutral">预计 20 分钟</span>
+            <span class="tag neutral">来源 3 条</span>
+          </div>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <button class="btn sm">${ic('pen',13)} 编辑</button>
+          <button class="btn sm primary">确认知识点</button>
+        </div>
+      </div>
+
+      <div style="flex:1;overflow:hidden;padding-top:14px;display:flex;flex-direction:column;gap:14px">
+        <div>
+          <div style="font-size:12.5px;font-weight:600;color:#4b5261;margin-bottom:7px">定义与说明</div>
+          <div class="body-text">互斥量（mutex）是 C++ 标准库提供的同步原语，用于保证同一时刻只有一个线程进入临界区。构造时处于解锁状态，<code style="font-family:Menlo,monospace;font-size:12px;background:#f1f4f8;padding:1px 4px;border-radius:4px">lock()</code> 获取所有权，<code style="font-family:Menlo,monospace;font-size:12px;background:#f1f4f8;padding:1px 4px;border-radius:4px">unlock()</code> 释放。直接使用 mutex 容易因异常路径漏掉解锁，因此实践中优先使用 RAII 包装类。</div>
+        </div>
+
+        <div>
+          <div style="font-size:12.5px;font-weight:600;color:#4b5261;margin-bottom:7px">示例代码</div>
+          <div class="code"><span class="c">// 直接使用 mutex：异常时可能漏解锁</span>
+std::mutex mtx;
+int counter = 0;
+
+void add() {
+    mtx.<span class="k">lock</span>();        <span class="c">// 获取</span>
+    ++counter;         <span class="c">// 临界区</span>
+    mtx.<span class="k">unlock</span>();      <span class="c">// 必须成对出现</span>
+}</div>
+        </div>
+
+        <div>
+          <div style="font-size:12.5px;font-weight:600;color:#4b5261;margin-bottom:4px">来源依据</div>
+          <div class="src"><span class="idx">1</span><span>cppreference · std::mutex</span><span class="host">en.cppreference.com</span><span class="tag ok" style="margin-left:auto">高质量</span></div>
+          <div class="src"><span class="idx">2</span><span>C++ Core Guidelines · CP.1</span><span class="host">isocpp.github.io</span><span class="tag ok" style="margin-left:auto">高质量</span></div>
+          <div class="src"><span class="idx">3</span><span>《C++ 并发编程实战》第 3 章</span><span class="host">本地 PDF</span><span class="tag warn" style="margin-left:auto">需校验</span></div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;padding-top:13px;border-top:1px solid #f2f4f7">
+        <button class="btn text">${ic('link',14)} 打开原始资料</button>
+        <span class="tiny" style="margin-left:auto">自动分类置信度 86%，建议来自关键词与目录结构</span>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+/* ========== 04 学习计划 ========== */
+const pPlan = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>学习计划 · C++ 多线程</h1>
+      <div class="sub">每日时间预算 60 分钟 · 预计 6 月 18 日完成 · 1 天已超载</div>
+    </div>
+    <div class="head-actions">
+      <div class="seg"><span class="on">日历</span><span>列表</span></div>
+      <button class="btn soft">${ic('refresh',14)} 重新生成</button>
+      <button class="btn">锁定任务</button>
+    </div>
+  </div>
+
+  <div class="card" style="flex:1;min-height:0">
+    <div class="card-h">
+      <h3>6 月 8 日 — 6 月 14 日</h3>
+      <div class="legend" style="margin-left:auto">
+        <span><i style="background:#5c8ae8"></i>新知识</span>
+        <span><i style="background:#8a7ad0"></i>复习</span>
+        <span><i style="background:#d3a24c"></i>测试</span>
+      </div>
+      <div style="display:flex;gap:4px;margin-left:12px">
+        <button class="icon-btn" style="width:28px;height:28px">${ic('back',14)}</button>
+        <button class="icon-btn" style="width:28px;height:28px">${ic('arrow',14)}</button>
+      </div>
+    </div>
+
+    <div class="cal">
+      <div class="cal-col"><div class="cal-d">周一 <b>8</b></div><div class="cal-body">
+        <div class="pill new">mutex 基本概念 · 15m</div><div class="pill new">lock_guard · 15m</div><div class="pill review">条件变量 · 10m</div></div></div>
+      <div class="cal-col"><div class="cal-d">周二 <b>9</b></div><div class="cal-body">
+        <div class="pill new">unique_lock · 15m</div><div class="pill test">随堂测试 · 5m</div></div></div>
+      <div class="cal-col today"><div class="cal-d">周三 <b>10</b> · 今天</div><div class="cal-body">
+        <div class="pill new">死锁与锁顺序 · 15m</div><div class="pill review">mutex 复习 · 10m</div><div class="pill test">随堂测试 · 5m</div></div></div>
+      <div class="cal-col"><div class="cal-d">周四 <b>11</b></div><div class="cal-body">
+        <div class="pill new">condition_variable · 20m</div><div class="pill review">lock_guard · 10m</div><div class="pill new">虚假唤醒 · 15m</div><div class="pill test">随堂测试 · 5m</div></div></div>
+      <div class="cal-col" style="background:#fffdf7"><div class="cal-d" style="color:#a1731f">周五 <b style="color:#a1731f">12</b><span class="tag warn" style="margin-left:auto;font-size:10px;height:17px;padding:0 5px">超载</span></div><div class="cal-body">
+        <div class="pill new">atomic 基础 · 20m</div><div class="pill new">内存序 · 25m</div><div class="pill review">死锁复习 · 10m</div><div class="pill test">阶段测试 · 15m</div></div></div>
+      <div class="cal-col"><div class="cal-d">周六 <b>13</b></div><div class="cal-body">
+        <div class="pill review">本周错题复习 · 20m</div></div></div>
+      <div class="cal-col"><div class="cal-d">周日 <b>14</b></div><div class="cal-body">
+        <div class="pill test">周测 · 15m</div></div></div>
+    </div>
+  </div>
+
+  <div class="grid2b row196">
+    <div class="card">
+      <div class="card-h"><h3>今日任务</h3><div class="right">3 项 · 预计 30 分钟</div></div>
+      <div class="tasklist">
+        <div class="task"><span class="box done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="name done">死锁与锁顺序</span><span class="meta"><span class="tag new">新知识</span>15 分钟</span></div>
+        <div class="task"><span class="box"></span><span class="name">mutex 复习</span><span class="meta"><span class="tag review">复习</span>10 分钟</span></div>
+        <div class="task"><span class="box"></span><span class="name">随堂测试 · 线程同步</span><span class="meta"><span class="tag test">测试</span>5 分钟</span></div>
+      </div>
+    </div>
+    <div class="card" style="border-color:#f0e0c4;background:#fffdf7">
+      <div class="card-h"><h3 style="color:#a1731f">${ic('alert',15)} 计划超载提示</h3></div>
+      <div style="font-size:12.5px;line-height:1.8;color:#7a6438">周五安排 4 项任务共 70 分钟，超出每日预算 60 分钟 10 分钟。<br>建议把「阶段测试 15 分钟」移到周六，预计完成日期不变（6 月 18 日）。</div>
+      <div style="margin-top:auto;padding-top:12px;display:flex;gap:9px">
+        <button class="btn sm">预览调整</button>
+        <button class="btn sm soft">忽略</button>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+/* ========== 05 今日学习 ========== */
+const pToday = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>今日学习 · C++ 多线程</h1>
+      <div class="sub">4 项任务 · 预计 45 分钟 · 已完成 2 项</div>
+    </div>
+    <div class="head-actions">
+      <button class="btn soft">${ic('pause',14)} 暂停今日</button>
+      <button class="btn primary">${ic('play',14)} 继续学习</button>
+    </div>
+  </div>
+
+  <div class="card" style="flex:none;padding:14px 18px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="font-size:12.5px;color:#6b7280;flex:none">完成进度</div>
+      <div class="progress" style="flex:1"><i style="width:50%"></i></div>
+      <div style="font-size:12.5px;font-weight:600;flex:none">2 / 4</div>
+    </div>
+  </div>
+
+  <div class="grid2" style="flex:1;min-height:0;grid-template-columns:1fr 380px">
+    <div class="card" style="overflow:hidden">
+      <div class="card-h"><h3>当前知识内容</h3><div class="right">mutex · 第 2 项</div></div>
+      <div style="flex:1;overflow:hidden;display:flex;flex-direction:column;gap:13px">
+        <div>
+          <div style="font-size:12.5px;font-weight:600;color:#4b5261;margin-bottom:6px">定义</div>
+          <div class="body-text">互斥量保证同一时刻只有一个线程能进入临界区，是 C++ 标准库中最基础的同步原语。</div>
+        </div>
+        <div>
+          <div style="font-size:12.5px;font-weight:600;color:#4b5261;margin-bottom:6px">示例</div>
+          <div class="code">std::mutex mtx;
+int counter = 0;
+
+void add() {
+    std::lock_guard&lt;std::mutex&gt; lock(mtx);
+    ++counter;   <span class="c">// 离开作用域自动解锁</span>
+}</div>
+        </div>
+        <div>
+          <div style="font-size:12.5px;font-weight:600;color:#4b5261;margin-bottom:4px">来源</div>
+          <div class="src" style="border-top:none"><span class="idx">1</span><span>cppreference · std::mutex</span><span class="host">en.cppreference.com</span></div>
+          <div class="src"><span class="idx">2</span><span>C++ Core Guidelines · CP.1</span><span class="host">isocpp.github.io</span></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;padding-top:14px;border-top:1px solid #f2f4f7">
+        <button class="btn primary">${ic('check',15)} 标记已完成</button>
+        <button class="btn" data-page="quiz">开始随堂测试</button>
+        <span class="tiny" style="margin-left:auto;align-self:center">建议用时 15 分钟 · 已用 6 分钟</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>今日任务</h3><div class="right">按顺序完成</div></div>
+      <div class="tasklist" style="flex:1">
+        <div class="task" style="height:52px"><span class="box done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span><span class="name done" style="font-size:13px">1. mutex 基本概念</span><span class="meta"><span class="tag new">新知识</span></span></div>
+        <div class="task" style="height:52px;background:var(--accent-soft);padding:0 8px"><span class="box"></span><span class="name" style="font-size:13px;font-weight:600;color:#2f5cbf">2. lock_guard 用法</span><span class="meta"><span class="tag new">新知识</span></span></div>
+        <div class="task" style="height:52px"><span class="box"></span><span class="name" style="font-size:13px">3. 条件变量复习</span><span class="meta"><span class="tag review">复习</span></span></div>
+        <div class="task" style="height:52px"><span class="box"></span><span class="name" style="font-size:13px">4. 随堂测试</span><span class="meta"><span class="tag test">测试</span></span></div>
+      </div>
+      <div style="margin-top:auto;padding-top:12px;border-top:1px solid #f2f4f7">
+        <div class="tiny" style="display:flex;justify-content:space-between"><span>今日累计</span><span>18 分钟 / 45 分钟</span></div>
+        <div class="progress thin" style="margin-top:7px"><i style="width:40%"></i></div>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+/* ========== 06 随堂测试 ========== */
+const pQuiz = `
+<div class="page" style="background:#f2f4f7">
+  <div class="head-row">
+    <div>
+      <h1>随堂测试 · 线程同步</h1>
+      <div class="sub">共 5 题 · 已答 1 题 · 预计 5 分钟</div>
+    </div>
+    <div class="head-actions">
+      <button class="btn soft">${ic('back',14)} 返回今日学习</button>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:center;flex:1;min-height:0">
+    <div class="card" style="width:720px;padding:26px 30px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="tag new">单选题</span>
+        <span class="tiny">第 2 / 5 题</span>
+        <div style="margin-left:auto;display:flex;gap:5px">
+          <span style="width:7px;height:7px;border-radius:50%;background:#4f9a6e"></span>
+          <span style="width:7px;height:7px;border-radius:50%;background:#3b6fd4"></span>
+          <span style="width:7px;height:7px;border-radius:50%;background:#dfe4eb"></span>
+          <span style="width:7px;height:7px;border-radius:50%;background:#dfe4eb"></span>
+          <span style="width:7px;height:7px;border-radius:50%;background:#dfe4eb"></span>
+        </div>
+      </div>
+
+      <div style="font-size:15.5px;line-height:1.75;font-weight:500;margin-top:18px">下列关于 std::lock_guard 的说法，哪一项是正确的？</div>
+      <div class="tiny" style="margin-top:7px">${ic('info',13)} 本题为单选，只能选择一个答案</div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:18px">
+        <div style="display:flex;gap:11px;align-items:flex-start;border:1px solid var(--border-strong);border-radius:9px;padding:12px 14px;background:#fff">
+          <span style="width:17px;height:17px;border-radius:50%;border:1.5px solid #c8cfd9;flex:none;margin-top:1px"></span>
+          <span style="font-size:13px;line-height:1.7"><b>A.</b> 可以手动 unlock，也可以提前释放锁</span>
+        </div>
+        <div style="display:flex;gap:11px;align-items:flex-start;border:1.5px solid var(--accent);border-radius:9px;padding:12px 14px;background:var(--accent-soft)">
+          <span style="width:17px;height:17px;border-radius:50%;border:5px solid var(--accent);flex:none;margin-top:1px;background:#fff"></span>
+          <span style="font-size:13px;line-height:1.7"><b>B.</b> 构造时加锁、析构时解锁，不可手动解锁，也不可移动</span>
+        </div>
+        <div style="display:flex;gap:11px;align-items:flex-start;border:1px solid var(--border-strong);border-radius:9px;padding:12px 14px;background:#fff">
+          <span style="width:17px;height:17px;border-radius:50%;border:1.5px solid #c8cfd9;flex:none;margin-top:1px"></span>
+          <span style="font-size:13px;line-height:1.7"><b>C.</b> 支持条件变量等待，可配合 wait 使用</span>
+        </div>
+        <div style="display:flex;gap:11px;align-items:flex-start;border:1px solid var(--border-strong);border-radius:9px;padding:12px 14px;background:#fff">
+          <span style="width:17px;height:17px;border-radius:50%;border:1.5px solid #c8cfd9;flex:none;margin-top:1px"></span>
+          <span style="font-size:13px;line-height:1.7"><b>D.</b> 与 mutex 完全等价，只是语法糖</span>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:20px;border-top:1px solid #f2f4f7">
+        <button class="btn soft">${ic('back',14)} 上一题</button>
+        <span class="tiny" style="margin-left:auto">提交前可随时修改答案</span>
+        <button class="btn">检查答案</button>
+        <button class="btn primary">提交本题 ${ic('arrow',14)}</button>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+/* ========== 07 错题本 ========== */
+const pMistakes = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>错题本</h1>
+      <div class="sub">共 12 道错题 · 其中 5 道尚未掌握 · 最近一次答题 今天 18:12</div>
+    </div>
+    <div class="head-actions">
+      <button class="btn soft">${ic('refresh',14)} 重新测试这些题目</button>
+      <button class="btn">导出</button>
+    </div>
+  </div>
+
+  <div class="card" style="flex:none;padding:12px 18px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="tiny">筛选</span>
+      <div class="seg"><span class="on">未掌握</span><span>全部</span><span>已掌握</span></div>
+      <div class="input" style="width:150px;height:31px;font-size:12.5px">学习主题：C++ 多线程 <span style="margin-left:auto;color:#98a1ae">▾</span></div>
+      <div class="input" style="width:140px;height:31px;font-size:12.5px">错误次数 ≥ 2 <span style="margin-left:auto;color:#98a1ae">▾</span></div>
+      <div class="input" style="width:170px;height:31px;font-size:12.5px">最近答题：近 7 天 <span style="margin-left:auto;color:#98a1ae">▾</span></div>
+      <span style="margin-left:auto;font-size:12px;color:#98a1ae">命中 5 道</span>
+    </div>
+  </div>
+
+  <div class="card fill">
+    <div class="card-h"><h3>错题列表</h3><div class="right">点击任意行可跳转到知识点与来源</div></div>
+    <table>
+      <thead><tr><th style="width:42%">题目</th><th>知识点</th><th>错误次数</th><th class="r">最近答题</th><th>掌握状态</th><th class="r">操作</th></tr></thead>
+      <tbody>
+        <tr><td>条件变量为什么必须在循环里 wait？</td><td>虚假唤醒</td><td><span class="tag err">3</span></td><td class="r tiny">今天 18:12</td><td><span class="tag err"><span class="dot"></span>未掌握</span></td><td class="r"><button class="btn text sm">查看来源</button></td></tr>
+        <tr><td>unique_lock 相比 lock_guard 的额外开销来自哪里？</td><td>unique_lock</td><td><span class="tag err">2</span></td><td class="r tiny">昨天 21:05</td><td><span class="tag err"><span class="dot"></span>未掌握</span></td><td class="r"><button class="btn text sm">查看来源</button></td></tr>
+        <tr><td>std::atomic 的 memory_order_relaxed 保证了什么？</td><td>内存序</td><td><span class="tag err">2</span></td><td class="r tiny">6 月 8 日</td><td><span class="tag err"><span class="dot"></span>未掌握</span></td><td class="r"><button class="btn text sm">查看来源</button></td></tr>
+        <tr><td>两个 mutex 交叉加锁时如何避免死锁？</td><td>死锁</td><td><span class="tag warn">1</span></td><td class="r tiny">6 月 7 日</td><td><span class="tag warn"><span class="dot"></span>复习中</span></td><td class="r"><button class="btn text sm">查看来源</button></td></tr>
+        <tr><td>std::scoped_lock 在 C++17 中的作用是什么？</td><td>锁管理</td><td><span class="tag warn">1</span></td><td class="r tiny">6 月 5 日</td><td><span class="tag ok"><span class="dot"></span>已掌握</span></td><td class="r"><button class="btn text sm">查看来源</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>`;
+
+/* ========== 08 学习统计 ========== */
+const pStats = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>学习统计</h1>
+      <div class="sub">统计区间 6 月 8 日 — 6 月 14 日 · 仅统计真实产生的学习记录</div>
+    </div>
+    <div class="head-actions">
+      <div class="seg"><span>近 7 天</span><span class="on">近 30 天</span><span>全部</span></div>
+    </div>
+  </div>
+
+  <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+    <div class="stat"><div class="k">学习时长</div><div class="v">210 <small>分钟</small></div><div class="tiny" style="margin-top:5px">较上周期 +18%</div></div>
+    <div class="stat"><div class="k">任务完成率</div><div class="v">74 <small>%</small></div><div class="tiny" style="margin-top:5px">19 / 26 项任务</div></div>
+    <div class="stat"><div class="k">测试正确率</div><div class="v">81 <small>%</small></div><div class="tiny" style="margin-top:5px">34 / 42 题</div></div>
+    <div class="stat"><div class="k">到期复习</div><div class="v">4 <small>项</small></div><div class="tiny" style="margin-top:5px">1 项已逾期 2 天</div></div>
+  </div>
+
+  <div class="grid2" style="flex:1;min-height:0;grid-template-columns:1.25fr .75fr">
+    <div class="card">
+      <div class="card-h"><h3>每日学习时长</h3><div class="right">单位：分钟</div></div>
+      <div class="bars">
+        <div class="col"><div class="bar" style="height:42%"></div><span class="tiny">6/8</span></div>
+        <div class="col"><div class="bar" style="height:26%"></div><span class="tiny">6/9</span></div>
+        <div class="col"><div class="bar" style="height:58%"></div><span class="tiny">6/10</span></div>
+        <div class="col"><div class="bar" style="height:34%"></div><span class="tiny">6/11</span></div>
+        <div class="col"><div class="bar" style="height:71%"></div><span class="tiny">6/12</span></div>
+        <div class="col"><div class="bar" style="height:18%"></div><span class="tiny">6/13</span></div>
+        <div class="col"><div class="bar zero" style="height:3%"></div><span class="tiny">6/14</span></div>
+      </div>
+      <div class="tiny" style="margin-top:10px;padding-top:10px;border-top:1px solid #f2f4f7">6/14 无学习记录，不补零、不估算</div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>知识点掌握分布</h3></div>
+      <div style="display:flex;align-items:center;gap:22px;flex:1">
+        <div style="position:relative;width:118px;height:118px;flex:none">
+          <svg viewBox="0 0 42 42" width="118" height="118">
+            <circle cx="21" cy="21" r="16" fill="none" stroke="#eaeef4" stroke-width="6"/>
+            <circle cx="21" cy="21" r="16" fill="none" stroke="#4f9a6e" stroke-width="6" stroke-dasharray="42 100" transform="rotate(-90 21 21)"/>
+            <circle cx="21" cy="21" r="16" fill="none" stroke="#3b6fd4" stroke-width="6" stroke-dasharray="19 100" stroke-dashoffset="-42" transform="rotate(-90 21 21)"/>
+            <circle cx="21" cy="21" r="16" fill="none" stroke="#d3a24c" stroke-width="6" stroke-dasharray="14 100" stroke-dashoffset="-61" transform="rotate(-90 21 21)"/>
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+            <div style="font-size:17px;font-weight:650">43</div><div style="font-size:10.5px;color:#98a1ae">知识点</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:11px;font-size:12.5px">
+          <div style="display:flex;align-items:center;gap:8px"><i style="width:8px;height:8px;border-radius:2px;background:#4f9a6e"></i>已掌握 <b style="margin-left:auto;color:#2b3038">18</b></div>
+          <div style="display:flex;align-items:center;gap:8px"><i style="width:8px;height:8px;border-radius:2px;background:#3b6fd4"></i>学习中 <b style="margin-left:auto;color:#2b3038">8</b></div>
+          <div style="display:flex;align-items:center;gap:8px"><i style="width:8px;height:8px;border-radius:2px;background:#d3a24c"></i>待学习 <b style="margin-left:auto;color:#2b3038">6</b></div>
+          <div style="display:flex;align-items:center;gap:8px"><i style="width:8px;height:8px;border-radius:2px;background:#eaeef4"></i>未开始 <b style="margin-left:auto;color:#2b3038">11</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2b row196">
+    <div class="card">
+      <div class="card-h"><h3>薄弱知识点</h3><div class="right">按错误率排序</div></div>
+      <table>
+        <tbody>
+          <tr><td>条件变量 · 虚假唤醒</td><td class="r"><span class="tag err">正确率 43%</span></td></tr>
+          <tr><td>atomic 内存序</td><td class="r"><span class="tag err">正确率 58%</span></td></tr>
+          <tr><td>unique_lock 锁粒度</td><td class="r"><span class="tag warn">正确率 67%</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>测试正确率趋势</h3><div class="right">数据不足</div></div>
+      <div class="empty">
+        <div class="ic">${ic('info',19)}</div>
+        <div class="t">数据不足</div>
+        <div class="d">本主题仅完成 2 次测试，至少需要 5 次才能呈现趋势。此处不显示估算曲线。</div>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+/* ========== 09 新建主题向导 ========== */
+const pWizard = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>新建学习主题</h1>
+      <div class="sub">第 1 步 / 共 8 步 · 可随时返回修改</div>
+    </div>
+    <div class="head-actions"><button class="btn soft">取消</button></div>
+  </div>
+
+  <div class="card" style="flex:none;padding:16px 18px">
+    <div class="steps">
+      <div class="step on"><span class="n">1</span>主题与关键词</div><div class="step-line"></div>
+      <div class="step"><span class="n">2</span>资料来源</div><div class="step-line"></div>
+      <div class="step"><span class="n">3</span>语言与数量</div><div class="step-line"></div>
+      <div class="step"><span class="n">4</span>采集</div><div class="step-line"></div>
+      <div class="step"><span class="n">5</span>候选知识点</div><div class="step-line"></div>
+      <div class="step"><span class="n">6</span>确认体系</div><div class="step-line"></div>
+      <div class="step"><span class="n">7</span>学习计划</div>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:center;flex:1;min-height:0">
+    <div class="card" style="width:720px;padding:24px 28px">
+      <div style="font-size:14.5px;font-weight:600;margin-bottom:4px">为这个主题起个名字</div>
+      <div class="tiny" style="margin-bottom:20px">名称会作为知识体系的根节点，之后可以修改。</div>
+
+      <div class="field">
+        <label>主题名称</label>
+        <div class="input">C++ 多线程</div>
+      </div>
+      <div class="field">
+        <label>检索关键词</label>
+        <div class="input" style="min-height:36px;flex-wrap:wrap;gap:6px;padding:7px 10px">
+          <span class="tag neutral" style="height:22px">mutex ×</span>
+          <span class="tag neutral" style="height:22px">condition_variable ×</span>
+          <span class="tag neutral" style="height:22px">内存序 ×</span>
+          <span style="color:#98a1ae;font-size:12.5px">输入后回车添加</span>
+        </div>
+        <div class="tiny" style="margin-top:6px">建议 2—6 个关键词，过宽会导致采集资料质量下降。</div>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label>目标水平（可选）</label>
+        <div style="display:flex;gap:9px">
+          <span class="tag neutral" style="height:28px;padding:0 12px">入门</span>
+          <span class="tag new" style="height:28px;padding:0 12px">面试准备</span>
+          <span class="tag neutral" style="height:28px;padding:0 12px">系统掌握</span>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:22px;border-top:1px solid #f2f4f7">
+        <span class="tiny">下一步：选择资料来源与搜索范围</span>
+        <button class="btn primary" data-page="collect" style="margin-left:auto">下一步 ${ic('arrow',14)}</button>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+/* ========== 10 资料采集 ========== */
+const pCollect = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>资料采集</h1>
+      <div class="sub">关键词：mutex · condition_variable · 内存序 · 来源：技术文档、问答社区、本地 PDF</div>
+    </div>
+    <div class="head-actions">
+      <button class="btn soft">${ic('pause',14)} 暂停</button>
+      <button class="btn">取消采集</button>
+    </div>
+  </div>
+
+  <div class="card" style="flex:none;padding:14px 18px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="font-size:12.5px;color:#6b7280;flex:none">采集进度</div>
+      <div class="progress" style="flex:1"><i style="width:75%"></i></div>
+      <div style="font-size:12.5px;font-weight:600;flex:none">18 / 24</div>
+    </div>
+    <div style="display:flex;gap:26px;margin-top:12px;font-size:12.5px">
+      <span style="color:#6b7280">已找到 <b style="color:#2b3038">24</b></span>
+      <span style="color:#6b7280">已采集 <b style="color:#3d7f59">18</b></span>
+      <span style="color:#6b7280">失败 <b style="color:#a84a4a">3</b></span>
+      <span style="color:#6b7280">等待中 <b style="color:#2b3038">3</b></span>
+      <span style="margin-left:auto;color:#98a1ae">当前：解析 cppreference.com/…/condition_variable</span>
+    </div>
+  </div>
+
+  <div class="card fill">
+    <div class="card-h"><h3>采集明细</h3><div class="right">失败项可单独重试</div></div>
+    <table>
+      <thead><tr><th style="width:44%">资料标题</th><th>来源</th><th>日期</th><th>质量</th><th>状态</th><th class="r">操作</th></tr></thead>
+      <tbody>
+        <tr><td>std::mutex — cppreference</td><td class="tiny">en.cppreference.com</td><td class="tiny">2026-03</td><td><span class="tag ok">高</span></td><td><span class="tag ok"><span class="dot"></span>已采集</span></td><td class="r"><button class="btn text sm">查看</button></td></tr>
+        <tr><td>Condition variable — cppreference</td><td class="tiny">en.cppreference.com</td><td class="tiny">2026-03</td><td><span class="tag ok">高</span></td><td><span class="tag ok"><span class="dot"></span>已采集</span></td><td class="r"><button class="btn text sm">查看</button></td></tr>
+        <tr><td>C++ Core Guidelines — Concurrency</td><td class="tiny">isocpp.github.io</td><td class="tiny">2025-11</td><td><span class="tag ok">高</span></td><td><span class="tag ok"><span class="dot"></span>已采集</span></td><td class="r"><button class="btn text sm">查看</button></td></tr>
+        <tr><td>知乎：为什么条件变量要配合循环使用</td><td class="tiny">zhihu.com</td><td class="tiny">2024-09</td><td><span class="tag warn">中</span></td><td><span class="tag err"><span class="dot"></span>失败</span></td><td class="r" style="display:flex;gap:2px;justify-content:flex-end"><span class="tiny" style="color:#a84a4a;margin-right:6px;align-self:center">HTTP 403 · 需登录</span><button class="btn text sm">重试</button></td></tr>
+        <tr><td>并发编程实战 · 第 3 章</td><td class="tiny">本地 PDF</td><td class="tiny">2019</td><td><span class="tag warn">中</span></td><td><span class="tag neutral"><span class="dot"></span>等待中</span></td><td class="r"><button class="btn text sm">取消</button></td></tr>
+        <tr><td>CSDN 转载：mutex 使用误区</td><td class="tiny">blog.csdn.net</td><td class="tiny">未知</td><td><span class="tag err">低</span></td><td><span class="tag err"><span class="dot"></span>已跳过</span></td><td class="r" style="display:flex;gap:2px;justify-content:flex-end"><span class="tiny" style="color:#98a1ae;margin-right:6px;align-self:center">疑似转载</span><button class="btn text sm">收录</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>`;
+
+/* ========== 11 设置 ========== */
+const pSettings = `
+<div class="page">
+  <div class="head-row">
+    <div>
+      <h1>设置</h1>
+      <div class="sub">所有变更立即生效并写入本地配置</div>
+    </div>
+    <div class="head-actions"><button class="btn soft">恢复默认</button></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:196px 1fr;grid-template-rows:minmax(0,1fr);gap:12px;flex:1;min-height:0">
+    <div class="card" style="padding:10px">
+      <div class="nav-item active" style="height:34px">外观与主题</div>
+      <div class="nav-item" style="height:34px">学习与提醒</div>
+      <div class="nav-item" style="height:34px">搜索来源</div>
+      <div class="nav-item" style="height:34px">网络与代理</div>
+      <div class="nav-item" style="height:34px">数据与备份</div>
+      <div class="nav-item" style="height:34px">关于</div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h3>外观与主题</h3></div>
+      <div class="setting-row">
+        <div><div class="t">主题模式</div><div class="d">跟随系统或手动指定</div></div>
+        <div class="ctrl"><div class="seg"><span>浅色</span><span class="on">跟随系统</span><span>深色</span></div></div>
+      </div>
+      <div class="setting-row">
+        <div><div class="t">界面密度</div><div class="d">影响列表行高与卡片间距</div></div>
+        <div class="ctrl"><div class="seg"><span>紧凑</span><span class="on">标准</span><span>宽松</span></div></div>
+      </div>
+      <div class="setting-row">
+        <div><div class="t">字号</div><div class="d">正文字号层级，标题随之等比缩放</div></div>
+        <div class="ctrl"><div class="seg"><span>小</span><span class="on">标准</span><span>大</span></div></div>
+      </div>
+      <div class="setting-row">
+        <div><div class="t">降低动效</div><div class="d">关闭页面切换与进度条动画</div></div>
+        <div class="ctrl"><div class="switch"><i></i></div></div>
+      </div>
+
+      <div class="card-h" style="margin-top:15px;margin-bottom:2px"><h3>学习与提醒</h3></div>
+      <div class="setting-row">
+        <div><div class="t">默认每日学习时间</div><div class="d">生成学习计划时作为每日预算</div></div>
+        <div class="ctrl"><span>60 分钟</span><div class="input" style="width:96px;height:30px;font-size:12.5px;justify-content:flex-end">60 <span style="color:#98a1ae;margin-left:3px">分钟</span></div></div>
+      </div>
+      <div class="setting-row">
+        <div><div class="t">每日学习提醒</div><div class="d">在指定时间提醒今日任务</div></div>
+        <div class="ctrl"><span>每天 20:00</span><div class="switch on"><i></i></div></div>
+      </div>
+
+      <div class="card-h" style="margin-top:15px;margin-bottom:2px"><h3>数据与备份</h3></div>
+      <div class="setting-row">
+        <div><div class="t">数据库位置</div><div class="d">~/Library/Application Support/KnowledgeFlow/kf.db</div></div>
+        <div class="ctrl"><button class="btn sm">更换位置</button><button class="btn sm soft">${ic('folder',13)} 打开目录</button></div>
+      </div>
+      <div class="setting-row">
+        <div><div class="t">备份与恢复</div><div class="d">上次备份 今天 09:14 · 大小 42 MB</div></div>
+        <div class="ctrl"><button class="btn sm">立即备份</button><button class="btn sm soft">从备份恢复</button></div>
+      </div>
+      <div class="setting-row" style="border-bottom:none">
+        <div><div class="t">关于</div><div class="d">KnowledgeFlow v0.1.0 · Qt 6.9.3 · 构建 2026.12.09</div></div>
+        <div class="ctrl"><button class="btn sm soft">检查更新</button></div>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+const MODULES = [
+  {id:'dashboard', nav:'dashboard', name:'首页 Dashboard',       desc:'打开即知今日安排：任务、待复习、当前主题进度'},
+  {id:'learning',  nav:'learning',  name:'我的学习（主题列表）',  desc:'全部学习主题、掌握率与下次安排'},
+  {id:'knowledge', nav:'knowledge', name:'知识体系',             desc:'左树右详情，候选/已确认/待复习状态，来源可追溯'},
+  {id:'plan',      nav:'plan',      name:'学习计划',             desc:'日历视图、任务类型标识、超载提示与调整预览'},
+  {id:'today',     nav:'today',     name:'今日学习',             desc:'任务清单 + 当前知识内容，阅读优先'},
+  {id:'quiz',      nav:'quiz',      name:'随堂测试',             desc:'单题聚焦、题型与进度、提交前可修改'},
+  {id:'mistakes',  nav:'quiz',      name:'错题本',               desc:'多维筛选，可跳转知识点与来源'},
+  {id:'stats',     nav:'stats',     name:'学习统计',             desc:'时长/完成率/正确率/掌握分布，样本不足显示数据不足'},
+  {id:'wizard',    nav:'learning',  name:'新建主题向导',         desc:'8 步向导，分步填写，可返回修改'},
+  {id:'collect',   nav:'learning',  name:'资料采集',             desc:'实时进度、失败原因可读、单条重试'},
+  {id:'settings',  nav:'settings',  name:'设置',                 desc:'主题、学习预算、数据位置、备份与关于'}
+];
+
+const CONTENT = {
+  dashboard:pDashboard, learning:pLearning, knowledge:pKnowledge, plan:pPlan, today:pToday,
+  quiz:pQuiz, mistakes:pMistakes, stats:pStats, wizard:pWizard, collect:pCollect, settings:pSettings
+};
+
+const root = document.getElementById('root');
+
+/* 导航项 id -> 页面 id 的映射（部分导航复用同一页面） */
+const PAGE_OF = { dashboard:'dashboard', learning:'learning', knowledge:'knowledge', plan:'plan',
+  today:'today', mistakes:'mistakes', stats:'stats', settings:'settings', wizard:'wizard' };
+
+const NAV_ALIAS = { quiz:'today', collect:'wizard' };
+
+function render(pageId){
+  pageId = PAGE_OF[pageId] ? pageId : 'dashboard';
+  const m = MODULES.filter(x => x.id === pageId)[0] || MODULES[0];
+  const shellNavId = (m.id === 'dashboard' || m.id === 'learning' || m.id === 'knowledge' ||
+    m.id === 'plan' || m.id === 'today' || m.id === 'mistakes' || m.id === 'stats' ||
+    m.id === 'settings' || m.id === 'wizard') ? (m.id === 'wizard' ? 'learning' : m.id) : m.nav;
+  root.innerHTML = shell(shellNavId, CONTENT[m.id]);
+  const page = root.querySelector('.page');
+  if (page) page.classList.add('fade');
+  document.title = 'KnowledgeFlow · ' + m.name;
+}
+
+let toastTimer = null;
+function toast(msg){
+  let t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 1900);
+}
+
+root.addEventListener('click', function(e){
+  const navEl = e.target.closest('[data-page]');
+  if (navEl) { render(navEl.getAttribute('data-page')); return; }
+  const seg = e.target.closest('.seg span');
+  if (seg && seg.parentNode) {
+    [].forEach.call(seg.parentNode.children, x => x.classList.remove('on'));
+    seg.classList.add('on');
+    return;
+  }
+  const sw = e.target.closest('.switch');
+  if (sw) { sw.classList.toggle('on'); return; }
+  const row = e.target.closest('.tree-row');
+  if (row && row.parentNode && row.parentNode.classList.contains('tree')) {
+    [].forEach.call(row.parentNode.querySelectorAll('.tree-row.sel'), x => x.classList.remove('sel'));
+    row.classList.add('sel');
+    return;
+  }
+  const btn = e.target.closest('.btn, .icon-btn');
+  if (btn) { toast('这是设计稿：该操作将在后续批次接入真实功能'); }
+});
+
+document.addEventListener('input', function(e){
+  if (e.target.closest('.input')) { /* 输入框仅样式占位 */ }
+});
+
+const startPage = (location.hash || '').replace('#','') || 'dashboard';
+render(startPage);
+</script>
+</body>
+</html>

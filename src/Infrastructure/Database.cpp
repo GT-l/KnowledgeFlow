@@ -1,0 +1,372 @@
+#include "Database.h"
+
+#include "Domain/AppPaths.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
+
+namespace kf
+{
+namespace infra
+{
+
+namespace
+{
+
+// ---- v1 初始迁移（ARCHITECTURE §6 具体化）----
+// 约定：外键全部显式 ON DELETE 行为；CHECK 约束承载枚举合法性；常用查询建索引。
+const char *const kMigrationV1[] = {
+    R"(CREATE TABLE subjects (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        keyword TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'active'
+            CHECK (status IN ('active','paused','archived')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL))",
+
+    R"(CREATE UNIQUE INDEX idx_subjects_name ON subjects(name))",
+
+    R"(CREATE TABLE resources (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        url TEXT NOT NULL,
+        source_name TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL DEFAULT '',
+        published_at TEXT,
+        fetched_at TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '',
+        content_hash TEXT NOT NULL DEFAULT '',
+        language TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'raw'
+            CHECK (status IN ('raw','cleaned','pending_review','confirmed','deprecated','failed')),
+        error_message TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL))",
+
+    R"(CREATE INDEX idx_resources_subject ON resources(subject_id))",
+    R"(CREATE INDEX idx_resources_hash ON resources(subject_id, content_hash))",
+
+    R"(CREATE TABLE resource_segments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        resource_id INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+        segment_index INTEGER NOT NULL,
+        heading TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL,
+        start_offset INTEGER,
+        end_offset INTEGER,
+        page_number INTEGER))",
+
+    R"(CREATE INDEX idx_segments_resource ON resource_segments(resource_id))",
+
+    R"(CREATE TABLE knowledge_points (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        parent_id INTEGER REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        difficulty INTEGER NOT NULL DEFAULT 2 CHECK (difficulty BETWEEN 1 AND 5),
+        estimated_minutes INTEGER NOT NULL DEFAULT 20,
+        importance INTEGER NOT NULL DEFAULT 2 CHECK (importance BETWEEN 1 AND 3),
+        review_status TEXT NOT NULL DEFAULT 'candidate'
+            CHECK (review_status IN ('candidate','confirmed','merged','archived')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL))",
+
+    R"(CREATE INDEX idx_kp_subject ON knowledge_points(subject_id))",
+    R"(CREATE INDEX idx_kp_parent ON knowledge_points(parent_id))",
+
+    R"(CREATE TABLE knowledge_sources (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        knowledge_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        resource_id INTEGER REFERENCES resources(id) ON DELETE SET NULL,
+        segment_id INTEGER REFERENCES resource_segments(id) ON DELETE SET NULL,
+        evidence_text TEXT NOT NULL DEFAULT '',
+        evidence_start INTEGER,
+        evidence_end INTEGER,
+        relation_type TEXT NOT NULL DEFAULT 'evidence'))",
+
+    R"(CREATE INDEX idx_ksource_kp ON knowledge_sources(knowledge_id))",
+
+    R"(CREATE TABLE knowledge_relations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_knowledge_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        target_knowledge_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        relation_type TEXT NOT NULL,
+        confidence REAL NOT NULL DEFAULT 0,
+        source_type TEXT NOT NULL DEFAULT 'auto'
+            CHECK (source_type IN ('auto','rule','user')),
+        review_status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (review_status IN ('pending','confirmed','rejected'))))",
+
+    R"(CREATE UNIQUE INDEX idx_krel_triple ON knowledge_relations
+        (source_knowledge_id, target_knowledge_id, relation_type))",
+
+    R"(CREATE TABLE study_plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        daily_minutes INTEGER NOT NULL,
+        review_ratio REAL NOT NULL DEFAULT 0.3,
+        status TEXT NOT NULL DEFAULT 'active'
+            CHECK (status IN ('active','finished','cancelled')),
+        created_at TEXT NOT NULL))",
+
+    R"(CREATE INDEX idx_plans_subject ON study_plans(subject_id))",
+
+    R"(CREATE TABLE daily_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        plan_id INTEGER NOT NULL REFERENCES study_plans(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        task_type TEXT NOT NULL CHECK (task_type IN ('new','review','quiz')),
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        estimated_minutes INTEGER NOT NULL DEFAULT 15,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending','in_progress','completed','skipped')),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        locked_by_user INTEGER NOT NULL DEFAULT 0))",
+
+    R"(CREATE INDEX idx_tasks_plan_date ON daily_tasks(plan_id, date))",
+    R"(CREATE INDEX idx_tasks_status ON daily_tasks(status))",
+
+    R"(CREATE TABLE questions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        question_type TEXT NOT NULL
+            CHECK (question_type IN ('single','multiple','judge','blank')),
+        content TEXT NOT NULL,
+        answer_data TEXT NOT NULL,
+        explanation TEXT NOT NULL DEFAULT '',
+        difficulty INTEGER NOT NULL DEFAULT 2 CHECK (difficulty BETWEEN 1 AND 5),
+        source_id INTEGER REFERENCES knowledge_sources(id) ON DELETE SET NULL,
+        verification_status TEXT NOT NULL DEFAULT 'draft'
+            CHECK (verification_status IN ('draft','pending_review','verified','disabled')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL))",
+
+    R"(CREATE INDEX idx_questions_subject ON questions(subject_id))",
+    R"(CREATE INDEX idx_questions_kp ON questions(knowledge_id))",
+
+    R"(CREATE TABLE question_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+        session_id TEXT NOT NULL DEFAULT '',
+        user_answer TEXT NOT NULL DEFAULT '',
+        is_correct INTEGER NOT NULL CHECK (is_correct IN (0,1)),
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        answered_at TEXT NOT NULL))",
+
+    R"(CREATE INDEX idx_qrecords_question ON question_records(question_id))",
+    R"(CREATE INDEX idx_qrecords_time ON question_records(answered_at))",
+
+    R"(CREATE TABLE study_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+        task_id INTEGER REFERENCES daily_tasks(id) ON DELETE SET NULL,
+        started_at TEXT NOT NULL,
+        completed_at TEXT,
+        duration_seconds INTEGER NOT NULL DEFAULT 0,
+        result TEXT NOT NULL DEFAULT ''))",
+
+    R"(CREATE INDEX idx_srecords_kp ON study_records(knowledge_id))",
+    R"(CREATE INDEX idx_srecords_start ON study_records(started_at))",
+
+    R"(CREATE TABLE review_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        knowledge_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        quality INTEGER NOT NULL CHECK (quality BETWEEN 0 AND 5),
+        previous_interval INTEGER NOT NULL DEFAULT 0,
+        next_interval INTEGER NOT NULL DEFAULT 0,
+        ease_factor REAL NOT NULL DEFAULT 2.5,
+        reviewed_at TEXT NOT NULL,
+        algorithm_version TEXT NOT NULL))",
+
+    R"(CREATE INDEX idx_rrecords_kp_time ON review_records(knowledge_id, reviewed_at))",
+
+    R"(CREATE TABLE user_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL))",
+};
+
+constexpr int kLatestSchemaVersion = 1;
+
+bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
+{
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (!q.exec(QString::fromUtf8(statements[i])))
+        {
+            if (errMsg) *errMsg = q.lastError().text();
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+Database::Database(QString connectionName)
+    : m_connectionName(std::move(connectionName))
+{
+}
+
+Database::~Database()
+{
+    close();
+}
+
+AppError Database::open(const QString &filePath)
+{
+    if (m_open)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("database already open: %1").arg(m_path));
+
+    QFileInfo info(filePath);
+    if (!QDir().mkpath(info.absolutePath()))
+        return AppError(ErrorCode::FileSystemError,
+                        QStringLiteral("cannot create data dir: %1").arg(info.absolutePath()));
+
+    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
+    db.setDatabaseName(filePath);
+    if (!db.open())
+    {
+        const QString detail = db.lastError().text();
+        QSqlDatabase::removeDatabase(m_connectionName);
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("sqlite open failed: %1").arg(detail));
+    }
+
+    QSqlQuery pragma(db);
+    pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON"));
+    pragma.exec(QStringLiteral("PRAGMA journal_mode = WAL"));
+    pragma.exec(QStringLiteral("PRAGMA busy_timeout = 5000"));
+
+    m_path = filePath;
+    m_open = true;
+
+    const AppError migErr = applyMigrations();
+    if (!migErr.isOk())
+    {
+        close();
+        return migErr;
+    }
+    return AppError::ok();
+}
+
+void Database::close()
+{
+    if (!m_open)
+        return;
+    {
+        QSqlDatabase db = QSqlDatabase::database(m_connectionName, false);
+        if (db.isValid() && db.isOpen())
+            db.close();
+    }
+    QSqlDatabase::removeDatabase(m_connectionName);
+    m_open = false;
+    m_path.clear();
+}
+
+bool Database::isOpen() const
+{
+    return m_open;
+}
+
+int Database::schemaVersion() const
+{
+    if (!m_open)
+        return -1;
+    QSqlQuery q(QSqlDatabase::database(m_connectionName));
+    q.exec(QStringLiteral("PRAGMA user_version"));
+    return q.next() ? q.value(0).toInt() : -1;
+}
+
+QSqlDatabase Database::connection() const
+{
+    return QSqlDatabase::database(m_connectionName);
+}
+
+AppError Database::applyMigrations()
+{
+    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+
+    QSqlQuery versionQ(db);
+    if (!versionQ.exec(QStringLiteral("PRAGMA user_version")) || !versionQ.next())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("cannot read user_version: %1")
+                            .arg(versionQ.lastError().text()));
+    const int current = versionQ.value(0).toInt();
+
+    if (current > kLatestSchemaVersion)
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("database schema v%1 is newer than app v%2")
+                            .arg(current).arg(kLatestSchemaVersion));
+
+    if (current == kLatestSchemaVersion)
+        return AppError::ok();
+
+    // 目前只有 v1；后续版本在此按 current+1 逐级迁移。
+    DbTransaction tx(db);
+    QSqlQuery q(db);
+    QString errMsg;
+    if (!execAll(q, kMigrationV1, sizeof(kMigrationV1) / sizeof(kMigrationV1[0]), &errMsg))
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("migration v1 failed: %1").arg(errMsg));
+    if (!q.exec(QStringLiteral("PRAGMA user_version = %1").arg(kLatestSchemaVersion)))
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("set user_version failed: %1")
+                            .arg(q.lastError().text()));
+    if (!tx.commit())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("migration commit failed: %1")
+                            .arg(q.lastError().text()));
+    return AppError::ok();
+}
+
+QString Database::defaultDatabasePath()
+{
+    return domain::AppPaths::dataDir() + QStringLiteral("/knowledgeflow.db");
+}
+
+QString Database::nowIsoUtc()
+{
+    return QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzzZ"));
+}
+
+// ---- DbTransaction ----
+
+DbTransaction::DbTransaction(QSqlDatabase db) : m_db(std::move(db))
+{
+    QSqlQuery q(m_db);
+    m_active = q.exec(QStringLiteral("BEGIN IMMEDIATE"));
+}
+
+DbTransaction::~DbTransaction()
+{
+    if (!m_active)
+        return;
+    QSqlQuery q(m_db);
+    q.exec(QStringLiteral("ROLLBACK"));
+}
+
+bool DbTransaction::commit()
+{
+    if (!m_active)
+        return false;
+    QSqlQuery q(m_db);
+    const bool ok = q.exec(QStringLiteral("COMMIT"));
+    m_active = !ok; // 提交成功后析构不再回滚
+    return ok;
+}
+
+} // namespace infra
+} // namespace kf

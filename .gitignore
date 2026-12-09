@@ -1,0 +1,18 @@
+# 构建产物
+build/
+build-release/
+dist/
+cmake-build-*/
+
+# IDE / 系统
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Qt 生成文件
+*.moc
+*.user
+
+# 日志（运行时产物不入库）
+*.log

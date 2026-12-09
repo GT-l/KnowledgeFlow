@@ -1,0 +1,210 @@
+#include <QtTest/QtTest>
+
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+
+#include "Domain/Subject.h"
+#include "Infrastructure/Database.h"
+#include "Infrastructure/SubjectRepository.h"
+
+using namespace kf;
+
+/**
+ * @brief A02 数据库测试：迁移、外键、事务、重启持久化、subjects 仓储。
+ * 测试库全部落在 QTemporaryDir，与真实用户数据库隔离（ENGINEERING_RULES §3）。
+ */
+class TestDatabase : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void migrationCreatesAllTables();
+    void restartPersistsData();
+    void foreignKeysEnforced();
+    void transactionRollbackOnDiscard();
+    void subjectCrudRoundTrip();
+    void duplicateNameRejected();
+    void deleteCascadesChildren();
+    void newerSchemaVersionRejected();
+
+private:
+    QString dbPath() { return m_dir.path() + QStringLiteral("/test-%1.db").arg(m_seq++); }
+
+    QTemporaryDir m_dir;
+    int m_seq = 0;
+};
+
+void TestDatabase::migrationCreatesAllTables()
+{
+    infra::Database db;
+    const domain::AppError err = db.open(dbPath());
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QCOMPARE(db.schemaVersion(), 1);
+
+    static const char *const tables[] = {
+        "subjects", "resources", "resource_segments", "knowledge_points",
+        "knowledge_sources", "knowledge_relations", "study_plans", "daily_tasks",
+        "questions", "question_records", "study_records", "review_records",
+        "user_settings"
+    };
+    QSqlQuery q(db.connection());
+    for (const char *t : tables)
+    {
+        q.prepare(QStringLiteral(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?"));
+        q.addBindValue(QString::fromUtf8(t));
+        QVERIFY(q.exec());
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 1);
+    }
+}
+
+void TestDatabase::restartPersistsData()
+{
+    const QString path = dbPath();
+    {
+        infra::Database db;
+        QVERIFY(db.open(path).isOk());
+        infra::SubjectRepository repo(db);
+        qint64 id = 0;
+        QVERIFY(repo.create(QStringLiteral("C++ 多线程"), QStringLiteral("cpp"), QString(), &id)
+                    .isOk());
+        QVERIFY(id > 0);
+    } // close（模拟退出）
+
+    infra::Database db; // 重启重开
+    QVERIFY(db.open(path).isOk());
+    infra::SubjectRepository repo(db);
+    domain::Subject s;
+    QVERIFY(repo.findById(1, &s).isOk());
+    QCOMPARE(s.name, QStringLiteral("C++ 多线程"));
+    QCOMPARE(s.status, domain::SubjectStatus::Active);
+    QVERIFY(!s.createdAt.isEmpty());
+    QCOMPARE(s.createdAt, s.updatedAt);
+}
+
+void TestDatabase::foreignKeysEnforced()
+{
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    QSqlQuery q(db.connection());
+    q.prepare(QStringLiteral(
+        "INSERT INTO resources (subject_id, title, url, fetched_at, created_at, updated_at) "
+        "VALUES (999, 'x', 'https://a', '2026-01-01', '2026-01-01', '2026-01-01')"));
+    QVERIFY2(!q.exec(), "FK violation must fail");
+    QVERIFY(!q.lastError().text().isEmpty());
+}
+
+void TestDatabase::transactionRollbackOnDiscard()
+{
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+
+    {
+        infra::DbTransaction tx(db.connection());
+        QVERIFY(tx.isActive());
+        QSqlQuery q(db.connection());
+        q.prepare(QStringLiteral(
+            "INSERT INTO subjects (name, keyword, description, status, created_at, updated_at) "
+            "VALUES ('事务内', '', '', 'active', 't', 't')"));
+        QVERIFY(q.exec());
+        // 不 commit，作用域结束 → 回滚
+    }
+
+    QSqlQuery q(db.connection());
+    QVERIFY(q.exec(QStringLiteral("SELECT count(*) FROM subjects")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 0);
+}
+
+void TestDatabase::subjectCrudRoundTrip()
+{
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    infra::SubjectRepository repo(db);
+
+    qint64 id = 0;
+    QVERIFY(repo.create(QStringLiteral("信号与系统"), QStringLiteral("signals"),
+                        QStringLiteral("本科阶段"), &id).isOk());
+
+    domain::Subject s;
+    QVERIFY(repo.findById(id, &s).isOk());
+    QCOMPARE(s.name, QStringLiteral("信号与系统"));
+
+    s.description = QStringLiteral("已编辑");
+    s.status = domain::SubjectStatus::Archived;
+    QVERIFY(repo.update(s).isOk());
+
+    domain::Subject s2;
+    QVERIFY(repo.findById(id, &s2).isOk());
+    QCOMPARE(s2.description, QStringLiteral("已编辑"));
+    QCOMPARE(s2.status, domain::SubjectStatus::Archived);
+    QVERIFY(s2.updatedAt >= s2.createdAt);
+
+    QList<domain::Subject> all;
+    QVERIFY(repo.listAll(&all).isOk());
+    QCOMPARE(all.size(), 1);
+
+    QVERIFY(repo.remove(id).isOk());
+    QVERIFY(repo.findById(id, &s).code() == domain::ErrorCode::NotFound);
+    QVERIFY(repo.remove(id).code() == domain::ErrorCode::NotFound);
+}
+
+void TestDatabase::duplicateNameRejected()
+{
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    infra::SubjectRepository repo(db);
+
+    qint64 a = 0, b = 0;
+    const domain::AppError e1 =
+        repo.create(QStringLiteral("线性代数"), QString(), QString(), &a);
+    QVERIFY2(e1.isOk(), qPrintable(e1.message()));
+    const domain::AppError err =
+        repo.create(QStringLiteral("线性代数"), QString(), QString(), &b);
+    QCOMPARE(err.code(), domain::ErrorCode::AlreadyExists);
+}
+
+void TestDatabase::deleteCascadesChildren()
+{
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    infra::SubjectRepository repo(db);
+
+    qint64 sid = 0;
+    const domain::AppError e0 =
+        repo.create(QStringLiteral("级联主题"), QString(), QString(), &sid);
+    QVERIFY2(e0.isOk(), qPrintable(e0.message()));
+
+    QSqlQuery q(db.connection());
+    q.prepare(QStringLiteral(
+        "INSERT INTO resources (subject_id, title, url, fetched_at, created_at, updated_at) "
+        "VALUES (?, '资料', 'https://b', '2026-01-01', '2026-01-01', '2026-01-01')"));
+    q.addBindValue(sid);
+    QVERIFY(q.exec());
+
+    QVERIFY(repo.remove(sid).isOk());
+    QVERIFY(q.exec(QStringLiteral("SELECT count(*) FROM resources")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 0); // 子表级联清理，无孤儿
+}
+
+void TestDatabase::newerSchemaVersionRejected()
+{
+    const QString path = dbPath();
+    {
+        infra::Database db;
+        QVERIFY(db.open(path).isOk());
+        QSqlQuery q(db.connection());
+        QVERIFY(q.exec(QStringLiteral("PRAGMA user_version = 99")));
+    }
+    infra::Database db2;
+    const domain::AppError err = db2.open(path);
+    QCOMPARE(err.code(), domain::ErrorCode::DatabaseError);
+    QVERIFY(err.message().contains(QStringLiteral("newer")));
+}
+
+QTEST_MAIN(TestDatabase)
+#include "test_database.moc"

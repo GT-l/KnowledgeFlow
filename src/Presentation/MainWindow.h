@@ -12,11 +12,6 @@ namespace kf
 namespace application
 {
 class SubjectService;
-class CollectService;
-}
-namespace infra
-{
-class ResourceRepository;
 }
 }
 
@@ -54,18 +49,11 @@ public:
     };
 
     /// subjectService 允许为空（A03 阶段），首页此时只渲染空状态。
-    /// collectService/repo 为 A05 采集入口依赖，为空时"采集资料"按钮不显示。
     explicit MainWindow(application::SubjectService *subjectService = nullptr,
-                        application::CollectService *collectService = nullptr,
-                        infra::ResourceRepository *repo = nullptr,
                         QWidget *parent = nullptr);
 
     int currentPageIndex() const;
     void navigateTo(int pageIndex);
-
-public slots:
-    void openCollectDialog(qint64 subjectId, const QString &subjectName,
-                           const QString &keyword);
 
 signals:
     void subjectCreated(); ///< A04：主题新建/修改后，通知首页刷新
@@ -78,8 +66,6 @@ private:
     QList<QPushButton *> m_navButtons;
     HomePage *m_homePage = nullptr;
     SubjectsPage *m_subjectsPage = nullptr;
-    application::CollectService *m_collectService = nullptr;
-    infra::ResourceRepository *m_repo = nullptr;
 };
 
 } // namespace presentation

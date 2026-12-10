@@ -38,12 +38,9 @@ public:
 
 signals:
     void dataChanged();
-    void requestCollect(qint64 subjectId, const QString &subjectName,
-                        const QString &keyword); ///< A05：从主题页发起资料采集
 
 private slots:
     void onCreateClicked();
-    void onCollectClicked();
     void onEditClicked();
     void onPauseResumeClicked();
     void onArchiveClicked();
@@ -56,7 +53,6 @@ private:
     application::SubjectService *m_service = nullptr;
     QListWidget *m_list = nullptr;
     QPushButton *m_createBtn = nullptr;
-    QPushButton *m_collectBtn = nullptr;
     QPushButton *m_editBtn = nullptr;
     QPushButton *m_pauseResumeBtn = nullptr;
     QPushButton *m_archiveBtn = nullptr;

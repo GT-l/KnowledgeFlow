@@ -4,173 +4,181 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QTimer>
+
+#include <utility>
 
 namespace kf
 {
 namespace infra
 {
 
-using domain::AppError;
-using domain::CancelFlag;
-using domain::ErrorCode;
-
 namespace
 {
-constexpr int kCancelPollMs = 50;
-}
 
-HttpFetcher::HttpFetcher(QString userAgent)
-    : m_userAgent(std::move(userAgent))
+QString mimeOf(const QByteArray &contentType, QString *charset)
 {
-}
+    const QString header = QString::fromLatin1(contentType).trimmed();
+    const int semi = header.indexOf(QLatin1Char(';'));
+    const QString mime = (semi < 0 ? header : header.left(semi)).trimmed().toLower();
 
-HttpFetcher::~HttpFetcher() = default;
-
-HttpFetcher::Response HttpFetcher::fetch(const QUrl &url, int timeoutMs,
-                                         const CancelFlag &cancel,
-                                         int maxRetries, int retryBackoffMs)
-{
-    Response out;
-
-    // 限流：距上次请求不足 minIntervalMs 则等待（0005：≥1s 礼貌间隔）；
-    // 等待分片轮询取消，避免取消后白等整个间隔
-    if (m_lastRequest.isValid() && m_lastRequest.elapsed() < m_minIntervalMs)
+    if (charset)
     {
-        QElapsedTimer waitTimer;
-        waitTimer.start();
-        while (!cancel.isCancelled()
-               && waitTimer.elapsed() < m_minIntervalMs - m_lastRequest.elapsed())
-        {
-            QEventLoop pause;
-            QTimer::singleShot(kCancelPollMs, &pause, &QEventLoop::quit);
-            pause.exec();
-        }
-        if (cancel.isCancelled())
-        {
-            out.error = AppError(ErrorCode::Cancelled,
-                                 QStringLiteral("cancelled during rate-limit wait"));
-            return out;
-        }
+        charset->clear();
+        const QRegularExpression re(QStringLiteral("charset\\s*=\\s*([^;\\s]+)"),
+                                    QRegularExpression::CaseInsensitiveOption);
+        const QRegularExpressionMatch match = re.match(header);
+        if (match.hasMatch())
+            *charset = match.captured(1).trimmed();
     }
-
-    for (int attempt = 0; attempt <= maxRetries; ++attempt)
-    {
-        if (cancel.isCancelled())
-        {
-            out.error = AppError(ErrorCode::Cancelled, QStringLiteral("cancelled before request"));
-            return out;
-        }
-
-        bool cancelled = false;
-        bool timedOut = false;
-        out = fetchOnce(url, timeoutMs, cancel, &cancelled, &timedOut);
-        m_lastRequest.restart();
-
-        if (cancelled)
-        {
-            out.error = AppError(ErrorCode::Cancelled, QStringLiteral("cancelled by user"));
-            return out;
-        }
-        if (out.error.isOk())
-            return out;
-
-        const bool retryable = timedOut || out.statusCode >= 500 || out.statusCode == 429
-                               || out.statusCode == 0; // 网络层错误（无 HTTP 状态）
-        if (!retryable || attempt == maxRetries)
-            return out;
-
-        QEventLoop backoff;
-        QTimer backoffTimer;
-        backoffTimer.setSingleShot(true);
-        backoffTimer.start(retryBackoffMs);
-        QObject::connect(&backoffTimer, &QTimer::timeout, &backoff, &QEventLoop::quit);
-        // 退避期间也轮询取消，避免取消后白等
-        QTimer cancelPoll;
-        QObject::connect(&cancelPoll, &QTimer::timeout, &backoff, [&backoff, &cancel] {
-            if (cancel.isCancelled())
-                backoff.quit();
-        });
-        cancelPoll.start(kCancelPollMs);
-        backoff.exec();
-        cancelPoll.stop();
-    }
-    return out;
+    return mime;
 }
 
-HttpFetcher::Response HttpFetcher::fetchOnce(const QUrl &url, int timeoutMs,
-                                             const CancelFlag &cancel,
-                                             bool *cancelled, bool *timedOut)
+} // namespace
+
+HttpFetcher::HttpFetcher(domain::HttpFetchOptions options)
+    : m_options(std::move(options))
 {
-    *cancelled = false;
-    *timedOut = false;
+}
 
-    // 线程亲和性（ENGINEERING_RULES §2）：QNetworkAccessManager 必须在调用它的线程创建。
-    // fetch() 只会在 worker 线程被调用，因此 NAM 用栈对象随调用创建，绝不跨线程共享。
-    QNetworkAccessManager nam;
+bool HttpFetcher::isRetryableStatus(int status)
+{
+    return status == 429 || (status >= 500 && status <= 599);
+}
 
+AppError HttpFetcher::fetch(const QUrl &url, CancellationToken token, FetchedContent *out) const
+{
+    if (out)
+        *out = FetchedContent();
+    if (!url.isValid() || (url.scheme() != QStringLiteral("http") &&
+                           url.scheme() != QStringLiteral("https")))
+    {
+        return AppError(domain::ErrorCode::InvalidArgument,
+                        QStringLiteral("unsupported url scheme: %1").arg(url.toString()));
+    }
+    if (token.isCancelled())
+        return AppError(domain::ErrorCode::UserCancelled, QStringLiteral("fetch cancelled before start"));
+
+    QNetworkAccessManager manager;
     QNetworkRequest request(url);
-    request.setTransferTimeout(timeoutMs);
-    request.setRawHeader(QByteArrayLiteral("User-Agent"), m_userAgent.toUtf8());
+    request.setHeader(QNetworkRequest::UserAgentHeader, m_options.userAgent);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setRawHeader("Accept", "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.1");
 
-    QNetworkReply *reply = nam.get(request);
-
+    QNetworkReply *reply = manager.get(request);
     QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-
-    // 超时兜底定时器：Qt 的 transferTimeout 也会触发 finished，这里兜底确保 loop 退出。
     QTimer timeoutTimer;
+    QTimer cancelPoll;
     timeoutTimer.setSingleShot(true);
-    timeoutTimer.start(timeoutMs + 1000);
-    QObject::connect(&timeoutTimer, &QTimer::timeout, &loop, &QEventLoop::quit);
 
-    // 取消轮询：命中取消则 abort，触发 finished。
-    QTimer cancelTimer;
-    QObject::connect(&cancelTimer, &QTimer::timeout, &nam, [reply, &cancel]() {
-        if (cancel.isCancelled())
+    bool timedOut = false;
+    QObject::connect(&timeoutTimer, &QTimer::timeout, &loop, [&]() {
+        timedOut = true;
+        reply->abort();
+    });
+    QObject::connect(&cancelPoll, &QTimer::timeout, &loop, [&]() {
+        if (token.isCancelled())
             reply->abort();
     });
-    cancelTimer.start(kCancelPollMs);
+    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
 
+    cancelPoll.start(50);
+    timeoutTimer.start(m_options.timeoutMs);
     loop.exec();
-    cancelTimer.stop();
     timeoutTimer.stop();
+    cancelPoll.stop();
 
-    Response out;
-    out.finalUrl = reply->url();
+    const QNetworkReply::NetworkError netError = reply->error();
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray body = reply->readAll();
+    const QByteArray contentType = reply->rawHeader("Content-Type");
+    const QUrl effectiveUrl = reply->url();
+    const QString errorText = reply->errorString();
+    reply->deleteLater();
 
-    if (reply->error() == QNetworkReply::OperationCanceledError)
+    if (token.isCancelled())
+        return AppError(domain::ErrorCode::UserCancelled, QStringLiteral("fetch cancelled by user"));
+
+    if (timedOut)
     {
-        if (cancel.isCancelled())
-            *cancelled = true;
-        else
+        return AppError(domain::ErrorCode::NetworkError,
+                        QStringLiteral("fetch timeout after %1 ms: %2")
+                            .arg(m_options.timeoutMs).arg(url.toString()));
+    }
+
+    if (status >= 400)
+    {
+        return AppError(domain::ErrorCode::HttpStatusError,
+                        QStringLiteral("http %1 from %2").arg(status).arg(url.toString()),
+                        status);
+    }
+
+    if (netError != QNetworkReply::NoError)
+    {
+        return AppError(domain::ErrorCode::NetworkError,
+                        QStringLiteral("network error %1: %2")
+                            .arg(static_cast<int>(netError)).arg(errorText));
+    }
+
+    if (body.isEmpty())
+        return AppError(domain::ErrorCode::InvalidArgument,
+                        QStringLiteral("empty response body: %1").arg(url.toString()));
+
+    if (body.size() > m_options.maxBytes)
+    {
+        return AppError(domain::ErrorCode::OutOfCapacity,
+                        QStringLiteral("response too large: %1 bytes from %2")
+                            .arg(body.size()).arg(url.toString()));
+    }
+
+    QString charset;
+    const QString mime = mimeOf(contentType, &charset);
+    if (!m_options.allowedMimeTypes.contains(mime))
+    {
+        return AppError(domain::ErrorCode::ParseError,
+                        QStringLiteral("unsupported content type '%1' from %2")
+                            .arg(mime).arg(url.toString()));
+    }
+
+    QString text;
+    const QString cs = charset.isEmpty() ? QStringLiteral("UTF-8") : charset.trimmed().toUpper();
+    if (cs == QStringLiteral("UTF-8") || cs == QStringLiteral("UTF8"))
+    {
+        QByteArray utf8 = body;
+        if (utf8.startsWith("\xEF\xBB\xBF"))
+            utf8.remove(0, 3);
+        text = QString::fromUtf8(utf8);
+        if (text.contains(QChar::ReplacementCharacter))
         {
-            *timedOut = true; // setTransferTimeout 触发
-            out.error = AppError(ErrorCode::NetworkError,
-                                 QStringLiteral("request timed out after %1 ms").arg(timeoutMs));
+            return AppError(domain::ErrorCode::ParseError,
+                            QStringLiteral("invalid UTF-8 body from %1").arg(url.toString()));
         }
-        return out;
     }
-
-    if (reply->error() != QNetworkReply::NoError)
+    else if (cs == QStringLiteral("US-ASCII") || cs == QStringLiteral("ISO-8859-1") ||
+             cs == QStringLiteral("LATIN1"))
     {
-        out.error = AppError(ErrorCode::NetworkError,
-                             QStringLiteral("network error: %1").arg(reply->errorString()));
-        return out;
+        text = QString::fromLatin1(body);
     }
-
-    const QVariant statusVar = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
-    out.statusCode = statusVar.isValid() ? statusVar.toInt() : 0;
-    out.body = reply->readAll();
-
-    if (out.statusCode >= 400)
+    else
     {
-        out.error = AppError(ErrorCode::NetworkError,
-                             QStringLiteral("HTTP %1 from %2").arg(out.statusCode).arg(url.host()));
+        // 不做猜测解码，也不把乱码保存成成功内容。
+        return AppError(domain::ErrorCode::ParseError,
+                        QStringLiteral("unsupported charset '%1' from %2")
+                            .arg(charset).arg(url.toString()));
     }
-    return out;
+
+    if (out)
+    {
+        out->raw = body;
+        out->text = text;
+        out->mimeType = mime;
+        out->charset = cs;
+        out->effectiveUrl = effectiveUrl.toString();
+        out->status = status;
+    }
+    return AppError::ok();
 }
 
 } // namespace infra

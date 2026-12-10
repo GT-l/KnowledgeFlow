@@ -1,126 +1,144 @@
 #include "WikipediaSearchProvider.h"
 
+#include <QByteArray>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QUrl>
 #include <QUrlQuery>
+
+#include <utility>
+
+#include "Infrastructure/HttpFetcher.h"
 
 namespace kf
 {
 namespace infra
 {
 
-using domain::AppError;
-using domain::CancelFlag;
-using domain::ErrorCode;
-using domain::SearchRequest;
-using domain::SearchResult;
-using domain::SearchResultItem;
-
 namespace
 {
-/// MediaWiki snippet 含 <span class="searchmatch"> 高亮标签，剥成纯文本存库。
-QString stripHtml(const QString &html)
+
+QString cleanSnippet(const QString &raw)
 {
-    static const QRegularExpression tagRe(QStringLiteral("<[^>]*>"));
-    QString text = html;
-    text.remove(tagRe);
+    QString text(raw);
+    text.remove(QRegularExpression(QStringLiteral("<[^>]*>")));
+    text.replace(QStringLiteral("&amp;"), QStringLiteral("&"));
+    text.replace(QStringLiteral("&lt;"), QStringLiteral("<"));
+    text.replace(QStringLiteral("&gt;"), QStringLiteral(">"));
+    text.replace(QStringLiteral("&quot;"), QStringLiteral("\""));
+    text.replace(QStringLiteral("&#39;"), QStringLiteral("'"));
+    text.replace(QStringLiteral("&nbsp;"), QStringLiteral(" "));
     return text.trimmed();
 }
 
-/// 解析 baseUrl：生产为 "https://%1.wikipedia.org"（%1=语言子域）；
-/// 测试注入本地固定地址（无 %1）时直接作为前缀。两种情况都不触发 QString::arg 警告。
-QString resolveBase(const QString &baseUrl, const QString &language)
+QString wikiUrlForTitle(const QString &title)
 {
-    return baseUrl.contains(QStringLiteral("%1")) ? baseUrl.arg(language) : baseUrl;
+    QString normalized = title;
+    normalized.replace(QLatin1Char(' '), QLatin1Char('_'));
+    const QByteArray encoded = QUrl::toPercentEncoding(normalized);
+    return QStringLiteral("https://en.wikipedia.org/wiki/%1").arg(QString::fromUtf8(encoded));
 }
+
 } // namespace
 
-WikipediaSearchProvider::WikipediaSearchProvider(HttpFetcher &fetcher, QString baseUrl)
-    : m_fetcher(fetcher), m_baseUrl(std::move(baseUrl))
+WikipediaSearchProvider::WikipediaSearchProvider(domain::AcquisitionOptions options, QString endpoint)
+    : m_options(std::move(options)), m_endpoint(std::move(endpoint))
 {
 }
 
-SearchResult WikipediaSearchProvider::search(const SearchRequest &request,
-                                             const CancelFlag &cancel)
+QString WikipediaSearchProvider::name() const
 {
-    SearchResult out;
+    return QStringLiteral("Wikipedia");
+}
 
-    const QString base = resolveBase(m_baseUrl, request.language);
-    QUrl url(base + QStringLiteral("/w/api.php"));
-    QUrlQuery query;
+domain::AppError WikipediaSearchProvider::search(const domain::SearchRequest &request,
+                                                 domain::CancellationToken token,
+                                                 QList<domain::SearchResultItem> *out) const
+{
+    if (out)
+        out->clear();
+    if (request.keyword.trimmed().isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("empty search keyword"));
+    }
+    if (!out)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("null search output"));
+    }
+
+    QUrl url(m_endpoint);
+    if (!url.isValid() || (url.scheme() != QStringLiteral("http") &&
+                           url.scheme() != QStringLiteral("https")))
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("invalid search endpoint: %1").arg(m_endpoint));
+    }
+
+    QUrlQuery query(url.query());
     query.addQueryItem(QStringLiteral("action"), QStringLiteral("query"));
     query.addQueryItem(QStringLiteral("list"), QStringLiteral("search"));
-    query.addQueryItem(QStringLiteral("srsearch"), request.keyword);
-    query.addQueryItem(QStringLiteral("srlimit"), QString::number(qBound(1, request.maxResults, 10)));
+    query.addQueryItem(QStringLiteral("srsearch"), request.keyword.trimmed());
     query.addQueryItem(QStringLiteral("format"), QStringLiteral("json"));
     query.addQueryItem(QStringLiteral("utf8"), QStringLiteral("1"));
-    query.addQueryItem(QStringLiteral("maxlag"), QStringLiteral("5")); // 0005 礼貌参数
+    const int limit = qBound(1, request.maxResults > 0 ? request.maxResults
+                                                       : m_options.maxResults, 50);
+    query.addQueryItem(QStringLiteral("srlimit"), QString::number(limit));
     url.setQuery(query);
 
-    const HttpFetcher::Response resp = m_fetcher.fetch(url, /*timeoutMs*/ 15000, cancel);
-    if (!resp.error.isOk())
-    {
-        out.error = resp.error;
-        return out;
-    }
-    if (resp.statusCode != 200)
-    {
-        out.error = AppError(ErrorCode::NetworkError,
-                             QStringLiteral("unexpected HTTP %1 from search API").arg(resp.statusCode));
-        return out;
-    }
+    FetchedContent fetched;
+    const domain::AppError fetchError = HttpFetcher(m_options.http).fetch(url, token, &fetched);
+    if (!fetchError.isOk())
+        return fetchError;
 
-    out = parseResponse(resp.body, request.language, m_baseUrl);
-    if (!out.error.isOk())
-        out.error = AppError(out.error.code(),
-                             QStringLiteral("search response: %1").arg(out.error.message()));
-    return out;
-}
-
-SearchResult WikipediaSearchProvider::parseResponse(const QByteArray &json,
-                                                    const QString &language,
-                                                    const QString &baseUrl)
-{
-    SearchResult out;
-
-    QJsonParseError parseErr{};
-    const QJsonDocument doc = QJsonDocument::fromJson(json, &parseErr);
-    if (parseErr.error != QJsonParseError::NoError || !doc.isObject())
+    if (fetched.mimeType != QStringLiteral("application/json"))
     {
-        out.error = AppError(ErrorCode::InvalidArgument,
-                             QStringLiteral("invalid JSON: %1").arg(parseErr.errorString()));
-        return out;
+        return domain::AppError(domain::ErrorCode::ParseError,
+                                QStringLiteral("search endpoint did not return JSON: %1")
+                                    .arg(fetched.mimeType));
     }
 
-    const QJsonObject root = doc.object();
-    if (root.contains(QStringLiteral("error")))
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(fetched.raw, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject())
     {
-        const QJsonObject err = root.value(QStringLiteral("error")).toObject();
-        out.error = AppError(ErrorCode::NetworkError,
-                             QStringLiteral("API error %1: %2")
-                                 .arg(err.value(QStringLiteral("code")).toString(),
-                                      err.value(QStringLiteral("info")).toString()));
-        return out;
+        return domain::AppError(domain::ErrorCode::ParseError,
+                                QStringLiteral("invalid search JSON: %1")
+                                    .arg(parseError.errorString()));
     }
 
-    const QJsonArray hits = root.value(QStringLiteral("query")).toObject()
-                                .value(QStringLiteral("search")).toArray();
-    for (const QJsonValue &v : hits)
+    const QJsonObject result = doc.object().value(QStringLiteral("query")).toObject();
+    const QJsonArray hits = result.value(QStringLiteral("search")).toArray();
+    for (const QJsonValue &value : hits)
     {
-        const QJsonObject o = v.toObject();
-        SearchResultItem item;
-        item.title = o.value(QStringLiteral("title")).toString();
-        // 条目 URL：/{lang}.wikipedia.org/wiki/{URL 编码的标题}
-        const QString base = resolveBase(baseUrl, language);
-        QUrl url(base + QStringLiteral("/wiki/") +
-                 QString::fromUtf8(QUrl::toPercentEncoding(item.title)));
-        item.url = url.toString();
-        item.snippet = stripHtml(o.value(QStringLiteral("snippet")).toString());
-        out.items.append(item);
+        if (token.isCancelled())
+            return domain::AppError(domain::ErrorCode::UserCancelled,
+                                    QStringLiteral("search cancelled"));
+        if (!value.isObject())
+            continue;
+        const QJsonObject hit = value.toObject();
+        domain::SearchResultItem item;
+        item.title = hit.value(QStringLiteral("title")).toString().trimmed();
+        if (item.title.isEmpty())
+            continue;
+        item.url = QUrl(wikiUrlForTitle(item.title));
+        item.sourceName = name();
+        item.snippet = cleanSnippet(hit.value(QStringLiteral("snippet")).toString());
+        out->append(std::move(item));
+        if (out->size() >= limit)
+            break;
     }
-    return out;
+
+    if (out->isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("no search results for: %1")
+                                    .arg(request.keyword.trimmed()));
+    }
+    return domain::AppError::ok();
 }
 
 } // namespace infra

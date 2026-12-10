@@ -29,7 +29,7 @@ SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent
     lay->addWidget(title);
 
     auto *subtitle = new QLabel(
-        QStringLiteral("创建与管理学习主题；选中主题后可采集公开资料。"), this);
+        QStringLiteral("创建与管理学习主题；资料采集与知识整理将在后续批次接入。"), this);
     subtitle->setObjectName(QStringLiteral("pageSubtitle"));
     lay->addWidget(subtitle);
 
@@ -40,16 +40,14 @@ SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent
     auto *btnRow = new QHBoxLayout();
     m_createBtn = new QPushButton(QStringLiteral("新建主题"), this);
     m_createBtn->setObjectName(QStringLiteral("primary"));
-    m_collectBtn = new QPushButton(QStringLiteral("采集资料"), this);
     m_editBtn = new QPushButton(QStringLiteral("编辑"), this);
     m_pauseResumeBtn = new QPushButton(QStringLiteral("暂停"), this);
     m_archiveBtn = new QPushButton(QStringLiteral("归档"), this);
     m_deleteBtn = new QPushButton(QStringLiteral("删除"), this);
-    for (QPushButton *b : {m_collectBtn, m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+    for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
         b->setEnabled(false); // 无选中时禁用（真实行为，不摆样子）
 
     btnRow->addWidget(m_createBtn);
-    btnRow->addWidget(m_collectBtn);
     btnRow->addWidget(m_editBtn);
     btnRow->addWidget(m_pauseResumeBtn);
     btnRow->addWidget(m_archiveBtn);
@@ -65,14 +63,13 @@ SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent
     lay->addWidget(m_errorLabel);
 
     connect(m_createBtn, &QPushButton::clicked, this, &SubjectsPage::onCreateClicked);
-    connect(m_collectBtn, &QPushButton::clicked, this, &SubjectsPage::onCollectClicked);
     connect(m_editBtn, &QPushButton::clicked, this, &SubjectsPage::onEditClicked);
     connect(m_pauseResumeBtn, &QPushButton::clicked, this, &SubjectsPage::onPauseResumeClicked);
     connect(m_archiveBtn, &QPushButton::clicked, this, &SubjectsPage::onArchiveClicked);
     connect(m_deleteBtn, &QPushButton::clicked, this, &SubjectsPage::onDeleteClicked);
     connect(m_list, &QListWidget::itemSelectionChanged, this, [this] {
         const bool hasSel = !m_list->selectedItems().isEmpty();
-        for (QPushButton *b : {m_collectBtn, m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+        for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
             b->setEnabled(hasSel);
         if (hasSel)
         {
@@ -128,20 +125,6 @@ void SubjectsPage::onCreateClicked()
         refresh();
         emit dataChanged();
     }
-}
-
-void SubjectsPage::onCollectClicked()
-{
-    bool ok = false;
-    const qint64 id = selectedSubjectId(&ok);
-    if (!ok)
-        return;
-    domain::Subject s;
-    if (!m_service || !m_service->findById(id, &s).isOk())
-        return;
-    // 用主题关键词/名称作为默认检索词，用户可在对话框中修改。
-    const QString keyword = s.keyword.trimmed().isEmpty() ? s.name : s.keyword.trimmed();
-    emit requestCollect(id, s.name, keyword);
 }
 
 void SubjectsPage::onEditClicked()

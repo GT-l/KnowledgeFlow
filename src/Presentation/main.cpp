@@ -2,15 +2,11 @@
 #include <QCoreApplication>
 #include <QMessageBox>
 
-#include "Application/CollectService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AppError.h"
 #include "Domain/AppPaths.h"
 #include "Infrastructure/Database.h"
-#include "Infrastructure/HttpFetcher.h"
 #include "Infrastructure/Logger.h"
-#include "Infrastructure/ResourceRepository.h"
-#include "Infrastructure/WikipediaSearchProvider.h"
 #include "Presentation/MainWindow.h"
 #include "Presentation/Theme.h"
 
@@ -48,23 +44,9 @@ int main(int argc, char *argv[])
                 .arg(dbPath, dbErr.userMessage()));
     }
 
-    // ---- 主窗口（A03/A04/A05） ----
+    // ---- 主窗口（A03/A04） ----
     kf::application::SubjectService subjects(db);
-
-    // 采集依赖链（A05）：UA 固定真实身份，不伪装浏览器（docs/decisions/0005 §3）。
-    const QString ua = QStringLiteral("KnowledgeFlow/%1 (https://github.com/GT-l/KnowledgeFlow)")
-                           .arg(QCoreApplication::applicationVersion().isEmpty()
-                                    ? QStringLiteral("0.1.0")
-                                    : QCoreApplication::applicationVersion());
-    kf::infra::HttpFetcher fetcher(ua);
-    kf::infra::WikipediaSearchProvider provider(fetcher);
-    kf::infra::ResourceRepository resources(db);
-    kf::application::CollectService collect(fetcher, provider, db, resources);
-
-    const bool dbReady = dbErr.isOk();
-    kf::presentation::MainWindow window(dbReady ? &subjects : nullptr,
-                                        dbReady ? &collect : nullptr,
-                                        dbReady ? &resources : nullptr);
+    kf::presentation::MainWindow window(dbErr.isOk() ? &subjects : nullptr);
     window.show();
 
     const int rc = app.exec();

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.1.0 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,13 +29,18 @@ add_library(kf_core STATIC
     src/Domain/AppError.h
     src/Domain/AppPaths.h
     src/Domain/AppPaths.cpp
+    src/Domain/CancellationToken.h
+    src/Domain/Acquisition.h
+    src/Domain/Parsing.h
     src/Domain/Subject.h
-    src/Domain/Resource.h
-    src/Domain/SearchTypes.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
-    src/Application/CollectService.h
-    src/Application/CollectService.cpp
+    src/Application/CollectResourcesUseCase.h
+    src/Application/CollectResourcesUseCase.cpp
+    src/Application/AcquisitionJob.h
+    src/Application/AcquisitionJob.cpp
+    src/Application/ParseResourcesUseCase.h
+    src/Application/ParseResourcesUseCase.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -50,6 +55,10 @@ add_library(kf_core STATIC
     src/Infrastructure/WikipediaSearchProvider.cpp
     src/Infrastructure/ResourceRepository.h
     src/Infrastructure/ResourceRepository.cpp
+    src/Infrastructure/AcquisitionQueue.h
+    src/Infrastructure/AcquisitionQueue.cpp
+    src/Infrastructure/HtmlContentParser.h
+    src/Infrastructure/HtmlContentParser.cpp
 )
 target_include_directories(kf_core PUBLIC src)
 find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
@@ -71,8 +80,6 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/SubjectsPage.cpp
     src/Presentation/dialogs/SubjectDialog.h
     src/Presentation/dialogs/SubjectDialog.cpp
-    src/Presentation/dialogs/CollectDialog.h
-    src/Presentation/dialogs/CollectDialog.cpp
 )
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 target_link_libraries(kf_presentation PUBLIC kf_core Qt6::Widgets)
@@ -99,7 +106,7 @@ if(APPLE)
     set_target_properties(knowledgeflow PROPERTIES
         MACOSX_BUNDLE_BUNDLE_NAME "KnowledgeFlow"
         MACOSX_BUNDLE_GUI_IDENTIFIER "cn.immerzu.knowledgeflow"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0")
+        MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
 endif()
 
 # ---------------------------------------------------------------
@@ -146,11 +153,21 @@ target_link_libraries(kf_subject_tests PRIVATE kf_presentation Qt6::Test Qt6::Wi
 add_test(NAME kf_subjects COMMAND kf_subject_tests)
 
 # ---------------------------------------------------------------
-# kf_network_tests：网络采集管线（A05）
+# kf_acquisition_tests：A05 网络采集管线（本地 fixture 服务，不访问外网）
 # ---------------------------------------------------------------
-add_executable(kf_network_tests
-    src/tests/test_network.cpp
+add_executable(kf_acquisition_tests
+    src/tests/test_acquisition.cpp
 )
-target_link_libraries(kf_network_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Concurrent)
+target_link_libraries(kf_acquisition_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Concurrent)
 
-add_test(NAME kf_network COMMAND kf_network_tests)
+add_test(NAME kf_acquisition COMMAND kf_acquisition_tests)
+
+# ---------------------------------------------------------------
+# kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）
+# ---------------------------------------------------------------
+add_executable(kf_parsing_tests
+    src/tests/test_parsing.cpp
+)
+target_link_libraries(kf_parsing_tests PRIVATE kf_core Qt6::Test Qt6::Network)
+
+add_test(NAME kf_parsing COMMAND kf_parsing_tests)

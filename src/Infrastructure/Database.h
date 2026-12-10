@@ -44,6 +44,10 @@ public:
     /// 当前连接。仅限 isOpen() 为真时调用；属调用 Database 的线程。
     QSqlDatabase connection() const;
 
+    /// A05 起：后台线程用此接口取得「同一数据库、属于当前线程」的独立连接。
+    /// 禁止跨线程共享 connection()；本方法按需创建并缓存线程局部连接。
+    QSqlDatabase acquireForCurrentThread() const;
+
     /// 用户数据库默认位置：<dataDir>/knowledgeflow.db（测试用 override 根目录隔离）。
     static QString defaultDatabasePath();
 

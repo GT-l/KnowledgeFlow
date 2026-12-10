@@ -69,7 +69,7 @@
 | A03 | 主窗口与导航 UI | 主窗口、侧边栏、首页空状态、页面路由、主题和 DPI 基础 | A01、A02 | 验收通过 |
 | A04 | 学习主题管理 | 新建、编辑、归档/删除、主题列表和详情 | A02、A03 | 验收通过 |
 | A05 | 网络资料搜索与采集 | 搜索 Provider 接口、采集队列、HTTP、超时、取消、重试、来源记录 | A02、A04 | 验收通过 |
-| A06 | 网页解析与内容清洗 | 正文抽取、标题/段落结构、编码、去噪、内容哈希、去重 | A05 | 未开始 |
+| A06 | 网页解析与内容清洗 | 正文抽取、标题/段落结构、编码、去噪、内容哈希、去重 | A05 | 验收通过 |
 | A07 | 基础 NLP 与候选知识点 | 分词、停用词、TF-IDF/TextRank 或规则提取、证据片段定位 | A06 | 未开始 |
 | A08 | 知识点人工整理与知识树 | 候选确认、编辑、合并、分类、树结构和来源查看 | A02、A07 | 未开始 |
 | A09 | 学习计划生成 V1 | 学习周期、每日时长、每日上限、任务估时、容量检查、任务分配 | A08 | 未开始 |
@@ -117,22 +117,26 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：阶段一
-- 当前批次：**A06**
-- 当前批次状态：**未开始**（A05 本会话完成，等待下一会话开工）
-- 已通过批次：A00、A01、A02、A03、A04、A05
+- 当前批次：**A07 基础 NLP 与候选知识点**（下一批次，未开始）
+- 当前批次状态：**待开始**（A06 已验收通过；按批次纪律等待用户/指令进入 A07）
+- 已通过批次：A00、A01、A02、A03、A04、A05、A06
 - 当前阻塞项：无
-- 最近一次构建结果：**成功**（2026-12-10 09:57，Debug 构建全目标，0 错误；1 个既有 UI 测试未使用变量告警，非 A05 引入）
-- 最近一次测试结果：**5/5 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects、kf_network；共 52 用例 0 失败）
-- 发版能力：**已具备**（macOS dmg 本地产出并验证：`dist/KnowledgeFlow-0.1.0-macOS-arm64.dmg`；CI 双平台打包 + tag 自动 Release 待首次 push 后生效）
-- 最近更新日期：2026-12-10（A05 续做完成：采集管线 + UI 采集入口 + 全量测试）
+- 最近一次构建结果：**成功**（2026-12-10，GitHub Actions run 48493206814，macOS/Windows 双平台 Release 编译链接通过）；**合并后本机复验同样成功**（2026-12-10，`bash scripts/build.sh`，47 个编译单元全部链接通过，仅 1 条 `test_ui.cpp:111` 未使用变量 warning）
+- 最近一次测试结果：**6/6 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects、kf_acquisition、kf_parsing；A06 的 `kf_parsing` 9 个用例全过；CI 双平台 CTest 全过）；**合并后本机 ctest 复验 6/6 全过**（总耗时 6.53s）
+- 发版能力：**v0.2.0 已发布**（Release 含 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`）；A06 尚未发新版本
+- 本地与云端一致性：**已合并对齐**（2026-12-10）。本地分叉的 A05 独立实现已并入云端版本并退出代码树，云端的 A05 验收 + A06 验收成果全部进入本地；本地独有的 `docs/decisions/0005-搜索来源与采集方案.md` 保留
+- 最近更新日期：2026-12-10（A05 验收与发包；A06 验收通过；本地/云端分叉合并，见 D26）
 
 ### 当前批次详细记录
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | A06 网页解析与内容清洗（下一批次） |
-| 前置 | A05 已产出原始 HTML（`resources.content`，status=raw）；A06 实现正文抽取/段落结构/编码/去噪/内容哈希去重 |
-| 验证状态 | 未开始 |
+| 批次 | A07 基础 NLP 与候选知识点（下一批次，未开始） |
+| 前置 | A06 已验收通过；中文分词选型须在 A07 前完成评估（PROJECT_PLAN §2 R5） |
+| 已完成 | 无（A07 尚未开工） |
+| 未完成 | A07 全部实现与测试：分词、停用词、TF-IDF/TextRank 或规则提取、证据片段定位、可重复样本集 |
+| 断点 | 从 `docs/PHASE_EXECUTION_PROMPTS.md` A07 提示词开始；先完成分词选型评估并记录许可证 |
+| 验证状态 | 未验证（A07 尚未构建/测试） |
 
 **用户确认记录（2026-12-09）**
 
@@ -146,6 +150,14 @@
 | D6 | **暂不进入 A01**，等后续明确指示（已被「开干」推翻） |
 | D17 | （2026-12-09 用户规则）① 每次开工先检查模型用量/凭据（`docs/tools/check_usage.sh`），不足以完成一次改动即停止并把进度写入 PROJECT_PLAN §5 与 Agent 记忆；② 从 Pixora 与少花点儿总结发版/记忆流程作为项目流程参考（`docs/decisions/0004-发版与记忆流程参考.md`）；③ 先搭建项目 = 续做 A01 |
 | D18 | （2026-12-09 用户指令「开干吧做到可以发包发版」）① **授权连续推进批次**：不再逐批等待确认，但仍必须按批次顺序执行、每批真实构建+测试、不得跳批/虚报；A01 因实测全过 + 用户放行，视为验收通过。② **新增算法需求**：识别用户倦怠/学习吃力 → 动态调整每日任务量 + 优化简化知识点；立为阶段二批次 **B12**（依赖 B07/B08），算法文档先行：`docs/ALGO_ADAPTIVE_PACING_V1.md`。③ **打包/发版管线提前**（跨批次指令，按 §5 纪律记录：原因=用户要求尽早具备发包能力；影响=packaging 脚本与 CI 发布作业提前建立，C10 时再补升级/回滚/签名完善） |
+| D19 | （2026-12-10 用户决策）① 提供智谱凭据并完成等效探活（HTTP 200；原 `check_usage.sh` 在本机因 Windows Schannel 吊销检查离线返回 000，需 `--ssl-no-revoke`，属环境问题而非凭据无效）。② 明确选择「只用 CI 门禁」替代本机构建/测试：A05 源码与测试文件可以落盘，但本地构建/测试结果必须标注未执行，CI 首次运行结果出来前 A05 只能是「待验收」，不得进入 A06 |
+| D20 | （2026-12-10 用户指令「按 A05 测试用例跑一遍，能过就 push 并发版」+ 追问「不可以用 GitHub CI 自动测试吗」）① 允许用 MSYS2 补本机工具链做预检（Qt 6.9.1 与基线 6.9.3 的小版本差异如实记录）；② 预检全过后按 README 维护清单将版本从 0.1.0 升到 **0.2.0**（CMake + README 同步，tag 用 `v0.2.0`）；③ CI 为最终门禁：先 push 触发 workflow，确认双平台全绿后再打 tag 发版；CI 失败则修完重推，不发版 |
+| D21 | （2026-12-10 跨批次修复）首次 CI：macOS 通过、Windows 链接失败，根因是 CI 的 Qt 为 MSVC 构建而 CMake 在 Git Bash 下选了 MinGW 编译器（A01 起隐藏的跨批次 CI 配置缺陷，A05 首次触发）。按 §5 纪律记录：原因=发版门禁必须双平台通过；影响=`.github/workflows/ci.yml` 构建配置，不涉及业务代码；处理=Windows 步骤先 `ilammy/msvc-dev-cmd@v1` 初始化 MSVC，并在 configure 中 `export CC=cl CXX=cl`。修复后重跑 CI，未全绿前不打 tag 不发版 |
+| D22 | （2026-12-10 CI 复验）run 48488617163：macOS/Windows 双平台 build + CTest 全 success。A05 标记验收通过；按 README 维护清单打 tag `v0.2.0` 触发自动 Release；用户要求随后继续推进 A06 |
+| D23 | （2026-12-10 发版门禁实测）tag 触发的 run 48489314769：build 双平台 success，但 release job 因 `GITHUB_TOKEN` 默认 `contents:read` 被 403 拒绝。修复 `ci.yml`：release job 增加 `permissions: contents: write`，并把 `v0.2.0` tag 移到含修复的提交后重跑。原因=发版必须真实产出资产；影响=仅 CI 权限配置 |
+| D24 | （2026-12-10 发版完成）run 48491526456：双平台 build + CTest success，Release job success；GitHub Release `v0.2.0` 已发布，资产 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`。按用户 D20 指令开始 A06 |
+| D25 | （2026-12-10 A06 验收）run 48493206814：macOS/Windows 双平台 build + CTest 全 success，`kf_parsing` 9 用例通过。A06 标记验收通过；A06 未单独发版（仍是 v0.2.0）；按批次纪律下一批次为 A07，未擅自进入 |
+| D26 | （2026-12-10 用户指令「合并本地文件和云端文件，然后更新当前进度」）**本地与云端分叉合并**：本地 `523b68d`（A05 独立实现，因 GitHub 写权限受限未推送）与云端 `edbd78e…6b67794`（A05 重做并通过 CI、v0.2.0 发版、A06 验收通过）在 `89decf6` 处分叉。处理原则：**以云端为准**（CI 双平台全绿为先验事实），`git merge origin/main` 后 8 处 add/add 与内容冲突一律取云端版本；本地独有的 A05 文件（`CollectService.*`、`Domain/Resource.h`、`Domain/SearchTypes.h`、`CollectDialog.*`、`tests/test_network.cpp`）被云端同能力实现（`CollectResourcesUseCase` / `Acquisition.h` / `AcquisitionQueue` / `tests/test_acquisition.cpp`）取代，从树中删除；`docs/decisions/0005-搜索来源与采集方案.md` 为本地唯一有效资产，保留。合并后源码树与 `origin/main` **逐文件一致**（唯一差异即该决策文档）。安全网：合并前已建分支 `backup/local-a05-20261210` 与 tag `local-a05-snapshot-20261210`，本地那份 A05 实现可随时取回。原因=两条并行线重复实现了同一批次，进度事实必须单一；影响=不改动任何批次结论，A05/A06 验收状态沿用云端 CI 结论；验证=合并后本机 `scripts/build.sh` 构建成功 + `ctest` 6/6 全过 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -294,25 +306,43 @@
 
 ### [A05] 网络资料搜索与采集
 
-- 完成日期：2026-12-10（续做上一会话中断的半成品：代码已写但未接入 CMake、未构建）
-- 状态：**验收通过**（D18 连续推进；5/5 套件 52 用例真实全过 + app 真实启动冒烟）
+- 完成日期：2026-12-10
+- 状态：**验收通过**（本地 5/5 + GitHub Actions run 48488617163 双平台全绿）
 - 实际交付：
-  - **来源方案**（`docs/decisions/0005-搜索来源与采集方案.md`）：首选 Wikipedia MediaWiki Action API（zh/en），免 Key、官方允许程序化访问、UA 固定真实身份、`maxlag=5` 礼貌参数、CC BY-SA 来源可追溯。备选（不实现）：Stack Exchange / DuckDuckGo / 商业 API。
-  - **Domain**：`Resource` 实体 + 状态枚举（PRD §4 六态）、`SearchTypes`（ISearchProvider/SearchRequest/SearchResult）、`ErrorCode::Cancelled` 新增、`CancelFlag` 句柄语义（cancel() 为 const，共享原子标志）。
-  - **Infrastructure**：`HttpFetcher`（QNetworkAccessManager 每次请求在调用线程栈上创建，规避线程亲和性；超时/取消轮询/5xx+429+网络错误重试/退避期间可取消/1s 礼貌间隔）；`WikipediaSearchProvider`（可注入 baseUrl，URL 构造兼容生产 `%1` 语言子域与测试固定地址）；`ResourceRepository`（参数绑定 CRUD、URL 去重预检、状态统计、SHA-256 内容哈希）。
-  - **Application**：`CollectService`（QtConcurrent worker 线程跑网络、DB 读写回主线程、事务批量落库、progress/finished/failed/cancelled 四态信号；搜索失败不落库、取消保留已抓条目、失败条目存 error_message 不伪造成功）。
-  - **Presentation**：`CollectDialog`（关键词/语言/数量输入、进度条、逐条结果、开始/取消/关闭；全部经 Application 层，无直连网络/DB）；`SubjectsPage` 新增"采集资料"按钮（选中启用、发 requestCollect 信号）；`MainWindow` 装配采集依赖；`main.cpp` 装配依赖链（UA 固定 `KnowledgeFlow/<ver>`）。
-- 新增文件：`src/Domain/Resource.h`、`src/Domain/SearchTypes.h`、`src/Infrastructure/HttpFetcher.h/.cpp`、`src/Infrastructure/WikipediaSearchProvider.h/.cpp`、`src/Infrastructure/ResourceRepository.h/.cpp`、`src/Application/CollectService.h/.cpp`、`src/Presentation/dialogs/CollectDialog.h/.cpp`、`src/tests/test_network.cpp`、`docs/decisions/0005-搜索来源与采集方案.md`
-- 修改文件：`CMakeLists.txt`（kf_core 增 5 类 + Qt Network/Concurrent；kf_presentation 增 CollectDialog；新增 kf_network_tests）、`src/Domain/AppError.h`（+Cancelled）、`src/Presentation/MainWindow.h/.cpp`、`src/Presentation/pages/SubjectsPage.h/.cpp`、`src/Presentation/main.cpp`、`src/tests/test_subjects.cpp`
-- 数据库迁移：无（用 A02 v1 的 resources 表）
-- 接口变化：kf_core 新增 HttpFetcher/WikipediaSearchProvider/ResourceRepository/CollectService；MainWindow 构造函数追加两个可选依赖参数（向后兼容，默认值 nullptr）；SubjectsPage 新增 requestCollect 信号
-- 构建命令与结果：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$HOME/Qt/6.9.3/macos"` + `cmake --build build --parallel` → 全部目标编译链接成功（0 错误）
-- 测试命令与结果：`ctest --test-dir build --output-on-failure` → 5/5 套件全过；用例详单 kf_smoke 9 / kf_database 10 / kf_ui 7 / kf_subjects 12 / kf_network 14 = **52 passed, 0 failed**。kf_network 覆盖：离线 JSON 解析（正常/畸形/API error）、HTTP 状态码（200/403/404/429/500）、重试恢复、超时、取消、UA 头大小写、采集落库（raw+failed）、URL 去重、搜索失败不落库、取消保留部分。测试全走本地回环服务器，不依赖外网。
-- 启动冒烟：Release/Debug app 真实启动存活 ≥3s，日志显示 DB schemaVersion=1 正常打开
-- 未完成项：① CI 采集测试尚未实际运行（仓库无远端，首次 push 后生效）；② Windows 本地无环境，按 D1 由 CI 门禁覆盖；③ 真实 Wikipedia API 未做联网采集（测试全走回环，合法性与可用性由 0005 文档论证）
-- 已知风险：① HttpFetcher 单次请求栈上建 NAM 无连接复用，采集低频场景可接受；② `/wiki/` 条目 URL 编码用 toPercentEncoding，特殊字符标题的 Wikipedia 兼容性待 A06 真实样本核对；③ 采集队列为串行（礼貌间隔 1s），大批量采集耗时，后续可评估
-- 是否允许进入下一批次：是（A06）
-- 用户确认情况：D18 授权连续推进
+  - 搜索来源方案：Wikimedia/Wikipedia 公开 API，无 API Key、可配置 endpoint、固定合规 User-Agent；Provider 可插拔，不把搜索服务写死进业务层。
+  - `CancellationToken` 跨线程取消令牌；`Acquisition.h` 定义 SearchRequest/SearchResultItem/ResourceRecord/AcquisitionProgress/配置值对象与 `ISearchProvider`。
+  - `HttpFetcher`：显式超时、取消、重定向策略、HTTP 状态（含 statusCode）、内容类型/编码/单页大小校验；空正文与非 UTF-8 明确失败。
+  - `ResourceRepository`：全部参数绑定、URL 与内容哈希去重、来源/作者/发布时间/采集时间/哈希落 `resources` 表；失败写 `status='failed'` + 真实 `error_message`。
+  - `AcquisitionQueue`：限流、有上限重试（可重试仅 NetworkError/429/5xx）、进度事件、取消；重试失败不伪造成功。
+  - `CollectResourcesUseCase` 编排搜索→抓取→去重→落库；`AcquisitionJob` 用 QtConcurrent 后台执行并发出进度/完成信号。
+  - `Database::acquireForCurrentThread()` 保证后台线程使用独立 SQLite 连接。
+  - `kf_acquisition_tests`：10 个用例覆盖 200/403/404/429/500、超时/取消、重试上限、进度事件、URL+哈希去重、空正文、非 UTF-8、Provider fixture、异步任务；全部基于本地 `QTcpServer`，不访问外网。
+- 新增文件：`src/Domain/CancellationToken.h`、`src/Domain/Acquisition.h`、`src/Application/CollectResourcesUseCase.h/.cpp`、`src/Application/AcquisitionJob.h/.cpp`、`src/Infrastructure/HttpFetcher.h/.cpp`、`src/Infrastructure/WikipediaSearchProvider.h/.cpp`、`src/Infrastructure/ResourceRepository.h/.cpp`、`src/Infrastructure/AcquisitionQueue.h/.cpp`、`src/tests/test_acquisition.cpp`
+- 修改文件：`CMakeLists.txt`（kf_core 接入 Network/Concurrent，新增 kf_acquisition_tests/CTest）、`src/Domain/AppError.h`（新增 HttpStatusError/ParseError/UserCancelled 与 statusCode）、`src/Infrastructure/Database.h/.cpp`（acquireForCurrentThread）、`PROJECT_PLAN.md`
+- 数据库迁移：无（复用 A02 v1 的 `resources` 表，未新增列）
+- 接口变化：新增 `ISearchProvider`、`HttpFetcher`、`ResourceRepository`、`AcquisitionQueue`、`CollectResourcesUseCase`、`AcquisitionJob`、`Database::acquireForCurrentThread`；`AppError` 增字段（默认参数，既有调用点无需改）
+- 构建命令与结果：**本地预检成功**。MSYS2 安装 Qt 6.9.1/CMake 4.0.2/Ninja 1.12.1；原中文工作区路径触发 moc 目录创建限制，复制源码到 `C:/kf-preflight` 后执行 `cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/c/msys64/ucrt64` + `cmake --build build --parallel` → 全部目标编译链接成功。修复了 3 个本地预检暴露的问题：`wikiUrlForTitle` 对 const QString 调用 replace、原始字符串分隔符错误、空 QString 绑定 NOT NULL 列。
+- 测试命令与结果：**本地预检 + CI 双平台均全过**。本地 `ctest --test-dir build --output-on-failure` → 5/5；`kf_acquisition_tests` 10 个业务用例全过；GitHub Actions run 48488617163 的 `windows-latest` / `macos-latest` jobs 均 success，CTest 全过。
+- 未完成项：v0.2.0 tag/Release 待触发；A06 正文解析及后续批次未开始（用户指令：CI 通过后继续 A06）。
+- 已知风险：① Wikimedia API 条款要求合规 User-Agent 与访问频率，已按 800ms 最小间隔实现；② 非 UTF-8 页面明确失败而非猜测解码；③ `check_usage.sh` 在本机因 Schannel 吊销检查离线需 `--ssl-no-revoke`（D19 已记录）；④ Windows 真机 UI 验收仍属 A13。
+- 是否允许进入下一批次：**是**（A05 验收通过；按用户 D20 指令进入 A06）
+- 用户确认情况：D19/D20/D21（D21 为 CI Windows ABI 缺陷修复的记录）
+
+### [A06] 网页解析与内容清洗
+
+- 完成日期：2026-12-10
+- 状态：**验收通过**（本地 6/6 + GitHub Actions run 48493206814 双平台全绿）
+- 实际交付：`HtmlContentParser-v1` 规则化正文抽取（无第三方依赖、可复现）；去噪覆盖 head/script/style/nav/header/footer/aside/注释；标题、语言、段落/标题/列表/引用/代码块结构；HTML 实体与空白规范化；保留原始 HTML 字符偏移作为证据定位；SHA-256 清洗后内容哈希。`ParseResourcesUseCase` 只处理 raw 资料，保护已清洗/已确认内容，失败写 status='failed' + 真实原因，重复清洗内容标记 deprecated，原子提交段落片段。
+- 新增文件：`src/Domain/Parsing.h`、`src/Infrastructure/HtmlContentParser.h/.cpp`、`src/Application/ParseResourcesUseCase.h/.cpp`、`src/tests/test_parsing.cpp`
+- 修改文件：`CMakeLists.txt`（kf_core 新增解析类、新增 kf_parsing_tests/CTest）、`src/Infrastructure/ResourceRepository.h/.cpp`（A06 查询/状态/片段/原子清洗方法）、`PROJECT_PLAN.md`
+- 数据库迁移：无（复用 A02 v1 的 `resources` 与 `resource_segments` 表）
+- 接口变化：新增 `IDocumentParser`、`CleanDocument`、`DocumentSegment`、`HtmlContentParser`、`ParseResourcesUseCase`；`ResourceRepository` 扩展 6 个方法
+- 构建命令与结果：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/c/msys64/ucrt64` + `cmake --build build --parallel` → 成功（ASCII 预检路径，Qt 6.9.1）
+- 测试命令与结果：本地 `ctest --test-dir build --output-on-failure --timeout 120` → **6/6 套件全过**；`kf_parsing` 9 个用例全过；GitHub Actions run 48493206814 的 macOS/Windows jobs 均 success，CTest 全过
+- 未完成项：未发新版本；A07 未开始
+- 已知风险：解析器为规则式轻量实现，对复杂/畸形 HTML 的正文边界可能不准；非 UTF-8 仍由 A05 明确失败，A06 不猜测编码
+- 是否允许进入下一批次：**否**（按批次纪律等待明确指令；当前批次 A07）
+- 用户确认情况：D20（用户明确要求「测试成功后继续推进 A06」）
 
 ### [D18③] 打包/发版管线（跨批次提前落地）
 
@@ -322,6 +352,23 @@
 - 验证：DMG 产出并实际验证——.app 含 `libqsqlite.dylib`、独立启动打开 DB schemaVersion=1；macdeployqt 的 odbc/psql ERROR 行为无关插件（应用仅用内置 QSQLITE）
 - 未完成项：① CI 打包作业未实际运行（仓库无远端）② Windows 安装器（Inno Setup）按计划属 C10 ③ 签名/公证未做（与 Pixora 同为 ad-hoc，发布说明需含 Gatekeeper 提示）
 - 是否允许进入下一批次：是（A05）
+
+### [跨批次] 本地与云端分叉合并
+
+- 完成日期：2026-12-10
+- 状态：**已完成并本机复验**
+- 实际交付：本地 `main` 由 `523b68d` 推进为「云端 A06 验收版本 + 0005 决策文档」；源码树与 `origin/main` 逐文件一致
+- 新增文件：无（`docs/decisions/0005-搜索来源与采集方案.md` 由本地带入，云端原无）
+- 修改文件：`CMakeLists.txt`、`src/Infrastructure/{HttpFetcher,ResourceRepository,WikipediaSearchProvider}.*`（取云端实现）；`PROJECT_PLAN.md`
+- 删除文件：`src/Application/CollectService.{h,cpp}`、`src/Domain/Resource.h`、`src/Domain/SearchTypes.h`、`src/Presentation/dialogs/CollectDialog.{h,cpp}`、`src/tests/test_network.cpp`（被云端同能力实现取代，见 D26）
+- 数据库迁移：无
+- 接口变化：无（合并后接口即云端 A06 版本）
+- 构建命令与结果：`bash scripts/build.sh`（`CMAKE_PREFIX_PATH=~/Qt/6.9.3/macos`）→ **成功**
+- 测试命令与结果：`ctest --test-dir build --output-on-failure` → **6/6 全过**（kf_smoke / kf_database / kf_ui / kf_subjects / kf_acquisition / kf_parsing，6.53s）
+- 未完成项：合并提交**未推送**（GitHub 写权限受限，需用户自行 push）；云端已含同等内容，推送仅为记录合并线
+- 已知风险：本地历史里那条 A05 实现不在主线（留在 `backup/local-a05-20261210`），若后续要复用其中设计细节需回该分支取
+- 是否允许进入下一批次：否（批次结论不变，当前批次仍为 A07 待开始）
+- 用户确认情况：用户指令原文「合并本地文件和云端文件，然后更新当前进度」
 
 ## 8. 进入下一批次的规则
 

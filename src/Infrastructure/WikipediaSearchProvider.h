@@ -1,7 +1,8 @@
 #pragma once
 
-#include "Domain/SearchTypes.h"
-#include "HttpFetcher.h"
+#include <QString>
+
+#include "Domain/Acquisition.h"
 
 namespace kf
 {
@@ -9,30 +10,26 @@ namespace infra
 {
 
 /**
- * @brief 维基百科搜索 Provider（docs/decisions/0005 阶段一首选来源）。
+ * @brief 可插拔搜索来源之一：Wikimedia/Wikipedia 公开 API。
  *
- * 端点：https://{lang}.wikipedia.org/w/api.php?action=query&list=search
- * 合规：官方 API、无 Key、UA 政策由 HttpFetcher 统一满足、maxlag=5 礼貌参数。
- * 版权：CC BY-SA —— 来源名固定 "Wikipedia"，展示层必须保留原文链接（PRD §4）。
- *
- * baseUrl 可注入（测试指向本地回环服务器，不依赖外网）。
+ * 选择理由：无需 API Key、条款清晰、可设置合规 User-Agent、结果含标题与摘要。
+ * 代码不含任何密钥；endpoint 可由测试注入本地 fixture 服务。
  */
 class WikipediaSearchProvider : public domain::ISearchProvider
 {
 public:
-    explicit WikipediaSearchProvider(HttpFetcher &fetcher,
-                                     QString baseUrl = QStringLiteral("https://%1.wikipedia.org"));
+    explicit WikipediaSearchProvider(domain::AcquisitionOptions options = {},
+                                     QString endpoint = QStringLiteral(
+                                         "https://en.wikipedia.org/w/api.php"));
 
-    domain::SearchResult search(const domain::SearchRequest &request,
-                                const domain::CancelFlag &cancel) override;
-
-    /// 离线可测：解析 MediaWiki list=search JSON 响应（暴露给单元测试）。
-    static domain::SearchResult parseResponse(const QByteArray &json, const QString &language,
-                                              const QString &baseUrl);
+    QString name() const override;
+    domain::AppError search(const domain::SearchRequest &request,
+                            domain::CancellationToken token,
+                            QList<domain::SearchResultItem> *out) const override;
 
 private:
-    HttpFetcher &m_fetcher;
-    QString m_baseUrl;
+    domain::AcquisitionOptions m_options;
+    QString m_endpoint;
 };
 
 } // namespace infra

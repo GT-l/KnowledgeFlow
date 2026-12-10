@@ -118,15 +118,13 @@
 
 - 当前阶段：阶段一
 - 当前批次：**A05**
-- 当前批次状态：**待验收**（A05 本地预检构建 + 5/5 测试全过；GitHub Actions 双平台 CI 尚未运行，通过后才能标记验收通过并发版）
-- 已通过批次：A00、A01、A02、A03、A04
-- 当前阻塞项：
-  1. GitHub Actions 首次运行：**macOS 通过，Windows 失败**。原因是 CI 安装 msvc2022_64 Qt，但 Git Bash 让 CMake 选了 mingw g++，链接 MSVC `.lib` 产生大量 undefined reference。已在 `ci.yml` 增加 `ilammy/msvc-dev-cmd@v1` 并强制 `CC/CXX=cl`，待重跑确认。
-  2. 本地预检使用 Qt 6.9.1（MSYS2），与基线 6.9.3 有小版本差异；macOS CI 已用 6.9.3 通过，Windows 待修复后确认。
-- 最近一次构建结果：**成功**（2026-12-10，Windows/MSYS2 Qt 6.9.1 Debug 构建，全部目标 0 错误；CI 6.9.3 待验证）
-- 最近一次测试结果：**5/5 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects、kf_acquisition；A05 采集管线 10 用例全过）
-- 发版能力：**已具备**（macOS dmg 本地产出并验证：`dist/KnowledgeFlow-0.1.0-macOS-arm64.dmg`；CI 双平台打包 + tag 自动 Release 待首次 push 后生效）
-- 最近更新日期：2026-12-10（A05 代码与测试落盘；D17 凭据等效验证通过；用户选择 CI 门禁替代本地构建/测试）
+- 当前批次状态：**验收通过**（本地预检 5/5 + GitHub Actions 双平台 CI 全绿：run 48488617163，macOS/Windows 均 success）
+- 已通过批次：A00、A01、A02、A03、A04、A05
+- 当前阻塞项：无（A05 首轮 CI 的 Windows 编译器/Qt ABI 不匹配已修复并复验通过）
+- 最近一次构建结果：**成功**（2026-12-10，GitHub Actions Release：macOS 14 / Windows 双平台编译链接通过；本地 MSYS2 Qt 6.9.1 Debug 亦通过）
+- 最近一次测试结果：**5/5 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects、kf_acquisition；A05 采集管线 10 用例全过；CI 双平台 CTest 全过）
+- 发版能力：**v0.2.0 tag 待打**，CI 打包作业与 Release 自动发布将在 tag push 后触发（此前 v0.1.0 的本地 dmg 已验证）
+- 最近更新日期：2026-12-10（A05 验收通过；CI Windows ABI 缺陷修复；准备 v0.2.0 发版）
 
 ### 当前批次详细记录
 
@@ -135,9 +133,9 @@
 | 批次 | A05 网络资料搜索与采集 |
 | 前置 | 先定合法可用的搜索 API/公开来源方案（见 A05 提示词），API Key 安全配置 |
 | 已完成（2026-12-10） | ① 完整读取必需文档并核对仓库；② D17 凭据等效验证 HTTP 200；③ 实现 `CancellationToken`、`Acquisition.h` 值对象与 `ISearchProvider`；④ 实现 `HttpFetcher`（超时/取消/重定向/状态码/内容类型/大小/编码）、`WikipediaSearchProvider`（无 Key、合规 User-Agent）、`ResourceRepository`（参数化 SQL/URL+哈希去重/失败原因落库）、`AcquisitionQueue`（限流/上限重试/进度/取消）；⑤ 实现 `CollectResourcesUseCase` 与 `AcquisitionJob`；⑥ `Database::acquireForCurrentThread()` 支持线程归属；⑦ 新增 `kf_acquisition_tests`（10 个用例，本地 fixture 服务）；⑧ CMake 接入 Network/Concurrent 与新测试目标；⑨ `git diff --check` 通过 |
-| 未完成 | GitHub Actions 双平台 CI 实际运行与验收；A06 正文解析及后续批次均未开始 |
-| 断点 | 若 CI 报编译错误，从 CI 日志定位到 `src/Domain/Acquisition.h`、`src/Infrastructure/HttpFetcher.*`、`src/Application/AcquisitionJob.*` 或 `src/tests/test_acquisition.cpp` 修复；若需本地验证，须先提供 Qt 6 + CMake + Ninja 路径 |
-| 验证状态 | **本地预检已实际通过**：MSYS2 安装 Qt 6.9.1/CMake 4.0.2/Ninja 1.12.1 后，因工作区中文路径触发 moc 限制，复制源码到 `C:/kf-preflight` 纯 ASCII 路径构建 → 成功；`ctest --test-dir build --output-on-failure` → **5/5 套件全过**，`kf_acquisition_tests` 10 个用例全过。CI 双平台门禁仍待首次 push 验证；`git diff --check` → OK |
+| 未完成 | v0.2.0 tag / Release 待触发；A06 正文解析及后续批次均未开始（按用户指令，CI 通过后推进 A06） |
+| 断点 | 无。A06 从 `docs/PHASE_EXECUTION_PROMPTS.md` A06 提示词开始，先读取最新 `PROJECT_PLAN.md` |
+| 验证状态 | **本地预检 + CI 双平台均通过**：本地 `ctest` 5/5；GitHub Actions run 48488617163 的 `windows-latest` 与 `macos-latest` jobs 均 completed/success，CTest 全过；`git diff --check` → OK |
 
 **用户确认记录（2026-12-09）**
 
@@ -154,6 +152,8 @@
 | D19 | （2026-12-10 用户决策）① 提供智谱凭据并完成等效探活（HTTP 200；原 `check_usage.sh` 在本机因 Windows Schannel 吊销检查离线返回 000，需 `--ssl-no-revoke`，属环境问题而非凭据无效）。② 明确选择「只用 CI 门禁」替代本机构建/测试：A05 源码与测试文件可以落盘，但本地构建/测试结果必须标注未执行，CI 首次运行结果出来前 A05 只能是「待验收」，不得进入 A06 |
 | D20 | （2026-12-10 用户指令「按 A05 测试用例跑一遍，能过就 push 并发版」+ 追问「不可以用 GitHub CI 自动测试吗」）① 允许用 MSYS2 补本机工具链做预检（Qt 6.9.1 与基线 6.9.3 的小版本差异如实记录）；② 预检全过后按 README 维护清单将版本从 0.1.0 升到 **0.2.0**（CMake + README 同步，tag 用 `v0.2.0`）；③ CI 为最终门禁：先 push 触发 workflow，确认双平台全绿后再打 tag 发版；CI 失败则修完重推，不发版 |
 | D21 | （2026-12-10 跨批次修复）首次 CI：macOS 通过、Windows 链接失败，根因是 CI 的 Qt 为 MSVC 构建而 CMake 在 Git Bash 下选了 MinGW 编译器（A01 起隐藏的跨批次 CI 配置缺陷，A05 首次触发）。按 §5 纪律记录：原因=发版门禁必须双平台通过；影响=`.github/workflows/ci.yml` 构建配置，不涉及业务代码；处理=Windows 步骤先 `ilammy/msvc-dev-cmd@v1` 初始化 MSVC，并在 configure 中 `export CC=cl CXX=cl`。修复后重跑 CI，未全绿前不打 tag 不发版 |
+| D22 | （2026-12-10 CI 复验）run 48488617163：macOS/Windows 双平台 build + CTest 全 success。A05 标记验收通过；按 README 维护清单打 tag `v0.2.0` 触发自动 Release；用户要求随后继续推进 A06 |
+| D23 | （2026-12-10 发版门禁实测）tag 触发的 run 48489314769：build 双平台 success，但 release job 因 `GITHUB_TOKEN` 默认 `contents:read` 被 403 拒绝。修复 `ci.yml`：release job 增加 `permissions: contents: write`，并把 `v0.2.0` tag 移到含修复的提交后重跑。原因=发版必须真实产出资产；影响=仅 CI 权限配置 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -302,8 +302,8 @@
 
 ### [A05] 网络资料搜索与采集
 
-- 完成日期：2026-12-10（代码落盘；未验收）
-- 状态：**待验收**（D19：用户选择 CI 门禁；本地无构建/测试，CI 尚未运行）
+- 完成日期：2026-12-10
+- 状态：**验收通过**（本地 5/5 + GitHub Actions run 48488617163 双平台全绿）
 - 实际交付：
   - 搜索来源方案：Wikimedia/Wikipedia 公开 API，无 API Key、可配置 endpoint、固定合规 User-Agent；Provider 可插拔，不把搜索服务写死进业务层。
   - `CancellationToken` 跨线程取消令牌；`Acquisition.h` 定义 SearchRequest/SearchResultItem/ResourceRecord/AcquisitionProgress/配置值对象与 `ISearchProvider`。
@@ -318,11 +318,11 @@
 - 数据库迁移：无（复用 A02 v1 的 `resources` 表，未新增列）
 - 接口变化：新增 `ISearchProvider`、`HttpFetcher`、`ResourceRepository`、`AcquisitionQueue`、`CollectResourcesUseCase`、`AcquisitionJob`、`Database::acquireForCurrentThread`；`AppError` 增字段（默认参数，既有调用点无需改）
 - 构建命令与结果：**本地预检成功**。MSYS2 安装 Qt 6.9.1/CMake 4.0.2/Ninja 1.12.1；原中文工作区路径触发 moc 目录创建限制，复制源码到 `C:/kf-preflight` 后执行 `cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/c/msys64/ucrt64` + `cmake --build build --parallel` → 全部目标编译链接成功。修复了 3 个本地预检暴露的问题：`wikiUrlForTitle` 对 const QString 调用 replace、原始字符串分隔符错误、空 QString 绑定 NOT NULL 列。
-- 测试命令与结果：**本地预检全过**。`ctest --test-dir build --output-on-failure --timeout 120` → **5/5 套件通过**；`kf_acquisition_tests` 单独 verbose → 10 个业务用例 + init/cleanup 共 11 条全过。CI 双平台结果仍待 push 后补验。
-- 未完成项：CI 首次 push 的编译+测试结果；A06 正文解析、A07 NLP 及后续批次未开始。
-- 已知风险：① 本地未编译，`AcquisitionJob` 的 QFutureWatcher 模板与信号签名、跨平台 Qt 差异需 CI 验证；② Wikimedia API 条款要求合规 User-Agent 与访问频率，当前以 800ms 间隔与单并发保守处理；③ 非 UTF-8 页面明确失败而非猜测解码，属产品允许的降级；④ `check_usage.sh` 在本机因 Schannel 吊销检查离线需 `--ssl-no-revoke`（D19 已记录）。
-- 是否允许进入下一批次：**否**（A05 未验收，必须等 CI 结果）
-- 用户确认情况：D19（提供凭据 + 选择 CI 门禁替代本地构建/测试）
+- 测试命令与结果：**本地预检 + CI 双平台均全过**。本地 `ctest --test-dir build --output-on-failure` → 5/5；`kf_acquisition_tests` 10 个业务用例全过；GitHub Actions run 48488617163 的 `windows-latest` / `macos-latest` jobs 均 success，CTest 全过。
+- 未完成项：v0.2.0 tag/Release 待触发；A06 正文解析及后续批次未开始（用户指令：CI 通过后继续 A06）。
+- 已知风险：① Wikimedia API 条款要求合规 User-Agent 与访问频率，已按 800ms 最小间隔实现；② 非 UTF-8 页面明确失败而非猜测解码；③ `check_usage.sh` 在本机因 Schannel 吊销检查离线需 `--ssl-no-revoke`（D19 已记录）；④ Windows 真机 UI 验收仍属 A13。
+- 是否允许进入下一批次：**是**（A05 验收通过；按用户 D20 指令进入 A06）
+- 用户确认情况：D19/D20/D21（D21 为 CI Windows ABI 缺陷修复的记录）
 
 ### [D18③] 打包/发版管线（跨批次提前落地）
 

@@ -28,9 +28,19 @@ jobs:
           archives: 'qtbase'
           cache: true
 
+      # install-qt-action 在 Windows 安装的是 msvc2022_64 Qt；必须让 CMake 使用
+      # MSVC 编译器，否则 Git Bash 的 mingw g++ 会链接 MSVC 的 .lib 而出现
+      # 大量 undefined reference（A05 首次 CI 实测暴露的跨批次缺陷）。
+      - name: Setup MSVC (Windows)
+        if: matrix.os == 'windows-latest'
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Configure (CMake + Ninja)
         shell: bash
         run: |
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            export CC=cl CXX=cl
+          fi
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"

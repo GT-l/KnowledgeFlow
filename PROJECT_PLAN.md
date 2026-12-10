@@ -69,7 +69,7 @@
 | A03 | 主窗口与导航 UI | 主窗口、侧边栏、首页空状态、页面路由、主题和 DPI 基础 | A01、A02 | 验收通过 |
 | A04 | 学习主题管理 | 新建、编辑、归档/删除、主题列表和详情 | A02、A03 | 验收通过 |
 | A05 | 网络资料搜索与采集 | 搜索 Provider 接口、采集队列、HTTP、超时、取消、重试、来源记录 | A02、A04 | 验收通过 |
-| A06 | 网页解析与内容清洗 | 正文抽取、标题/段落结构、编码、去噪、内容哈希、去重 | A05 | 待验收 |
+| A06 | 网页解析与内容清洗 | 正文抽取、标题/段落结构、编码、去噪、内容哈希、去重 | A05 | 验收通过 |
 | A07 | 基础 NLP 与候选知识点 | 分词、停用词、TF-IDF/TextRank 或规则提取、证据片段定位 | A06 | 未开始 |
 | A08 | 知识点人工整理与知识树 | 候选确认、编辑、合并、分类、树结构和来源查看 | A02、A07 | 未开始 |
 | A09 | 学习计划生成 V1 | 学习周期、每日时长、每日上限、任务估时、容量检查、任务分配 | A08 | 未开始 |
@@ -117,25 +117,25 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：阶段一
-- 当前批次：**A06 网页解析与内容清洗**
-- 当前批次状态：**待验收**（A06 代码与 9 个 fixture 用例已落盘，本地预检 6/6 套件全过；GitHub Actions 双平台门禁待运行结果）
-- 已通过批次：A00、A01、A02、A03、A04、A05
-- 当前阻塞项：无（仅等待 A06 的 CI 双平台结果）
-- 最近一次构建结果：**成功**（2026-12-10，MSYS2 Qt 6.9.1 Debug 全目标编译链接通过；CI 上次成功为 v0.2.0 的 run 48491526456）
-- 最近一次测试结果：**6/6 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects、kf_acquisition、kf_parsing；A06 的 `kf_parsing` 9 个用例全过）
-- 发版能力：**v0.2.0 已发布**（Release 含 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`）；A06 尚未发版
-- 最近更新日期：2026-12-10（A05 验收 + v0.2.0 发包；A06 实现完成并本地验证）
+- 当前批次：**A07 基础 NLP 与候选知识点**（下一批次，未开始）
+- 当前批次状态：**待开始**（A06 已验收通过；按批次纪律等待用户/指令进入 A07）
+- 已通过批次：A00、A01、A02、A03、A04、A05、A06
+- 当前阻塞项：无
+- 最近一次构建结果：**成功**（2026-12-10，GitHub Actions run 48493206814，macOS/Windows 双平台 Release 编译链接通过）
+- 最近一次测试结果：**6/6 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects、kf_acquisition、kf_parsing；A06 的 `kf_parsing` 9 个用例全过；CI 双平台 CTest 全过）
+- 发版能力：**v0.2.0 已发布**（Release 含 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`）；A06 尚未发新版本
+- 最近更新日期：2026-12-10（A05 验收与发包；A06 验收通过）
 
 ### 当前批次详细记录
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | A06 网页解析与内容清洗（下一批次，进行中） |
-| 前置 | A05 已验收通过；v0.2.0 已发版；从 `docs/PHASE_EXECUTION_PROMPTS.md` A06 提示词开始 |
-| 已完成 | ① 重新读取计划与 A06 提示词；② `HtmlContentParser-v1`（标题/语言提取、head/script/style/nav/header/footer/aside 去噪、h1-h6/p/li/pre/blockquote 片段、实体解码、空白规范化、原始偏移、内容哈希）；③ `ParseResourcesUseCase`（只处理 raw、失败写真实原因、清洗后哈希去重排除自身、原子提交）；④ `ResourceRepository` 扩展 findById/listByStatus/updateStatus/replaceSegments/applyCleaned/existsByHashExcluding；⑤ 9 个固定 HTML fixture 测试；⑥ CMake 接入 `kf_parsing_tests`；⑦ 本地全量 6/6 套件通过 |
-| 未完成 | GitHub Actions 双平台 CI 验证；A07 NLP 及后续批次未开始；未发新版本 |
-| 断点 | 无。CI 失败则从日志定位 `HtmlContentParser.cpp` / `test_parsing.cpp` 修复 |
-| 验证状态 | **本地预检通过**：`cmake --build build --parallel` 成功；`ctest --test-dir build --output-on-failure` → 6/6 套件全过，`kf_parsing` 9 用例全过。CI 尚未运行 |
+| 批次 | A07 基础 NLP 与候选知识点（下一批次，未开始） |
+| 前置 | A06 已验收通过；中文分词选型须在 A07 前完成评估（PROJECT_PLAN §2 R5） |
+| 已完成 | 无（A07 尚未开工） |
+| 未完成 | A07 全部实现与测试：分词、停用词、TF-IDF/TextRank 或规则提取、证据片段定位、可重复样本集 |
+| 断点 | 从 `docs/PHASE_EXECUTION_PROMPTS.md` A07 提示词开始；先完成分词选型评估并记录许可证 |
+| 验证状态 | 未验证（A07 尚未构建/测试） |
 
 **用户确认记录（2026-12-09）**
 
@@ -155,6 +155,7 @@
 | D22 | （2026-12-10 CI 复验）run 48488617163：macOS/Windows 双平台 build + CTest 全 success。A05 标记验收通过；按 README 维护清单打 tag `v0.2.0` 触发自动 Release；用户要求随后继续推进 A06 |
 | D23 | （2026-12-10 发版门禁实测）tag 触发的 run 48489314769：build 双平台 success，但 release job 因 `GITHUB_TOKEN` 默认 `contents:read` 被 403 拒绝。修复 `ci.yml`：release job 增加 `permissions: contents: write`，并把 `v0.2.0` tag 移到含修复的提交后重跑。原因=发版必须真实产出资产；影响=仅 CI 权限配置 |
 | D24 | （2026-12-10 发版完成）run 48491526456：双平台 build + CTest success，Release job success；GitHub Release `v0.2.0` 已发布，资产 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`。按用户 D20 指令开始 A06 |
+| D25 | （2026-12-10 A06 验收）run 48493206814：macOS/Windows 双平台 build + CTest 全 success，`kf_parsing` 9 用例通过。A06 标记验收通过；A06 未单独发版（仍是 v0.2.0）；按批次纪律下一批次为 A07，未擅自进入 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -327,18 +328,18 @@
 
 ### [A06] 网页解析与内容清洗
 
-- 完成日期：2026-12-10（代码落盘，待 CI 验收）
-- 状态：**待验收**（本地 6/6 套件全过，GitHub Actions 双平台待运行）
+- 完成日期：2026-12-10
+- 状态：**验收通过**（本地 6/6 + GitHub Actions run 48493206814 双平台全绿）
 - 实际交付：`HtmlContentParser-v1` 规则化正文抽取（无第三方依赖、可复现）；去噪覆盖 head/script/style/nav/header/footer/aside/注释；标题、语言、段落/标题/列表/引用/代码块结构；HTML 实体与空白规范化；保留原始 HTML 字符偏移作为证据定位；SHA-256 清洗后内容哈希。`ParseResourcesUseCase` 只处理 raw 资料，保护已清洗/已确认内容，失败写 status='failed' + 真实原因，重复清洗内容标记 deprecated，原子提交段落片段。
 - 新增文件：`src/Domain/Parsing.h`、`src/Infrastructure/HtmlContentParser.h/.cpp`、`src/Application/ParseResourcesUseCase.h/.cpp`、`src/tests/test_parsing.cpp`
 - 修改文件：`CMakeLists.txt`（kf_core 新增解析类、新增 kf_parsing_tests/CTest）、`src/Infrastructure/ResourceRepository.h/.cpp`（A06 查询/状态/片段/原子清洗方法）、`PROJECT_PLAN.md`
 - 数据库迁移：无（复用 A02 v1 的 `resources` 与 `resource_segments` 表）
 - 接口变化：新增 `IDocumentParser`、`CleanDocument`、`DocumentSegment`、`HtmlContentParser`、`ParseResourcesUseCase`；`ResourceRepository` 扩展 6 个方法
 - 构建命令与结果：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/c/msys64/ucrt64` + `cmake --build build --parallel` → 成功（ASCII 预检路径，Qt 6.9.1）
-- 测试命令与结果：`ctest --test-dir build --output-on-failure --timeout 120` → **6/6 套件全过**；`kf_parsing` 9 个用例全过；CI 结果待补
-- 未完成项：CI 双平台验证；未发新版本；A07 未开始
+- 测试命令与结果：本地 `ctest --test-dir build --output-on-failure --timeout 120` → **6/6 套件全过**；`kf_parsing` 9 个用例全过；GitHub Actions run 48493206814 的 macOS/Windows jobs 均 success，CTest 全过
+- 未完成项：未发新版本；A07 未开始
 - 已知风险：解析器为规则式轻量实现，对复杂/畸形 HTML 的正文边界可能不准；非 UTF-8 仍由 A05 明确失败，A06 不猜测编码
-- 是否允许进入下一批次：**否**（A06 未验收）
+- 是否允许进入下一批次：**否**（按批次纪律等待明确指令；当前批次 A07）
 - 用户确认情况：D20（用户明确要求「测试成功后继续推进 A06」）
 
 ### [D18③] 打包/发版管线（跨批次提前落地）

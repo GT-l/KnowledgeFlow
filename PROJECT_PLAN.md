@@ -153,6 +153,7 @@
 | D20 | （2026-12-10 用户指令「按 A05 测试用例跑一遍，能过就 push 并发版」+ 追问「不可以用 GitHub CI 自动测试吗」）① 允许用 MSYS2 补本机工具链做预检（Qt 6.9.1 与基线 6.9.3 的小版本差异如实记录）；② 预检全过后按 README 维护清单将版本从 0.1.0 升到 **0.2.0**（CMake + README 同步，tag 用 `v0.2.0`）；③ CI 为最终门禁：先 push 触发 workflow，确认双平台全绿后再打 tag 发版；CI 失败则修完重推，不发版 |
 | D21 | （2026-12-10 跨批次修复）首次 CI：macOS 通过、Windows 链接失败，根因是 CI 的 Qt 为 MSVC 构建而 CMake 在 Git Bash 下选了 MinGW 编译器（A01 起隐藏的跨批次 CI 配置缺陷，A05 首次触发）。按 §5 纪律记录：原因=发版门禁必须双平台通过；影响=`.github/workflows/ci.yml` 构建配置，不涉及业务代码；处理=Windows 步骤先 `ilammy/msvc-dev-cmd@v1` 初始化 MSVC，并在 configure 中 `export CC=cl CXX=cl`。修复后重跑 CI，未全绿前不打 tag 不发版 |
 | D22 | （2026-12-10 CI 复验）run 48488617163：macOS/Windows 双平台 build + CTest 全 success。A05 标记验收通过；按 README 维护清单打 tag `v0.2.0` 触发自动 Release；用户要求随后继续推进 A06 |
+| D23 | （2026-12-10 发版门禁实测）tag 触发的 run 48489314769：build 双平台 success，但 release job 因 `GITHUB_TOKEN` 默认 `contents:read` 被 403 拒绝。修复 `ci.yml`：release job 增加 `permissions: contents: write`，并把 `v0.2.0` tag 移到含修复的提交后重跑。原因=发版必须真实产出资产；影响=仅 CI 权限配置 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 

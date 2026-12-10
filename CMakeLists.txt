@@ -30,8 +30,12 @@ add_library(kf_core STATIC
     src/Domain/AppPaths.h
     src/Domain/AppPaths.cpp
     src/Domain/Subject.h
+    src/Domain/Resource.h
+    src/Domain/SearchTypes.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
+    src/Application/CollectService.h
+    src/Application/CollectService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -40,10 +44,16 @@ add_library(kf_core STATIC
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
     src/Infrastructure/SubjectRepository.cpp
+    src/Infrastructure/HttpFetcher.h
+    src/Infrastructure/HttpFetcher.cpp
+    src/Infrastructure/WikipediaSearchProvider.h
+    src/Infrastructure/WikipediaSearchProvider.cpp
+    src/Infrastructure/ResourceRepository.h
+    src/Infrastructure/ResourceRepository.cpp
 )
 target_include_directories(kf_core PUBLIC src)
-find_package(Qt6 REQUIRED COMPONENTS Core Sql)
-target_link_libraries(kf_core PUBLIC Qt6::Core Qt6::Sql)
+find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
+target_link_libraries(kf_core PUBLIC Qt6::Core Qt6::Sql Qt6::Network Qt6::Concurrent)
 
 # ---------------------------------------------------------------
 # kf_presentation：Presentation 层（Widgets，静态库便于 UI 测试复用）
@@ -61,6 +71,8 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/SubjectsPage.cpp
     src/Presentation/dialogs/SubjectDialog.h
     src/Presentation/dialogs/SubjectDialog.cpp
+    src/Presentation/dialogs/CollectDialog.h
+    src/Presentation/dialogs/CollectDialog.cpp
 )
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 target_link_libraries(kf_presentation PUBLIC kf_core Qt6::Widgets)
@@ -132,3 +144,13 @@ add_executable(kf_subject_tests
 target_link_libraries(kf_subject_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets)
 
 add_test(NAME kf_subjects COMMAND kf_subject_tests)
+
+# ---------------------------------------------------------------
+# kf_network_tests：网络采集管线（A05）
+# ---------------------------------------------------------------
+add_executable(kf_network_tests
+    src/tests/test_network.cpp
+)
+target_link_libraries(kf_network_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Concurrent)
+
+add_test(NAME kf_network COMMAND kf_network_tests)

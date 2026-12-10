@@ -2,6 +2,8 @@
 
 #include <QLabel>
 #include <QListWidget>
+#include <QPushButton>
+#include <QSignalSpy>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
@@ -31,6 +33,7 @@ private slots:
     void deleteRemovesAndCascades();
     void deletionImpactCountsRealData();
     void pageListReflectsRealData();
+    void collectButtonAppearsWhenSelected();
     void homeShowsRealSubjects();
     void survivesRestart();
 
@@ -157,6 +160,35 @@ void TestSubjects::pageListReflectsRealData()
             found = true;
     }
     QVERIFY(found);
+}
+
+void TestSubjects::collectButtonAppearsWhenSelected()
+{
+    presentation::SubjectsPage page(m_service.get());
+    page.refresh();
+
+    QPushButton *collectBtn = nullptr;
+    for (QPushButton *b : page.findChildren<QPushButton *>())
+    {
+        if (b->text() == QStringLiteral("采集资料"))
+            collectBtn = b;
+    }
+    QVERIFY2(collectBtn != nullptr, "A05: subjects page must expose collect button");
+    QVERIFY(!collectBtn->isEnabled()); // 无选中时禁用
+
+    QListWidget *list = page.findChild<QListWidget *>();
+    QVERIFY(list && list->count() >= 1);
+    list->setCurrentRow(0);
+    QVERIFY(collectBtn->isEnabled()); // 选中后启用
+
+    // 点击发出 requestCollect，携带真实 subjectId
+    QSignalSpy spy(&page, &presentation::SubjectsPage::requestCollect);
+    emit collectBtn->click();
+    QCOMPARE(spy.size(), 1);
+    const qint64 emittedId = spy.first().at(0).toLongLong();
+    QVERIFY(emittedId > 0);
+    domain::Subject s;
+    QVERIFY(m_service->findById(emittedId, &s).isOk());
 }
 
 void TestSubjects::homeShowsRealSubjects()

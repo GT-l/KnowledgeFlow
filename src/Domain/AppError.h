@@ -24,6 +24,7 @@ enum class ErrorCode
     NotFound,
     AlreadyExists,
     PermissionDenied,
+    Cancelled,          // 用户取消（ENGINEERING_RULES §4 错误分类）
     OutOfCapacity,      // 例：学习计划容量不足（产品约束：必须解释，不得静默丢弃）
 
     // 基础设施
@@ -57,6 +58,7 @@ public:
         case ErrorCode::NotFound:         return QStringLiteral("未找到所请求的内容");
         case ErrorCode::AlreadyExists:    return QStringLiteral("该项已存在");
         case ErrorCode::PermissionDenied: return QStringLiteral("没有执行此操作的权限");
+        case ErrorCode::Cancelled:        return QStringLiteral("操作已取消");
         case ErrorCode::OutOfCapacity:    return QStringLiteral("超出容量限制，请调整计划");
         case ErrorCode::DatabaseError:    return QStringLiteral("本地数据库读写失败");
         case ErrorCode::NetworkError:     return QStringLiteral("网络不可用或请求失败");

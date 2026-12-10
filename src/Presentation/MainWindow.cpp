@@ -8,6 +8,7 @@
 #include <QWidget>
 
 #include "Theme.h"
+#include "dialogs/CollectDialog.h"
 #include "pages/HomePage.h"
 #include "pages/PlaceholderPage.h"
 #include "pages/SubjectsPage.h"
@@ -50,8 +51,11 @@ QString placeholderTitle(int id)
 }
 } // namespace
 
-MainWindow::MainWindow(application::SubjectService *subjectService, QWidget *parent)
-    : QMainWindow(parent)
+MainWindow::MainWindow(application::SubjectService *subjectService,
+                       application::CollectService *collectService,
+                       infra::ResourceRepository *repo,
+                       QWidget *parent)
+    : QMainWindow(parent), m_collectService(collectService), m_repo(repo)
 {
     setWindowTitle(QStringLiteral("KnowledgeFlow"));
     resize(1280, 800);
@@ -75,6 +79,8 @@ MainWindow::MainWindow(application::SubjectService *subjectService, QWidget *par
     connect(m_subjectsPage, &SubjectsPage::dataChanged, this, [this] {
         m_homePage->refresh();
     });
+    connect(m_subjectsPage, &SubjectsPage::requestCollect,
+            this, &MainWindow::openCollectDialog);
 
     m_stack->addWidget(m_homePage);           // PageHome
     m_stack->addWidget(m_subjectsPage);       // PageSubjects
@@ -145,6 +151,16 @@ void MainWindow::navigateTo(int pageIndex)
     m_stack->setCurrentIndex(pageIndex);
     for (int i = 0; i < m_navButtons.size(); ++i)
         m_navButtons[i]->setChecked(i == pageIndex);
+}
+
+void MainWindow::openCollectDialog(qint64 subjectId, const QString &subjectName,
+                                   const QString &keyword)
+{
+    // 采集依赖未装配（如测试场景）时不打开，避免出现死对话框。
+    if (!m_collectService || !m_repo)
+        return;
+    CollectDialog dlg(m_collectService, m_repo, subjectId, subjectName, keyword, this);
+    dlg.exec();
 }
 
 } // namespace presentation

@@ -68,7 +68,7 @@
 | A02 | 数据库基础 | SQLite 初始化、迁移版本、连接管理、事务、Repository 基础、首批表 | A01 | 验收通过 |
 | A03 | 主窗口与导航 UI | 主窗口、侧边栏、首页空状态、页面路由、主题和 DPI 基础 | A01、A02 | 验收通过 |
 | A04 | 学习主题管理 | 新建、编辑、归档/删除、主题列表和详情 | A02、A03 | 验收通过 |
-| A05 | 网络资料搜索与采集 | 搜索 Provider 接口、采集队列、HTTP、超时、取消、重试、来源记录 | A02、A04 | 未开始 |
+| A05 | 网络资料搜索与采集 | 搜索 Provider 接口、采集队列、HTTP、超时、取消、重试、来源记录 | A02、A04 | 验收通过 |
 | A06 | 网页解析与内容清洗 | 正文抽取、标题/段落结构、编码、去噪、内容哈希、去重 | A05 | 未开始 |
 | A07 | 基础 NLP 与候选知识点 | 分词、停用词、TF-IDF/TextRank 或规则提取、证据片段定位 | A06 | 未开始 |
 | A08 | 知识点人工整理与知识树 | 候选确认、编辑、合并、分类、树结构和来源查看 | A02、A07 | 未开始 |
@@ -117,21 +117,21 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：阶段一
-- 当前批次：**A05**
-- 当前批次状态：**未开始**（A02/A03/A04 本会话完成，等待下一会话开工）
-- 已通过批次：A00、A01、A02、A03、A04
+- 当前批次：**A06**
+- 当前批次状态：**未开始**（A05 本会话完成，等待下一会话开工）
+- 已通过批次：A00、A01、A02、A03、A04、A05
 - 当前阻塞项：无
-- 最近一次构建结果：**成功**（2026-12-09 22:02，Release 打包构建 + Debug 构建，0 告警）
-- 最近一次测试结果：**4/4 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects；共 29 用例 0 失败）
+- 最近一次构建结果：**成功**（2026-12-10 09:57，Debug 构建全目标，0 错误；1 个既有 UI 测试未使用变量告警，非 A05 引入）
+- 最近一次测试结果：**5/5 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects、kf_network；共 52 用例 0 失败）
 - 发版能力：**已具备**（macOS dmg 本地产出并验证：`dist/KnowledgeFlow-0.1.0-macOS-arm64.dmg`；CI 双平台打包 + tag 自动 Release 待首次 push 后生效）
-- 最近更新日期：2026-12-09（D18 连续推进：A02/A03/A04 完成 + 发版管线建立 + B12 算法文档）
+- 最近更新日期：2026-12-10（A05 续做完成：采集管线 + UI 采集入口 + 全量测试）
 
 ### 当前批次详细记录
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | A05 网络资料搜索与采集（下一批次） |
-| 前置 | 先定合法可用的搜索 API/公开来源方案（见 A05 提示词），API Key 安全配置 |
+| 批次 | A06 网页解析与内容清洗（下一批次） |
+| 前置 | A05 已产出原始 HTML（`resources.content`，status=raw）；A06 实现正文抽取/段落结构/编码/去噪/内容哈希去重 |
 | 验证状态 | 未开始 |
 
 **用户确认记录（2026-12-09）**
@@ -291,6 +291,28 @@
 - 已知风险：删除级联依赖外键 ON DELETE CASCADE（已在 A02 外键测试覆盖）
 - 是否允许进入下一批次：是
 - 用户确认情况：D18 授权
+
+### [A05] 网络资料搜索与采集
+
+- 完成日期：2026-12-10（续做上一会话中断的半成品：代码已写但未接入 CMake、未构建）
+- 状态：**验收通过**（D18 连续推进；5/5 套件 52 用例真实全过 + app 真实启动冒烟）
+- 实际交付：
+  - **来源方案**（`docs/decisions/0005-搜索来源与采集方案.md`）：首选 Wikipedia MediaWiki Action API（zh/en），免 Key、官方允许程序化访问、UA 固定真实身份、`maxlag=5` 礼貌参数、CC BY-SA 来源可追溯。备选（不实现）：Stack Exchange / DuckDuckGo / 商业 API。
+  - **Domain**：`Resource` 实体 + 状态枚举（PRD §4 六态）、`SearchTypes`（ISearchProvider/SearchRequest/SearchResult）、`ErrorCode::Cancelled` 新增、`CancelFlag` 句柄语义（cancel() 为 const，共享原子标志）。
+  - **Infrastructure**：`HttpFetcher`（QNetworkAccessManager 每次请求在调用线程栈上创建，规避线程亲和性；超时/取消轮询/5xx+429+网络错误重试/退避期间可取消/1s 礼貌间隔）；`WikipediaSearchProvider`（可注入 baseUrl，URL 构造兼容生产 `%1` 语言子域与测试固定地址）；`ResourceRepository`（参数绑定 CRUD、URL 去重预检、状态统计、SHA-256 内容哈希）。
+  - **Application**：`CollectService`（QtConcurrent worker 线程跑网络、DB 读写回主线程、事务批量落库、progress/finished/failed/cancelled 四态信号；搜索失败不落库、取消保留已抓条目、失败条目存 error_message 不伪造成功）。
+  - **Presentation**：`CollectDialog`（关键词/语言/数量输入、进度条、逐条结果、开始/取消/关闭；全部经 Application 层，无直连网络/DB）；`SubjectsPage` 新增"采集资料"按钮（选中启用、发 requestCollect 信号）；`MainWindow` 装配采集依赖；`main.cpp` 装配依赖链（UA 固定 `KnowledgeFlow/<ver>`）。
+- 新增文件：`src/Domain/Resource.h`、`src/Domain/SearchTypes.h`、`src/Infrastructure/HttpFetcher.h/.cpp`、`src/Infrastructure/WikipediaSearchProvider.h/.cpp`、`src/Infrastructure/ResourceRepository.h/.cpp`、`src/Application/CollectService.h/.cpp`、`src/Presentation/dialogs/CollectDialog.h/.cpp`、`src/tests/test_network.cpp`、`docs/decisions/0005-搜索来源与采集方案.md`
+- 修改文件：`CMakeLists.txt`（kf_core 增 5 类 + Qt Network/Concurrent；kf_presentation 增 CollectDialog；新增 kf_network_tests）、`src/Domain/AppError.h`（+Cancelled）、`src/Presentation/MainWindow.h/.cpp`、`src/Presentation/pages/SubjectsPage.h/.cpp`、`src/Presentation/main.cpp`、`src/tests/test_subjects.cpp`
+- 数据库迁移：无（用 A02 v1 的 resources 表）
+- 接口变化：kf_core 新增 HttpFetcher/WikipediaSearchProvider/ResourceRepository/CollectService；MainWindow 构造函数追加两个可选依赖参数（向后兼容，默认值 nullptr）；SubjectsPage 新增 requestCollect 信号
+- 构建命令与结果：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$HOME/Qt/6.9.3/macos"` + `cmake --build build --parallel` → 全部目标编译链接成功（0 错误）
+- 测试命令与结果：`ctest --test-dir build --output-on-failure` → 5/5 套件全过；用例详单 kf_smoke 9 / kf_database 10 / kf_ui 7 / kf_subjects 12 / kf_network 14 = **52 passed, 0 failed**。kf_network 覆盖：离线 JSON 解析（正常/畸形/API error）、HTTP 状态码（200/403/404/429/500）、重试恢复、超时、取消、UA 头大小写、采集落库（raw+failed）、URL 去重、搜索失败不落库、取消保留部分。测试全走本地回环服务器，不依赖外网。
+- 启动冒烟：Release/Debug app 真实启动存活 ≥3s，日志显示 DB schemaVersion=1 正常打开
+- 未完成项：① CI 采集测试尚未实际运行（仓库无远端，首次 push 后生效）；② Windows 本地无环境，按 D1 由 CI 门禁覆盖；③ 真实 Wikipedia API 未做联网采集（测试全走回环，合法性与可用性由 0005 文档论证）
+- 已知风险：① HttpFetcher 单次请求栈上建 NAM 无连接复用，采集低频场景可接受；② `/wiki/` 条目 URL 编码用 toPercentEncoding，特殊字符标题的 Wikipedia 兼容性待 A06 真实样本核对；③ 采集队列为串行（礼貌间隔 1s），大批量采集耗时，后续可评估
+- 是否允许进入下一批次：是（A06）
+- 用户确认情况：D18 授权连续推进
 
 ### [D18③] 打包/发版管线（跨批次提前落地）
 

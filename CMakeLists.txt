@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.1.0 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,9 +29,15 @@ add_library(kf_core STATIC
     src/Domain/AppError.h
     src/Domain/AppPaths.h
     src/Domain/AppPaths.cpp
+    src/Domain/CancellationToken.h
+    src/Domain/Acquisition.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
+    src/Application/CollectResourcesUseCase.h
+    src/Application/CollectResourcesUseCase.cpp
+    src/Application/AcquisitionJob.h
+    src/Application/AcquisitionJob.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -40,10 +46,18 @@ add_library(kf_core STATIC
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
     src/Infrastructure/SubjectRepository.cpp
+    src/Infrastructure/HttpFetcher.h
+    src/Infrastructure/HttpFetcher.cpp
+    src/Infrastructure/WikipediaSearchProvider.h
+    src/Infrastructure/WikipediaSearchProvider.cpp
+    src/Infrastructure/ResourceRepository.h
+    src/Infrastructure/ResourceRepository.cpp
+    src/Infrastructure/AcquisitionQueue.h
+    src/Infrastructure/AcquisitionQueue.cpp
 )
 target_include_directories(kf_core PUBLIC src)
-find_package(Qt6 REQUIRED COMPONENTS Core Sql)
-target_link_libraries(kf_core PUBLIC Qt6::Core Qt6::Sql)
+find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
+target_link_libraries(kf_core PUBLIC Qt6::Core Qt6::Sql Qt6::Network Qt6::Concurrent)
 
 # ---------------------------------------------------------------
 # kf_presentation：Presentation 层（Widgets，静态库便于 UI 测试复用）
@@ -87,7 +101,7 @@ if(APPLE)
     set_target_properties(knowledgeflow PROPERTIES
         MACOSX_BUNDLE_BUNDLE_NAME "KnowledgeFlow"
         MACOSX_BUNDLE_GUI_IDENTIFIER "cn.immerzu.knowledgeflow"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0")
+        MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
 endif()
 
 # ---------------------------------------------------------------
@@ -132,3 +146,13 @@ add_executable(kf_subject_tests
 target_link_libraries(kf_subject_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets)
 
 add_test(NAME kf_subjects COMMAND kf_subject_tests)
+
+# ---------------------------------------------------------------
+# kf_acquisition_tests：A05 网络采集管线（本地 fixture 服务，不访问外网）
+# ---------------------------------------------------------------
+add_executable(kf_acquisition_tests
+    src/tests/test_acquisition.cpp
+)
+target_link_libraries(kf_acquisition_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Concurrent)
+
+add_test(NAME kf_acquisition COMMAND kf_acquisition_tests)

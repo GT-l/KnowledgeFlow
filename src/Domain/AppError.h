@@ -28,7 +28,10 @@ enum class ErrorCode
 
     // 基础设施
     DatabaseError,      // A02 起：SQLite 错误统一收敛到此码
-    NetworkError,       // A05 起：采集、超时、取消
+    NetworkError,       // A05 起：采集、超时
+    HttpStatusError,    // A05 起：4xx/5xx，保留 statusCode 供重试与用户提示
+    ParseError,         // A05/A06 起：内容类型/编码/结构无法解析
+    UserCancelled,      // A05 起：用户主动取消，非故障
     FileSystemError,    // A01 起：AppPaths 建目录失败等
     LlmUnavailable      // 0003 方案：LLM 未配置/超时/限流 —— 调用方应回落算法路径，不得报错给用户
 };
@@ -36,15 +39,17 @@ enum class ErrorCode
 class AppError
 {
 public:
-    AppError() : m_code(ErrorCode::NoError) {}
-    AppError(ErrorCode code, const QString &message)
-        : m_code(code), m_message(message) {}
+    AppError() : m_code(ErrorCode::NoError), m_statusCode(0) {}
+    AppError(ErrorCode code, const QString &message, int statusCode = 0)
+        : m_code(code), m_message(message), m_statusCode(statusCode) {}
 
     bool isOk() const { return m_code == ErrorCode::NoError; }
     explicit operator bool() const { return !isOk(); } // error 为真
 
     ErrorCode code() const { return m_code; }
     const QString &message() const { return m_message; }
+    /// HTTP 状态码；仅 HttpStatusError 有意义，其他错误为 0。
+    int statusCode() const { return m_statusCode; }
 
     /// 面向用户的中文短句。集中在此，便于 A03 以后统一文案。
     QString userMessage() const
@@ -60,6 +65,9 @@ public:
         case ErrorCode::OutOfCapacity:    return QStringLiteral("超出容量限制，请调整计划");
         case ErrorCode::DatabaseError:    return QStringLiteral("本地数据库读写失败");
         case ErrorCode::NetworkError:     return QStringLiteral("网络不可用或请求失败");
+        case ErrorCode::HttpStatusError:  return QStringLiteral("资料来源拒绝了本次请求");
+        case ErrorCode::ParseError:       return QStringLiteral("资料内容无法解析");
+        case ErrorCode::UserCancelled:    return QStringLiteral("操作已取消");
         case ErrorCode::FileSystemError:  return QStringLiteral("本地文件读写失败");
         case ErrorCode::LlmUnavailable:   return QStringLiteral(); // 静默回落，不给用户添堵
         }
@@ -71,6 +79,7 @@ public:
 private:
     ErrorCode m_code;
     QString m_message;
+    int m_statusCode;
 };
 
 } // namespace domain

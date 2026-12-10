@@ -1,0 +1,36 @@
+#pragma once
+
+#include <QString>
+
+#include "Domain/Acquisition.h"
+
+namespace kf
+{
+namespace infra
+{
+
+/**
+ * @brief 可插拔搜索来源之一：Wikimedia/Wikipedia 公开 API。
+ *
+ * 选择理由：无需 API Key、条款清晰、可设置合规 User-Agent、结果含标题与摘要。
+ * 代码不含任何密钥；endpoint 可由测试注入本地 fixture 服务。
+ */
+class WikipediaSearchProvider : public domain::ISearchProvider
+{
+public:
+    explicit WikipediaSearchProvider(domain::AcquisitionOptions options = {},
+                                     QString endpoint = QStringLiteral(
+                                         "https://en.wikipedia.org/w/api.php"));
+
+    QString name() const override;
+    domain::AppError search(const domain::SearchRequest &request,
+                            domain::CancellationToken token,
+                            QList<domain::SearchResultItem> *out) const override;
+
+private:
+    domain::AcquisitionOptions m_options;
+    QString m_endpoint;
+};
+
+} // namespace infra
+} // namespace kf

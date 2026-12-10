@@ -8,6 +8,7 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QThread>
 
 namespace kf
 {
@@ -293,6 +294,32 @@ int Database::schemaVersion() const
 QSqlDatabase Database::connection() const
 {
     return QSqlDatabase::database(m_connectionName);
+}
+
+QSqlDatabase Database::acquireForCurrentThread() const
+{
+    if (!m_open)
+        return QSqlDatabase();
+
+    const QString name = m_connectionName + QStringLiteral("-t%1")
+                             .arg(QString::number(
+                                 reinterpret_cast<quintptr>(QThread::currentThread()), 16));
+    if (QSqlDatabase::contains(name))
+        return QSqlDatabase::database(name);
+
+    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+    db.setDatabaseName(m_path);
+    if (!db.open())
+    {
+        QSqlDatabase::removeDatabase(name);
+        return QSqlDatabase();
+    }
+
+    QSqlQuery pragma(db);
+    pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON"));
+    pragma.exec(QStringLiteral("PRAGMA journal_mode = WAL"));
+    pragma.exec(QStringLiteral("PRAGMA busy_timeout = 5000"));
+    return db;
 }
 
 AppError Database::applyMigrations()

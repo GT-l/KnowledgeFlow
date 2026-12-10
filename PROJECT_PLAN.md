@@ -121,8 +121,8 @@
 - 当前批次状态：**待验收**（A05 本地预检构建 + 5/5 测试全过；GitHub Actions 双平台 CI 尚未运行，通过后才能标记验收通过并发版）
 - 已通过批次：A00、A01、A02、A03、A04
 - 当前阻塞项：
-  1. CI 门禁尚未运行：首次 push 后由 GitHub Actions 在 macOS/Windows 双平台验证 `kf_acquisition` 与全部既有用例；这是发版前的最后一道门禁。
-  2. 本地预检使用 Qt 6.9.1（MSYS2），与基线 6.9.3 有小版本差异，需 CI 的 6.9.3 结果确认。
+  1. GitHub Actions 首次运行：**macOS 通过，Windows 失败**。原因是 CI 安装 msvc2022_64 Qt，但 Git Bash 让 CMake 选了 mingw g++，链接 MSVC `.lib` 产生大量 undefined reference。已在 `ci.yml` 增加 `ilammy/msvc-dev-cmd@v1` 并强制 `CC/CXX=cl`，待重跑确认。
+  2. 本地预检使用 Qt 6.9.1（MSYS2），与基线 6.9.3 有小版本差异；macOS CI 已用 6.9.3 通过，Windows 待修复后确认。
 - 最近一次构建结果：**成功**（2026-12-10，Windows/MSYS2 Qt 6.9.1 Debug 构建，全部目标 0 错误；CI 6.9.3 待验证）
 - 最近一次测试结果：**5/5 套件全过**（kf_smoke、kf_database、kf_ui、kf_subjects、kf_acquisition；A05 采集管线 10 用例全过）
 - 发版能力：**已具备**（macOS dmg 本地产出并验证：`dist/KnowledgeFlow-0.1.0-macOS-arm64.dmg`；CI 双平台打包 + tag 自动 Release 待首次 push 后生效）
@@ -153,6 +153,7 @@
 | D18 | （2026-12-09 用户指令「开干吧做到可以发包发版」）① **授权连续推进批次**：不再逐批等待确认，但仍必须按批次顺序执行、每批真实构建+测试、不得跳批/虚报；A01 因实测全过 + 用户放行，视为验收通过。② **新增算法需求**：识别用户倦怠/学习吃力 → 动态调整每日任务量 + 优化简化知识点；立为阶段二批次 **B12**（依赖 B07/B08），算法文档先行：`docs/ALGO_ADAPTIVE_PACING_V1.md`。③ **打包/发版管线提前**（跨批次指令，按 §5 纪律记录：原因=用户要求尽早具备发包能力；影响=packaging 脚本与 CI 发布作业提前建立，C10 时再补升级/回滚/签名完善） |
 | D19 | （2026-12-10 用户决策）① 提供智谱凭据并完成等效探活（HTTP 200；原 `check_usage.sh` 在本机因 Windows Schannel 吊销检查离线返回 000，需 `--ssl-no-revoke`，属环境问题而非凭据无效）。② 明确选择「只用 CI 门禁」替代本机构建/测试：A05 源码与测试文件可以落盘，但本地构建/测试结果必须标注未执行，CI 首次运行结果出来前 A05 只能是「待验收」，不得进入 A06 |
 | D20 | （2026-12-10 用户指令「按 A05 测试用例跑一遍，能过就 push 并发版」+ 追问「不可以用 GitHub CI 自动测试吗」）① 允许用 MSYS2 补本机工具链做预检（Qt 6.9.1 与基线 6.9.3 的小版本差异如实记录）；② 预检全过后按 README 维护清单将版本从 0.1.0 升到 **0.2.0**（CMake + README 同步，tag 用 `v0.2.0`）；③ CI 为最终门禁：先 push 触发 workflow，确认双平台全绿后再打 tag 发版；CI 失败则修完重推，不发版 |
+| D21 | （2026-12-10 跨批次修复）首次 CI：macOS 通过、Windows 链接失败，根因是 CI 的 Qt 为 MSVC 构建而 CMake 在 Git Bash 下选了 MinGW 编译器（A01 起隐藏的跨批次 CI 配置缺陷，A05 首次触发）。按 §5 纪律记录：原因=发版门禁必须双平台通过；影响=`.github/workflows/ci.yml` 构建配置，不涉及业务代码；处理=Windows 步骤先 `ilammy/msvc-dev-cmd@v1` 初始化 MSVC，并在 configure 中 `export CC=cl CXX=cl`。修复后重跑 CI，未全绿前不打 tag 不发版 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 

@@ -221,6 +221,202 @@ AppError ResourceRepository::existsByHash(qint64 subjectId, const QString &hash,
     return AppError::ok();
 }
 
+AppError ResourceRepository::findById(qint64 id, domain::ResourceRecord *out)
+{
+    if (out)
+        *out = domain::ResourceRecord();
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for parsing"));
+    }
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral("SELECT * FROM resources WHERE id=:id LIMIT 1")))
+        return sqlError(QStringLiteral("prepare find resource by id"), q.lastError());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("find resource by id"), q.lastError());
+    if (q.next() && out)
+        *out = fromQuery(q);
+    return AppError::ok();
+}
+
+AppError ResourceRepository::listByStatus(qint64 subjectId, const QString &status,
+                                          QList<domain::ResourceRecord> *out)
+{
+    if (out)
+        out->clear();
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for parsing"));
+    }
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT * FROM resources WHERE subject_id=:s AND status=:st ORDER BY id")))
+        return sqlError(QStringLiteral("prepare list resources by status"), q.lastError());
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    q.bindValue(QStringLiteral(":st"), status);
+    if (!q.exec())
+        return sqlError(QStringLiteral("list resources by status"), q.lastError());
+    while (q.next())
+    {
+        if (out)
+            out->append(fromQuery(q));
+    }
+    return AppError::ok();
+}
+
+AppError ResourceRepository::existsByHashExcluding(qint64 subjectId, const QString &hash,
+                                                   qint64 excludeResourceId, bool *out)
+{
+    if (out)
+        *out = false;
+    if (hash.isEmpty())
+        return AppError::ok();
+
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for parsing"));
+    }
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT 1 FROM resources WHERE subject_id=:s AND content_hash=:h "
+            "AND id<>:e LIMIT 1")))
+        return sqlError(QStringLiteral("prepare hash lookup excluding self"), q.lastError());
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    q.bindValue(QStringLiteral(":h"), hash);
+    q.bindValue(QStringLiteral(":e"), excludeResourceId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("hash lookup excluding self"), q.lastError());
+    if (out)
+        *out = q.next();
+    return AppError::ok();
+}
+
+AppError ResourceRepository::updateStatus(qint64 id, const QString &status,
+                                          const QString &errorMessage)
+{
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for parsing"));
+    }
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE resources SET status=:st, error_message=:e, updated_at=:ts WHERE id=:id")))
+        return sqlError(QStringLiteral("prepare update resource status"), q.lastError());
+    q.bindValue(QStringLiteral(":st"), status);
+    q.bindValue(QStringLiteral(":e"), nonNullText(errorMessage));
+    q.bindValue(QStringLiteral(":ts"), Database::nowIsoUtc());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("update resource status"), q.lastError());
+    return AppError::ok();
+}
+
+AppError ResourceRepository::replaceSegments(qint64 resourceId,
+                                             const QList<domain::DocumentSegment> &segments)
+{
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for parsing"));
+    }
+
+    DbTransaction tx(db);
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral("DELETE FROM resource_segments WHERE resource_id=:r")))
+        return sqlError(QStringLiteral("prepare delete segments"), q.lastError());
+    q.bindValue(QStringLiteral(":r"), resourceId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("delete segments"), q.lastError());
+
+    for (const domain::DocumentSegment &segment : segments)
+    {
+        if (!q.prepare(QStringLiteral(
+                "INSERT INTO resource_segments "
+                "(resource_id,segment_index,heading,content,start_offset,end_offset,page_number) "
+                "VALUES (:r,:i,:h,:c,:s,:e,NULL)")))
+            return sqlError(QStringLiteral("prepare insert segment"), q.lastError());
+        q.bindValue(QStringLiteral(":r"), resourceId);
+        q.bindValue(QStringLiteral(":i"), segment.index);
+        q.bindValue(QStringLiteral(":h"), nonNullText(segment.heading));
+        q.bindValue(QStringLiteral(":c"), nonNullText(segment.text));
+        q.bindValue(QStringLiteral(":s"), segment.startOffset);
+        q.bindValue(QStringLiteral(":e"), segment.endOffset);
+        if (!q.exec())
+            return sqlError(QStringLiteral("insert segment"), q.lastError());
+    }
+
+    if (!tx.commit())
+        return sqlError(QStringLiteral("commit segments"), QSqlError());
+    return AppError::ok();
+}
+
+AppError ResourceRepository::applyCleaned(qint64 id, const QString &title,
+                                          const QString &language, const QString &contentHash,
+                                          const QList<domain::DocumentSegment> &segments)
+{
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for parsing"));
+    }
+
+    DbTransaction tx(db);
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE resources SET title=:t, language=:l, content_hash=:h, "
+            "status='cleaned', error_message='', updated_at=:ts WHERE id=:id")))
+        return sqlError(QStringLiteral("prepare apply cleaned"), q.lastError());
+    q.bindValue(QStringLiteral(":t"), nonNullText(title));
+    q.bindValue(QStringLiteral(":l"), nonNullText(language));
+    q.bindValue(QStringLiteral(":h"), nonNullText(contentHash));
+    q.bindValue(QStringLiteral(":ts"), Database::nowIsoUtc());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("apply cleaned header"), q.lastError());
+
+    if (!q.prepare(QStringLiteral("DELETE FROM resource_segments WHERE resource_id=:r")))
+        return sqlError(QStringLiteral("prepare replace segments"), q.lastError());
+    q.bindValue(QStringLiteral(":r"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("replace segments delete"), q.lastError());
+
+    for (const domain::DocumentSegment &segment : segments)
+    {
+        if (!q.prepare(QStringLiteral(
+                "INSERT INTO resource_segments "
+                "(resource_id,segment_index,heading,content,start_offset,end_offset,page_number) "
+                "VALUES (:r,:i,:h,:c,:s,:e,NULL)")))
+            return sqlError(QStringLiteral("prepare insert segment"), q.lastError());
+        q.bindValue(QStringLiteral(":r"), id);
+        q.bindValue(QStringLiteral(":i"), segment.index);
+        q.bindValue(QStringLiteral(":h"), nonNullText(segment.heading));
+        q.bindValue(QStringLiteral(":c"), nonNullText(segment.text));
+        q.bindValue(QStringLiteral(":s"), segment.startOffset);
+        q.bindValue(QStringLiteral(":e"), segment.endOffset);
+        if (!q.exec())
+            return sqlError(QStringLiteral("insert segment"), q.lastError());
+    }
+
+    if (!tx.commit())
+        return sqlError(QStringLiteral("commit cleaned document"), QSqlError());
+    return AppError::ok();
+}
+
 AppError ResourceRepository::listBySubject(qint64 subjectId, QList<domain::ResourceRecord> *out)
 {
     if (out)

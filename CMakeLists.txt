@@ -31,6 +31,7 @@ add_library(kf_core STATIC
     src/Domain/AppPaths.cpp
     src/Domain/CancellationToken.h
     src/Domain/Acquisition.h
+    src/Domain/Parsing.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -38,6 +39,8 @@ add_library(kf_core STATIC
     src/Application/CollectResourcesUseCase.cpp
     src/Application/AcquisitionJob.h
     src/Application/AcquisitionJob.cpp
+    src/Application/ParseResourcesUseCase.h
+    src/Application/ParseResourcesUseCase.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -54,6 +57,8 @@ add_library(kf_core STATIC
     src/Infrastructure/ResourceRepository.cpp
     src/Infrastructure/AcquisitionQueue.h
     src/Infrastructure/AcquisitionQueue.cpp
+    src/Infrastructure/HtmlContentParser.h
+    src/Infrastructure/HtmlContentParser.cpp
 )
 target_include_directories(kf_core PUBLIC src)
 find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
@@ -156,3 +161,13 @@ add_executable(kf_acquisition_tests
 target_link_libraries(kf_acquisition_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Concurrent)
 
 add_test(NAME kf_acquisition COMMAND kf_acquisition_tests)
+
+# ---------------------------------------------------------------
+# kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）
+# ---------------------------------------------------------------
+add_executable(kf_parsing_tests
+    src/tests/test_parsing.cpp
+)
+target_link_libraries(kf_parsing_tests PRIVATE kf_core Qt6::Test Qt6::Network)
+
+add_test(NAME kf_parsing COMMAND kf_parsing_tests)

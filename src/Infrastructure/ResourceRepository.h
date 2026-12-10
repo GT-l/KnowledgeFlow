@@ -5,6 +5,7 @@
 
 #include "Domain/AppError.h"
 #include "Domain/Acquisition.h"
+#include "Domain/Parsing.h"
 #include "Infrastructure/Database.h"
 
 class QSqlQuery;
@@ -39,8 +40,23 @@ public:
 
     AppError findByUrl(qint64 subjectId, const QString &url,
                        domain::ResourceRecord *out);
+    AppError findById(qint64 id, domain::ResourceRecord *out);
+    AppError listByStatus(qint64 subjectId, const QString &status,
+                          QList<domain::ResourceRecord> *out);
     AppError existsByHash(qint64 subjectId, const QString &hash, bool *out);
+    AppError existsByHashExcluding(qint64 subjectId, const QString &hash,
+                                   qint64 excludeResourceId, bool *out);
     AppError listBySubject(qint64 subjectId, QList<domain::ResourceRecord> *out);
+
+    /// A06：状态流转 + 清洗结果落库（同一事务，失败整体回滚）。
+    AppError updateStatus(qint64 id, const QString &status, const QString &errorMessage);
+    AppError replaceSegments(qint64 resourceId,
+                             const QList<domain::DocumentSegment> &segments);
+
+    /// A06：一次性原子提交清洗结果（标题/语言/哈希/状态 + 段落片段）。
+    AppError applyCleaned(qint64 id, const QString &title, const QString &language,
+                          const QString &contentHash,
+                          const QList<domain::DocumentSegment> &segments);
 
 private:
     AppError insert(const domain::ResourceRecord &record, qint64 *outId);

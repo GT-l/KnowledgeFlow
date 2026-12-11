@@ -70,8 +70,8 @@
 | A04 | 学习主题管理 | 新建、编辑、归档/删除、主题列表和详情 | A02、A03 | 验收通过 |
 | A05 | 网络资料搜索与采集 | 搜索 Provider 接口、采集队列、HTTP、超时、取消、重试、来源记录 | A02、A04 | 验收通过 |
 | A06 | 网页解析与内容清洗 | 正文抽取、标题/段落结构、编码、去噪、内容哈希、去重 | A05 | 验收通过 |
-| A07 | 基础 NLP 与候选知识点 | 分词、停用词、TF-IDF/TextRank 或规则提取、证据片段定位 | A06 | 待验收 |
-| A08 | 知识点人工整理与知识树 | 候选确认、编辑、合并、分类、树结构和来源查看 | A02、A07 | 未开始 |
+| A07 | 基础 NLP 与候选知识点 | 分词、停用词、TF-IDF/TextRank 或规则提取、证据片段定位 | A06 | 验收通过 |
+| A08 | 知识点人工整理与知识树 | 候选确认、编辑、合并、分类、树结构和来源查看 | A02、A07 | 进行中 |
 | A09 | 学习计划生成 V1 | 学习周期、每日时长、每日上限、任务估时、容量检查、任务分配 | A08 | 未开始 |
 | A10 | 每日学习与学习记录 | 今日任务、知识详情、开始/完成、耗时和状态持久化 | A09 | 未开始 |
 | A11 | 题库与随堂测试 V1 | 经过审核的题目模板、单选/多选/判断/填空、作答记录和解析 | A08、A10 | 未开始 |
@@ -117,25 +117,25 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：阶段一
-- 当前批次：**A07 基础 NLP 与候选知识点**（进行中 → 待 CI 复验）
-- 当前批次状态：**待验收**（本地 7/7 套件全过；已 push，CI 双平台绿灯结果待回填）
-- 已通过批次：A00、A01、A02、A03、A04、A05、A06
+- 当前批次：**A08 知识点人工整理与知识树**（进行中）
+- 当前批次状态：**进行中**（A07 已验收通过；A08 待实现）
+- 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07
 - 当前阻塞项：无
-- 最近一次构建结果：**成功**（2026-12-11，本地 MSYS2/Qt 6.9.1 预检：0 error 0 warning；CI 结果待回填）
-- 最近一次测试结果：**7/7 套件全过**（业务用例数：kf_smoke 7、kf_database 10、kf_ui 5、kf_subjects 9、kf_acquisition 9、kf_parsing 9、**kf_nlp 18**，合计 67；CI 双平台 CTest 待回填）
-- 发版能力：**v0.2.0 已发布**（Release 含 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`）；A06/A07 均未发新版本（按用户指令：本轮只 push 不发包）
-- 最近更新日期：2026-12-11（A07 实现完成 + 本地测试全过）
+- 最近一次构建结果：**成功**（2026-12-11，GitHub Actions run `48799806527`：macOS/Windows 双平台 Build success；本地 MSYS2/Qt 6.9.1 预检 0 error 0 warning）
+- 最近一次测试结果：**7/7 套件全过**（业务用例数：kf_smoke 7、kf_database 10、kf_ui 5、kf_subjects 9、kf_acquisition 9、kf_parsing 9、**kf_nlp 18**，合计 67；CI run `48799806527` 的 macOS/Windows CTest 均 success；本地 `ctest` 7/7 全过，需把 `CMAKE_PREFIX_PATH` 对应 bin 置于 PATH 首位，否则 Windows 会误加载其它 Qt DLL 报 `0xc0000139`）
+- 发版能力：**v0.2.0 已发布**（Release 含 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`）；A06/A07 均未发新版本（按用户指令：只 push 不发包）
+- 最近更新日期：2026-12-11（A07 CI 双平台验收通过，A08 开工）
 
 ### 当前批次详细记录
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | A07 基础 NLP 与候选知识点（已实现，待 CI 复验） |
-| 前置 | A06 已验收通过；中文分词选型评估已完成并落档（`docs/decisions/0005-中文分词选型.md`，PROJECT_PLAN §2 R5 关闭） |
-| 已完成 | ① 分词选型评估与 ADR（cppjieba MIT 许可证实测核实 + 三样本真实对比 + 自研方案决策）；② Domain 契约 `Nlp.h`（`ITokenizer`/`IStopWordFilter`/`ITermExtractor` + 值对象）；③ Infrastructure 算法层（`RuleTokenizer`/`ChineseLexicon`/`StopWordList`/`LanguageDetector`/`TermCorpusBuilder`/`TfidfTermExtractor`/`TextRankTermExtractor`/`HybridTermExtractor`）；④ `KnowledgeRepository` + 数据库迁移 v2（迁移框架改为逐级）；⑤ `BuildKnowledgeCandidatesUseCase`（候选 + 证据 + 置信度 + 幂等 + 保护用户结果）；⑥ `kf_nlp` 测试套件 18 用例；⑦ 算法文档 `docs/ALGO_NLP_TERM_EXTRACTION_V1.md` |
-| 未完成 | CI 双平台绿灯复验（已 push，待 run 结果）；A07 未发版（按用户指令本轮不发包） |
-| 断点 | CI 全绿后把本表「当前批次状态」改为「验收通过」、回填 run 号与逐套件用例数，并在 §7 追加 [A07] 完成记录 |
-| 验证状态 | **本地已验证**：MSYS2/Qt 6.9.1 预检构建成功（0 warning）；`ctest` 7/7 套件全过（kf_nlp 18 用例全过）；**CI 未验证**（已 push，未取回 run 结果） |
+| 批次 | A08 知识点人工整理与知识树（进行中） |
+| 前置 | A07 已验收通过（CI run `48799806527` 双平台全绿）；数据库 schema v2 |
+| 已完成 | A07 全部交付（见 §7 [A07] 记录）；A08 尚未实现 |
+| 未完成 | A08 的候选整理、确认/编辑/合并/归档、父子分类与排序、知识树 UI、来源查看与持久化测试 |
+| 断点 | 从 Domain `Knowledge.h` + Repository/Service 扩展开始，再接入 `PageKnowledge` 真实页面并替换占位页测试 |
+| 验证状态 | A07：本地 7/7 + CI 双平台全过；A08：未验证（尚未实现） |
 
 **用户确认记录（2026-12-09）**
 
@@ -157,6 +157,7 @@
 | D24 | （2026-12-10 发版完成）run 48491526456：双平台 build + CTest success，Release job success；GitHub Release `v0.2.0` 已发布，资产 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`。按用户 D20 指令开始 A06 |
 | D25 | （2026-12-10 A06 验收）run 48493206814：macOS/Windows 双平台 build + CTest 全 success，`kf_parsing` 9 用例通过。A06 标记验收通过；A06 未单独发版（仍是 v0.2.0）；按批次纪律下一批次为 A07，未擅自进入 |
 | D26 | （2026-12-10 远端历史）云端曾执行本地/云端 A05 分叉合并（`6a924c8`）：以云端 A05/A06 为准，本地独有的 A05 实现与 UI 入口退出代码树，保留 `docs/decisions/0005-搜索来源与采集方案.md`。该合并后 CI run 48548550260 因 GitHub runner 容量/内部错误失败（非代码缺陷），Windows 作业仍产出 artifact。2026-12-11 本地主线与 `origin/main` 再次合并：源码取本地 A07 超集，远端 0005 决策文档纳入；合并后以新的双平台 CI 结果为验收门禁 |
+| D27 | （2026-12-11 A07 验收）run `48799806527`：macOS/Windows 双平台 Build + CTest 全 success，打包作业 success。A07 标记验收通过；本轮只 push 不发包（仍为 v0.2.0）；按用户指令继续 A08。D17 用量检查本会话无智谱 Key，按 D19「CI 门禁 + 核心路径不依赖 LLM」的既有决定继续，未把检查结果伪报为通过 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -346,7 +347,7 @@
 ### [A07] 基础 NLP 与候选知识点
 
 - 完成日期：2026-12-11
-- 状态：**待验收**（本地 7/7 套件全过；CI 双平台绿灯待回填后改「验收通过」）
+- 状态：**验收通过**（本地 7/7 + GitHub Actions run `48799806527` 双平台 Build/CTest 全 success）
 - 实际交付：
   - **分词选型评估落档**（PROJECT_PLAN §2 R5 关闭）：cppjieba 许可证**实测核实为 MIT**（2026-12-11 抓取上游 LICENSE，HTTP 200）；用同一组样本跑通 cppjieba（DictTrie + MixSegment/QuerySegment，真实词典 5,071,207 B + HMM 模型 519,739 B）与本项目实现，**实测输出逐词对照**；决策：**采用自研规则分词器**，理由=运行期数据文件 0（cppjieba 分词路径 ≈ 5.33 MiB 且缺文件即启动 FATAL）、技术复合词场景 cppjieba 并不占优（其通用词典不含「互斥锁/数据竞争」）、维持零第三方依赖；**决策可逆**（`ITokenizer` 接口，B00 可用真实语料复评）。
   - **Domain 契约** `src/Domain/Nlp.h`：`NlpLanguage`/`TextToken`/`TermDocument`/`TermExtractionOptions`/`TermStatistics`/`TermSpan`/`TermScore`/`KnowledgeCandidate`/`CandidateEvidence` + 三个接口 `ITokenizer`/`IStopWordFilter`/`ITermExtractor`。
@@ -374,12 +375,12 @@
   - `Database` 内部迁移逻辑改为逐级；对外 `schemaVersion()` 由 1 变 2
 - 构建命令与结果：
   - 本地预检（MSYS2/Qt 6.9.1/Ninja，ASCII 路径 `C:/kf-preflight`）：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/c/msys64/ucrt64` + `cmake --build build --parallel` → **成功，0 error 0 warning**（`-Wall -Wextra -Wpedantic`）
-  - CI（macOS + Windows MSVC/Qt 6.9.3）：已 push，**run 结果待回填**
+  - CI（macOS + Windows MSVC/Qt 6.9.3，run `48799806527`）：双平台 Build **success**，Windows portable zip 与 macOS dmg 打包 success
 - 测试命令与结果：
-  - `ctest --test-dir build --output-on-failure --timeout 120` → **7/7 套件全过**
+  - `PATH=/c/msys64/ucrt64/bin:$PATH ctest --test-dir /c/kf-preflight/build --output-on-failure --timeout 120` → **7/7 套件全过**（8.51s；不加 PATH 前缀会误加载其它 Qt DLL 报 `0xc0000139`）
   - 逐套件业务用例数：kf_smoke 7、kf_database 10、kf_ui 5、kf_subjects 9、kf_acquisition 9、kf_parsing 9、**kf_nlp 18**
   - `kf_nlp` 覆盖：英文/中文分词、停用词、语言识别、偏移可回切原文、TF-IDF/TextRank/混合三者可重复、词典外领域词（光量子纠缠）组合词发现、短语垃圾拒绝、候选落库状态、证据可追溯、用户结果保护、幂等、空语料、取消、重启持久化、样本不足低置信
-  - CI 双平台 CTest：**待回填**
+  - CI 双平台 CTest（run `48799806527`）：macOS/Windows 均 **success**
 - 未完成项：
   - A07 **未发版**（按用户指令本轮只 push 不发包，仍是 v0.2.0）
   - A07 **无 UI**：候选审核/知识树属 A08；本批只交付算法与数据层
@@ -389,7 +390,7 @@
   ② 无 HMM，单字碎片较多，靠组合词发现与词级长度下限缓解；
   ③ 组合词发现依赖语料规模，单文档语料下几乎不可用（此时靠 TF-IDF 词级候选）；
   ④ Windows 本地环境仍无，UI 相关项仍归 A13 人工验收。
-- 是否允许进入下一批次：**待 CI 全绿后是**
+- 是否允许进入下一批次：**是**（CI 双平台已全绿；按用户指令继续 A08）
 - 用户确认情况：用户指令「执行 PROJECT_PLAN.md 中标记的当前批次；完成本阶段开发后自己推送、CI 测试成功、push 代码、不发包发版，然后继续下一个阶段开发」
 
 ### [D18③] 打包/发版管线（跨批次提前落地）

@@ -156,6 +156,7 @@
 | D23 | （2026-12-10 发版门禁实测）tag 触发的 run 48489314769：build 双平台 success，但 release job 因 `GITHUB_TOKEN` 默认 `contents:read` 被 403 拒绝。修复 `ci.yml`：release job 增加 `permissions: contents: write`，并把 `v0.2.0` tag 移到含修复的提交后重跑。原因=发版必须真实产出资产；影响=仅 CI 权限配置 |
 | D24 | （2026-12-10 发版完成）run 48491526456：双平台 build + CTest success，Release job success；GitHub Release `v0.2.0` 已发布，资产 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`。按用户 D20 指令开始 A06 |
 | D25 | （2026-12-10 A06 验收）run 48493206814：macOS/Windows 双平台 build + CTest 全 success，`kf_parsing` 9 用例通过。A06 标记验收通过；A06 未单独发版（仍是 v0.2.0）；按批次纪律下一批次为 A07，未擅自进入 |
+| D26 | （2026-12-10 远端历史）云端曾执行本地/云端 A05 分叉合并（`6a924c8`）：以云端 A05/A06 为准，本地独有的 A05 实现与 UI 入口退出代码树，保留 `docs/decisions/0005-搜索来源与采集方案.md`。该合并后 CI run 48548550260 因 GitHub runner 容量/内部错误失败（非代码缺陷），Windows 作业仍产出 artifact。2026-12-11 本地主线与 `origin/main` 再次合并：源码取本地 A07 超集，远端 0005 决策文档纳入；合并后以新的双平台 CI 结果为验收门禁 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 

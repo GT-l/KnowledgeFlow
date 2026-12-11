@@ -12,12 +12,26 @@ on:
 
 jobs:
   build:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }} (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # D30：arm64 hosted runner 长时间排队（A08 连续 4 次 attempt 均为
+        # 「job was not acquired by Runner of type hosted」15 分钟后取消，0 步执行），
+        # 属 GitHub 容量问题而非代码问题。门禁挂 Intel 池（macos-15-intel，x64）；
+        # arm64 车道保留但不阻断（gate=false），容量恢复后自动变绿并补足 arm64 证据。
+        include:
+          - os: macos-15-intel
+            arch: x64
+            gate: true
+          - os: macos-latest
+            arch: arm64
+            gate: false
+          - os: windows-latest
+            arch: x64
+            gate: true
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.gate == false }}
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +69,7 @@ jobs:
 
       # ---- macOS 打包（D18 ③）----
       - name: Package macOS (DMG)
-        if: matrix.os == 'macos-latest'
+        if: startsWith(matrix.os, 'macos')
         shell: bash
         run: |
           VERSION=$(sed -nE 's/^project\(KnowledgeFlow VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
@@ -63,7 +77,7 @@ jobs:
           mkdir -p dist
           hdiutil create -volname "KnowledgeFlow $VERSION" \
             -srcfolder build/KnowledgeFlow.app -ov -format UDZO \
-            "dist/KnowledgeFlow-$VERSION-macOS-arm64.dmg"
+            "dist/KnowledgeFlow-$VERSION-macOS-${{ matrix.arch }}.dmg"
 
       # ---- Windows 打包（D18 ③；正式安装器随 C10，先发便携 zip）----
       - name: Package Windows (portable zip)
@@ -82,7 +96,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: KnowledgeFlow-${{ matrix.os }}
+          name: KnowledgeFlow-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/
           if-no-files-found: error
 

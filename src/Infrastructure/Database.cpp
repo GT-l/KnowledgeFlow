@@ -198,7 +198,22 @@ const char *const kMigrationV1[] = {
         value TEXT NOT NULL))",
 };
 
-constexpr int kLatestSchemaVersion = 1;
+// ---- v2 迁移（A07）：知识点承载算法元数据与评分，证据承载权重 ----
+// 依据 ARCHITECTURE §9「所有算法输出至少记录：算法名称、版本、参数、输出分数/置信度、
+// 证据和人工确认状态」，v1 的 knowledge_points / knowledge_sources 缺少这些列。
+const char *const kMigrationV2[] = {
+    R"(ALTER TABLE knowledge_points ADD COLUMN keywords TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE knowledge_points ADD COLUMN algorithm TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE knowledge_points ADD COLUMN algorithm_version TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE knowledge_points ADD COLUMN score REAL NOT NULL DEFAULT 0)",
+    R"(ALTER TABLE knowledge_points ADD COLUMN confidence REAL NOT NULL DEFAULT 0)",
+    R"(ALTER TABLE knowledge_points ADD COLUMN source_type TEXT NOT NULL DEFAULT 'auto'
+            CHECK (source_type IN ('auto','rule','user')))",
+    R"(ALTER TABLE knowledge_sources ADD COLUMN weight REAL NOT NULL DEFAULT 0)",
+    R"(ALTER TABLE knowledge_sources ADD COLUMN algorithm TEXT NOT NULL DEFAULT '')",
+};
+
+constexpr int kLatestSchemaVersion = 2;
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -211,6 +226,35 @@ bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString 
         }
     }
     return true;
+}
+
+/// 执行单级迁移：事务内建表/改表 + 更新 user_version，失败整体回滚。
+AppError runMigration(QSqlDatabase &db, int version, const char *const *statements,
+                      size_t count)
+{
+    DbTransaction tx(db);
+    QSqlQuery q(db);
+    QString errMsg;
+    if (!execAll(q, statements, count, &errMsg))
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("migration v%1 failed: %2").arg(version).arg(errMsg));
+    }
+    if (!q.exec(QStringLiteral("PRAGMA user_version = %1").arg(version)))
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("set user_version v%1 failed: %2")
+                            .arg(version)
+                            .arg(q.lastError().text()));
+    }
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("migration v%1 commit failed: %2")
+                            .arg(version)
+                            .arg(q.lastError().text()));
+    }
+    return AppError::ok();
 }
 
 } // namespace
@@ -331,7 +375,7 @@ AppError Database::applyMigrations()
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("cannot read user_version: %1")
                             .arg(versionQ.lastError().text()));
-    const int current = versionQ.value(0).toInt();
+    int current = versionQ.value(0).toInt();
 
     if (current > kLatestSchemaVersion)
         return AppError(ErrorCode::DatabaseError,
@@ -341,21 +385,24 @@ AppError Database::applyMigrations()
     if (current == kLatestSchemaVersion)
         return AppError::ok();
 
-    // 目前只有 v1；后续版本在此按 current+1 逐级迁移。
-    DbTransaction tx(db);
-    QSqlQuery q(db);
-    QString errMsg;
-    if (!execAll(q, kMigrationV1, sizeof(kMigrationV1) / sizeof(kMigrationV1[0]), &errMsg))
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("migration v1 failed: %1").arg(errMsg));
-    if (!q.exec(QStringLiteral("PRAGMA user_version = %1").arg(kLatestSchemaVersion)))
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("set user_version failed: %1")
-                            .arg(q.lastError().text()));
-    if (!tx.commit())
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("migration commit failed: %1")
-                            .arg(q.lastError().text()));
+    // 逐级迁移（A02 遗留项：v1 单版本框架在 A07 补齐）。
+    // 每一级独立事务：失败即回滚并向上返回错误，不静默跳过。
+    if (current < 1)
+    {
+        const AppError err = runMigration(db, 1, kMigrationV1,
+                                          sizeof(kMigrationV1) / sizeof(kMigrationV1[0]));
+        if (!err.isOk())
+            return err;
+        current = 1;
+    }
+    if (current < 2)
+    {
+        const AppError err = runMigration(db, 2, kMigrationV2,
+                                          sizeof(kMigrationV2) / sizeof(kMigrationV2[0]));
+        if (!err.isOk())
+            return err;
+        current = 2;
+    }
     return AppError::ok();
 }
 

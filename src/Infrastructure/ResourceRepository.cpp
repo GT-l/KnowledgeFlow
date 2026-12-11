@@ -417,6 +417,43 @@ AppError ResourceRepository::applyCleaned(qint64 id, const QString &title,
     return AppError::ok();
 }
 
+AppError ResourceRepository::listSegments(qint64 resourceId,
+                                          QList<domain::StoredSegment> *out)
+{
+    if (out)
+        out->clear();
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for parsing"));
+    }
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT id,resource_id,segment_index,heading,content,start_offset,end_offset "
+            "FROM resource_segments WHERE resource_id=:r ORDER BY segment_index,id")))
+        return sqlError(QStringLiteral("prepare list segments"), q.lastError());
+    q.bindValue(QStringLiteral(":r"), resourceId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("list segments"), q.lastError());
+    while (q.next())
+    {
+        if (!out)
+            continue;
+        domain::StoredSegment segment;
+        segment.id = q.value(QStringLiteral("id")).toLongLong();
+        segment.resourceId = q.value(QStringLiteral("resource_id")).toLongLong();
+        segment.index = q.value(QStringLiteral("segment_index")).toInt();
+        segment.heading = q.value(QStringLiteral("heading")).toString();
+        segment.text = q.value(QStringLiteral("content")).toString();
+        segment.startOffset = q.value(QStringLiteral("start_offset")).toInt();
+        segment.endOffset = q.value(QStringLiteral("end_offset")).toInt();
+        out->append(segment);
+    }
+    return AppError::ok();
+}
+
 AppError ResourceRepository::listBySubject(qint64 subjectId, QList<domain::ResourceRecord> *out)
 {
     if (out)

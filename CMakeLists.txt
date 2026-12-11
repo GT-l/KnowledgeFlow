@@ -32,6 +32,7 @@ add_library(kf_core STATIC
     src/Domain/CancellationToken.h
     src/Domain/Acquisition.h
     src/Domain/Parsing.h
+    src/Domain/Nlp.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -41,6 +42,8 @@ add_library(kf_core STATIC
     src/Application/AcquisitionJob.cpp
     src/Application/ParseResourcesUseCase.h
     src/Application/ParseResourcesUseCase.cpp
+    src/Application/BuildKnowledgeCandidatesUseCase.h
+    src/Application/BuildKnowledgeCandidatesUseCase.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -59,6 +62,24 @@ add_library(kf_core STATIC
     src/Infrastructure/AcquisitionQueue.cpp
     src/Infrastructure/HtmlContentParser.h
     src/Infrastructure/HtmlContentParser.cpp
+    src/Infrastructure/ChineseLexicon.h
+    src/Infrastructure/ChineseLexicon.cpp
+    src/Infrastructure/StopWordList.h
+    src/Infrastructure/StopWordList.cpp
+    src/Infrastructure/LanguageDetector.h
+    src/Infrastructure/LanguageDetector.cpp
+    src/Infrastructure/RuleTokenizer.h
+    src/Infrastructure/RuleTokenizer.cpp
+    src/Infrastructure/TermCorpusBuilder.h
+    src/Infrastructure/TermCorpusBuilder.cpp
+    src/Infrastructure/TfidfTermExtractor.h
+    src/Infrastructure/TfidfTermExtractor.cpp
+    src/Infrastructure/TextRankTermExtractor.h
+    src/Infrastructure/TextRankTermExtractor.cpp
+    src/Infrastructure/HybridTermExtractor.h
+    src/Infrastructure/HybridTermExtractor.cpp
+    src/Infrastructure/KnowledgeRepository.h
+    src/Infrastructure/KnowledgeRepository.cpp
 )
 target_include_directories(kf_core PUBLIC src)
 find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
@@ -171,3 +192,13 @@ add_executable(kf_parsing_tests
 target_link_libraries(kf_parsing_tests PRIVATE kf_core Qt6::Test Qt6::Network)
 
 add_test(NAME kf_parsing COMMAND kf_parsing_tests)
+
+# ---------------------------------------------------------------
+# kf_nlp_tests：A07 分词 / 停用词 / 术语抽取 / 候选知识点（固定样本集）
+# ---------------------------------------------------------------
+add_executable(kf_nlp_tests
+    src/tests/test_nlp.cpp
+)
+target_link_libraries(kf_nlp_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_nlp COMMAND kf_nlp_tests)

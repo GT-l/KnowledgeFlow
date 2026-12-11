@@ -28,6 +28,8 @@ private slots:
     void duplicateNameRejected();
     void deleteCascadesChildren();
     void newerSchemaVersionRejected();
+    void v2ColumnsCarryAlgorithmMetadata();
+    void v1DatabaseIsUpgradedToV2();
 
 private:
     QString dbPath() { return m_dir.path() + QStringLiteral("/test-%1.db").arg(m_seq++); }
@@ -41,7 +43,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 1);
+    QCOMPARE(db.schemaVersion(), 2);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -204,6 +206,76 @@ void TestDatabase::newerSchemaVersionRejected()
     const domain::AppError err = db2.open(path);
     QCOMPARE(err.code(), domain::ErrorCode::DatabaseError);
     QVERIFY(err.message().contains(QStringLiteral("newer")));
+}
+
+void TestDatabase::v2ColumnsCarryAlgorithmMetadata()
+{
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+
+    QStringList pointColumns;
+    QSqlQuery q(db.connection());
+    q.prepare(QStringLiteral("SELECT name FROM pragma_table_info('knowledge_points')"));
+    QVERIFY(q.exec());
+    while (q.next())
+        pointColumns.append(q.value(0).toString());
+    for (const QString &column : {QStringLiteral("keywords"), QStringLiteral("algorithm"),
+                                  QStringLiteral("algorithm_version"), QStringLiteral("score"),
+                                  QStringLiteral("confidence"), QStringLiteral("source_type")})
+    {
+        QVERIFY2(pointColumns.contains(column), qPrintable(column));
+    }
+
+    QStringList sourceColumns;
+    QSqlQuery s(db.connection());
+    s.prepare(QStringLiteral("SELECT name FROM pragma_table_info('knowledge_sources')"));
+    QVERIFY(s.exec());
+    while (s.next())
+        sourceColumns.append(s.value(0).toString());
+    QVERIFY(sourceColumns.contains(QStringLiteral("weight")));
+    QVERIFY(sourceColumns.contains(QStringLiteral("algorithm")));
+}
+
+void TestDatabase::v1DatabaseIsUpgradedToV2()
+{
+    const QString path = dbPath();
+    {
+        infra::Database db;
+        QVERIFY(db.open(path).isOk());
+        // 把库「降级」成 v1 形态：删掉 A07 新增列并把 user_version 改回 1
+        QSqlQuery q(db.connection());
+        for (const QString &statement : {
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN keywords"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN algorithm"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN algorithm_version"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN score"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN confidence"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN source_type"),
+                 QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN weight"),
+                 QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN algorithm"),
+                 QStringLiteral("PRAGMA user_version = 1")})
+        {
+            QVERIFY2(q.exec(statement), qPrintable(statement));
+        }
+    }
+
+    infra::Database upgraded;
+    const domain::AppError err = upgraded.open(path);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QCOMPARE(upgraded.schemaVersion(), 2);
+
+    // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
+    infra::SubjectRepository repo(upgraded);
+    qint64 subjectId = 0;
+    QVERIFY(repo.create(QStringLiteral("升级验证主题"), QString(), QString(), &subjectId).isOk());
+
+    QSqlQuery q(upgraded.connection());
+    q.prepare(QStringLiteral(
+        "INSERT INTO knowledge_points (subject_id,name,algorithm,algorithm_version,score,"
+        "confidence,source_type,created_at,updated_at) "
+        "VALUES (:s,'升级验证','tfidf','1.0.0',0.5,0.4,'auto','t','t')"));
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    QVERIFY2(q.exec(), qPrintable(q.lastError().text()));
 }
 
 QTEST_MAIN(TestDatabase)

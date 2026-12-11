@@ -58,6 +58,9 @@ public:
                           const QString &contentHash,
                           const QList<domain::DocumentSegment> &segments);
 
+    /// A07：读取某资料的已落库片段（含片段 id，供术语证据回指）。
+    AppError listSegments(qint64 resourceId, QList<domain::StoredSegment> *out);
+
 private:
     AppError insert(const domain::ResourceRecord &record, qint64 *outId);
     static domain::ResourceRecord fromQuery(const QSqlQuery &q);

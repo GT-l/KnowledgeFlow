@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include <QMessageBox>
 
+#include "Application/KnowledgeService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AppError.h"
 #include "Domain/AppPaths.h"
@@ -46,7 +47,9 @@ int main(int argc, char *argv[])
 
     // ---- 主窗口（A03/A04） ----
     kf::application::SubjectService subjects(db);
-    kf::presentation::MainWindow window(dbErr.isOk() ? &subjects : nullptr);
+    kf::application::KnowledgeService knowledge(db);
+    kf::presentation::MainWindow window(dbErr.isOk() ? &subjects : nullptr,
+                                        dbErr.isOk() ? &knowledge : nullptr);
     window.show();
 
     const int rc = app.exec();

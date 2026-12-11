@@ -213,7 +213,14 @@ const char *const kMigrationV2[] = {
     R"(ALTER TABLE knowledge_sources ADD COLUMN algorithm TEXT NOT NULL DEFAULT '')",
 };
 
-constexpr int kLatestSchemaVersion = 2;
+// ---- v3 迁移（A08）：知识树人工整理所需的同级排序与合并去向 ----
+const char *const kMigrationV3[] = {
+    R"(ALTER TABLE knowledge_points ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0)",
+    R"(ALTER TABLE knowledge_points ADD COLUMN merged_into_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL)",
+    R"(CREATE INDEX idx_kp_order ON knowledge_points(subject_id, parent_id, sort_order))",
+};
+
+constexpr int kLatestSchemaVersion = 3;
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -402,6 +409,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 2;
+    }
+    if (current < 3)
+    {
+        const AppError err = runMigration(db, 3, kMigrationV3,
+                                          sizeof(kMigrationV3) / sizeof(kMigrationV3[0]));
+        if (!err.isOk())
+            return err;
+        current = 3;
     }
     return AppError::ok();
 }

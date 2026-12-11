@@ -1,0 +1,439 @@
+#include <QtTest/QtTest>
+
+#include <QComboBox>
+#include <QPushButton>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QTreeWidget>
+#include <memory>
+
+#include "Application/KnowledgeService.h"
+#include "Application/SubjectService.h"
+#include "Domain/AppPaths.h"
+#include "Domain/Knowledge.h"
+#include "Infrastructure/Database.h"
+#include "Infrastructure/KnowledgeRepository.h"
+#include "Presentation/MainWindow.h"
+#include "Presentation/pages/KnowledgePage.h"
+
+using namespace kf;
+
+/**
+ * @brief A08 测试：候选确认/编辑/合并/归档、父子分类与环检测、同级排序、
+ *        来源证据可追溯、重启持久化，以及知识树 UI 的真实数据行为。
+ */
+class TestKnowledge : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+
+    void autoCandidatesAppearAsCandidates();
+    void confirmProtectsFromAlgorithmRerun();
+    void editPersistsAndProtectsUserResult();
+    void mergeCombinesEvidenceAndMarksSource();
+    void archiveIsProtectedAndHiddenFromTree();
+    void parentChildClassificationPersists();
+    void selfAndCycleParentRejected();
+    void crossSubjectParentRejected();
+    void siblingReorderPersists();
+    void evidenceCarriesResourceAndOffsets();
+    void duplicateNameRejected();
+    void treeSurvivesRestart();
+    void knowledgePageRendersAndConfirms();
+
+private:
+    qint64 newSubject(const QString &name);
+    qint64 insertResource(qint64 subjectId, const QString &title);
+    qint64 insertCandidate(qint64 subjectId, const QString &name,
+                           const QStringList &keywords, const QString &evidenceText);
+
+    QTemporaryDir m_dir;
+    std::unique_ptr<infra::Database> m_db;
+    std::unique_ptr<application::SubjectService> m_subjects;
+    std::unique_ptr<application::KnowledgeService> m_service;
+    std::unique_ptr<infra::KnowledgeRepository> m_repo;
+    int m_seq = 0;
+};
+
+void TestKnowledge::initTestCase()
+{
+    domain::AppPaths::setOverrideRoot(m_dir.path());
+    m_db = std::make_unique<infra::Database>();
+    QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/knowledge-test.db")).isOk(),
+             "test database must open");
+    QCOMPARE(m_db->schemaVersion(), 3);
+    m_subjects = std::make_unique<application::SubjectService>(*m_db);
+    m_service = std::make_unique<application::KnowledgeService>(*m_db);
+    m_repo = std::make_unique<infra::KnowledgeRepository>(*m_db);
+}
+
+qint64 TestKnowledge::newSubject(const QString &name)
+{
+    qint64 id = 0;
+    if (!m_subjects->create(name, QString(), QString(), &id).isOk())
+        return 0;
+    return id;
+}
+
+qint64 TestKnowledge::insertResource(qint64 subjectId, const QString &title)
+{
+    const QString ts = infra::Database::nowIsoUtc();
+    QSqlQuery q(m_db->connection());
+    q.prepare(QStringLiteral(
+        "INSERT INTO resources "
+        "(subject_id,title,url,source_name,author,published_at,fetched_at,content,"
+        "content_hash,language,status,error_message,created_at,updated_at) "
+        "VALUES (:s,:t,:u,'fixture','','',:ts,:c,:h,'zh','cleaned','',:ts,:ts)"));
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    q.bindValue(QStringLiteral(":t"), title);
+    q.bindValue(QStringLiteral(":u"), QStringLiteral("https://example.invalid/%1").arg(++m_seq));
+    q.bindValue(QStringLiteral(":ts"), ts);
+    q.bindValue(QStringLiteral(":c"), QStringLiteral("段落正文：%1").arg(title));
+    q.bindValue(QStringLiteral(":h"), QStringLiteral("hash-%1").arg(m_seq));
+    if (!q.exec())
+        return 0;
+
+    const qint64 resourceId = q.lastInsertId().toLongLong();
+    QSqlQuery seg(m_db->connection());
+    seg.prepare(QStringLiteral(
+        "INSERT INTO resource_segments "
+        "(resource_id,segment_index,heading,content,start_offset,end_offset,page_number) "
+        "VALUES (:r,0,'段落标题',:c,10,40,NULL)"));
+    seg.bindValue(QStringLiteral(":r"), resourceId);
+    seg.bindValue(QStringLiteral(":c"), QStringLiteral("段落正文：%1").arg(title));
+    if (!seg.exec())
+        return 0;
+    return resourceId;
+}
+
+qint64 TestKnowledge::insertCandidate(qint64 subjectId, const QString &name,
+                                      const QStringList &keywords,
+                                      const QString &evidenceText)
+{
+    domain::KnowledgeCandidate candidate;
+    candidate.name = name;
+    candidate.summary = QStringLiteral("系统整理摘要：%1").arg(name);
+    candidate.score = 0.5;
+    candidate.confidence = 0.4;
+    candidate.algorithm = QStringLiteral("HybridTermExtractor");
+    candidate.algorithmVersion = QStringLiteral("1.0.0");
+    candidate.keywords = keywords;
+
+    domain::CandidateEvidence evidence;
+    evidence.resourceId = insertResource(subjectId, name + QStringLiteral("资料"));
+    QSqlQuery seg(m_db->connection());
+    seg.prepare(QStringLiteral(
+        "SELECT id FROM resource_segments WHERE resource_id=:r ORDER BY id LIMIT 1"));
+    seg.bindValue(QStringLiteral(":r"), evidence.resourceId);
+    evidence.segmentId = (seg.exec() && seg.next()) ? seg.value(0).toLongLong() : 0;
+    evidence.evidenceText = evidenceText;
+    evidence.evidenceStart = 4;
+    evidence.evidenceEnd = 12;
+    evidence.weight = 0.8;
+    candidate.evidence.append(evidence);
+
+    qint64 id = 0;
+    infra::KnowledgeRepository::UpsertOutcome outcome =
+        infra::KnowledgeRepository::UpsertOutcome::Protected;
+    const domain::AppError err = m_repo->upsertCandidate(
+        subjectId, candidate, &outcome, &id);
+    if (!err.isOk() || id <= 0)
+        return 0;
+    return id;
+}
+
+void TestKnowledge::autoCandidatesAppearAsCandidates()
+{
+    const qint64 subject = newSubject(QStringLiteral("自动候选主题"));
+    QVERIFY(subject > 0);
+    const qint64 id = insertCandidate(subject, QStringLiteral("互斥锁"),
+                                      {QStringLiteral("mutex")}, QStringLiteral("mutex 保证互斥"));
+    QVERIFY(id > 0);
+
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(id, &node).isOk());
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Candidate);
+    QCOMPARE(node.sourceType, QStringLiteral("auto"));
+
+    QList<domain::KnowledgeNode> nodes;
+    QVERIFY(m_service->list(subject, &nodes).isOk());
+    QVERIFY(!nodes.isEmpty());
+    QCOMPARE(nodes.first().name, QStringLiteral("互斥锁"));
+}
+
+void TestKnowledge::confirmProtectsFromAlgorithmRerun()
+{
+    const qint64 subject = newSubject(QStringLiteral("确认保护主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("条件变量"),
+                                      {QStringLiteral("condvar")}, QStringLiteral("条件变量等待"));
+    QVERIFY(id > 0);
+    QVERIFY(m_service->confirm(id).isOk());
+
+    insertCandidate(subject, QStringLiteral("条件变量"), {QStringLiteral("新词")},
+                    QStringLiteral("算法重跑的新证据"));
+
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(id, &node).isOk());
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Confirmed);
+    QCOMPARE(node.sourceType, QStringLiteral("user"));
+    QVERIFY(node.keywords.contains(QStringLiteral("condvar")));
+    QVERIFY(!node.keywords.contains(QStringLiteral("新词")));
+
+    QList<domain::KnowledgeEvidence> evidence;
+    QVERIFY(m_service->evidence(id, &evidence).isOk());
+    QCOMPARE(evidence.size(), 1); // 算法重跑未覆盖用户确认的证据
+}
+
+void TestKnowledge::editPersistsAndProtectsUserResult()
+{
+    const qint64 subject = newSubject(QStringLiteral("编辑保护主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("数据竞争"),
+                                      {QStringLiteral("race")}, QStringLiteral("数据竞争证据"));
+    QVERIFY(id > 0);
+    QVERIFY(m_service->edit(id, QStringLiteral("数据竞争（已整理）"),
+                            QStringLiteral("手工定义的简介"), QStringLiteral("手工详细内容"),
+                            4, 35, 3)
+                .isOk());
+    insertCandidate(subject, QStringLiteral("数据竞争（已整理）"), {QStringLiteral("覆盖")},
+                    QStringLiteral("不应覆盖"));
+
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(id, &node).isOk());
+    QCOMPARE(node.name, QStringLiteral("数据竞争（已整理）"));
+    QCOMPARE(node.description, QStringLiteral("手工定义的简介"));
+    QCOMPARE(node.content, QStringLiteral("手工详细内容"));
+    QCOMPARE(node.difficulty, 4);
+    QCOMPARE(node.estimatedMinutes, 35);
+    QCOMPARE(node.importance, 3);
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Confirmed);
+    QCOMPARE(node.sourceType, QStringLiteral("user"));
+}
+
+void TestKnowledge::mergeCombinesEvidenceAndMarksSource()
+{
+    const qint64 subject = newSubject(QStringLiteral("合并主题"));
+    const qint64 source = insertCandidate(subject, QStringLiteral("来源知识点"),
+                                          {QStringLiteral("src")}, QStringLiteral("来源证据一"));
+    const qint64 target = insertCandidate(subject, QStringLiteral("目标知识点"),
+                                          {QStringLiteral("dst")}, QStringLiteral("目标证据一"));
+    QVERIFY(source > 0 && target > 0);
+
+    // 来源再加一条证据，验证合并保留全部引用。
+    QSqlQuery extra(m_db->connection());
+    extra.prepare(QStringLiteral(
+        "INSERT INTO knowledge_sources "
+        "(knowledge_id,resource_id,segment_id,evidence_text,evidence_start,evidence_end,"
+        "relation_type,weight,algorithm) VALUES (:k,:r,NULL,:t,4,12,'evidence',0.6,'manual')"));
+    extra.bindValue(QStringLiteral(":k"), source);
+    extra.bindValue(QStringLiteral(":r"), insertResource(subject, QStringLiteral("补充资料")));
+    extra.bindValue(QStringLiteral(":t"), QStringLiteral("来源证据二"));
+    QVERIFY2(extra.exec(), qPrintable(extra.lastError().text()));
+
+    QSqlQuery kw(m_db->connection());
+    kw.prepare(QStringLiteral(
+        "UPDATE knowledge_points SET keywords=keywords||',extra' WHERE id=:id"));
+    kw.bindValue(QStringLiteral(":id"), source);
+    QVERIFY(kw.exec());
+
+    QVERIFY(m_service->merge(source, target).isOk());
+
+    domain::KnowledgeNode mergedSource;
+    QVERIFY(m_service->find(source, &mergedSource).isOk());
+    QCOMPARE(mergedSource.reviewStatus, domain::KnowledgeReviewStatus::Merged);
+    QCOMPARE(mergedSource.mergedIntoId, target);
+
+    domain::KnowledgeNode mergedTarget;
+    QVERIFY(m_service->find(target, &mergedTarget).isOk());
+    QVERIFY(mergedTarget.keywords.contains(QStringLiteral("src")));
+    QVERIFY(mergedTarget.keywords.contains(QStringLiteral("dst")));
+    QVERIFY(mergedTarget.keywords.contains(QStringLiteral("extra")));
+
+    QList<domain::KnowledgeEvidence> evidence;
+    QVERIFY(m_service->evidence(target, &evidence).isOk());
+    QCOMPARE(evidence.size(), 3);
+
+    QList<domain::KnowledgeNode> nodes;
+    QVERIFY(m_service->list(subject, &nodes).isOk());
+    bool hidden = true;
+    for (const domain::KnowledgeNode &n : nodes)
+        if (n.id == source)
+            hidden = false;
+    QVERIFY(hidden); // 已合并节点不出现在树中
+}
+
+void TestKnowledge::archiveIsProtectedAndHiddenFromTree()
+{
+    const qint64 subject = newSubject(QStringLiteral("归档主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("归档候选"),
+                                      {QStringLiteral("old")}, QStringLiteral("归档证据"));
+    QVERIFY(id > 0);
+    QVERIFY(m_service->archive(id).isOk());
+    insertCandidate(subject, QStringLiteral("归档候选"), {QStringLiteral("new")},
+                    QStringLiteral("不应覆盖归档"));
+
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(id, &node).isOk());
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Archived);
+    QVERIFY(!node.keywords.contains(QStringLiteral("new")));
+}
+
+void TestKnowledge::parentChildClassificationPersists()
+{
+    const qint64 subject = newSubject(QStringLiteral("分类主题"));
+    const qint64 parent = insertCandidate(subject, QStringLiteral("线程同步"), {}, QStringLiteral("根"));
+    const qint64 child = insertCandidate(subject, QStringLiteral("互斥锁分类"), {}, QStringLiteral("子"));
+    QVERIFY(parent > 0 && child > 0);
+    QVERIFY(m_service->setParent(child, parent).isOk());
+
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(child, &node).isOk());
+    QCOMPARE(node.parentId, parent);
+}
+
+void TestKnowledge::selfAndCycleParentRejected()
+{
+    const qint64 subject = newSubject(QStringLiteral("环检测主题"));
+    const qint64 root = insertCandidate(subject, QStringLiteral("根节点"), {}, QStringLiteral("根"));
+    const qint64 child = insertCandidate(subject, QStringLiteral("子节点"), {}, QStringLiteral("子"));
+    QVERIFY(root > 0 && child > 0);
+    QVERIFY(m_service->setParent(child, root).isOk());
+
+    QCOMPARE(m_service->setParent(root, root).code(), domain::ErrorCode::InvalidArgument);
+    QCOMPARE(m_service->setParent(root, child).code(), domain::ErrorCode::InvalidArgument);
+
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(root, &node).isOk());
+    QCOMPARE(node.parentId, qint64(0)); // 环被拒绝，原结构不变
+}
+
+void TestKnowledge::crossSubjectParentRejected()
+{
+    const qint64 a = newSubject(QStringLiteral("主题甲"));
+    const qint64 b = newSubject(QStringLiteral("主题乙"));
+    const qint64 nodeA = insertCandidate(a, QStringLiteral("甲知识点"), {}, QStringLiteral("甲"));
+    const qint64 nodeB = insertCandidate(b, QStringLiteral("乙知识点"), {}, QStringLiteral("乙"));
+    QVERIFY(nodeA > 0 && nodeB > 0);
+    QCOMPARE(m_service->setParent(nodeA, nodeB).code(), domain::ErrorCode::InvalidArgument);
+}
+
+void TestKnowledge::siblingReorderPersists()
+{
+    const qint64 subject = newSubject(QStringLiteral("排序主题"));
+    const qint64 one = insertCandidate(subject, QStringLiteral("排序一"), {}, QStringLiteral("1"));
+    const qint64 two = insertCandidate(subject, QStringLiteral("排序二"), {}, QStringLiteral("2"));
+    QVERIFY(one > 0 && two > 0);
+    QVERIFY(m_service->move(two, true).isOk());
+
+    QList<domain::KnowledgeNode> nodes;
+    QVERIFY(m_service->list(subject, &nodes).isOk());
+    QVERIFY(nodes.size() >= 2);
+    QCOMPARE(nodes.at(0).id, two);
+    QCOMPARE(nodes.at(1).id, one);
+}
+
+void TestKnowledge::evidenceCarriesResourceAndOffsets()
+{
+    const qint64 subject = newSubject(QStringLiteral("证据主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("证据知识点"), {},
+                                      QStringLiteral("可追溯片段"));
+    QVERIFY(id > 0);
+    QList<domain::KnowledgeEvidence> evidence;
+    QVERIFY(m_service->evidence(id, &evidence).isOk());
+    QCOMPARE(evidence.size(), 1);
+    QCOMPARE(evidence.first().evidenceText, QStringLiteral("可追溯片段"));
+    QCOMPARE(evidence.first().evidenceStart, 4);
+    QCOMPARE(evidence.first().evidenceEnd, 12);
+    QVERIFY(!evidence.first().resourceTitle.isEmpty());
+    QVERIFY(evidence.first().resourceUrl.startsWith(QStringLiteral("https://")));
+    QCOMPARE(evidence.first().segmentHeading, QStringLiteral("段落标题"));
+}
+
+void TestKnowledge::duplicateNameRejected()
+{
+    const qint64 subject = newSubject(QStringLiteral("重名主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("唯一名称"), {}, QStringLiteral("证据"));
+    QVERIFY(id > 0);
+    qint64 duplicate = 0;
+    QCOMPARE(m_service->create(subject, QStringLiteral("唯一名称"), QString(), QString(),
+                               &duplicate)
+                 .code(),
+             domain::ErrorCode::AlreadyExists);
+    QCOMPARE(duplicate, qint64(0));
+}
+
+void TestKnowledge::treeSurvivesRestart()
+{
+    const qint64 subject = newSubject(QStringLiteral("重启主题"));
+    const qint64 parent = insertCandidate(subject, QStringLiteral("重启父节点"), {}, QStringLiteral("根"));
+    const qint64 child = insertCandidate(subject, QStringLiteral("重启子节点"), {}, QStringLiteral("子"));
+    QVERIFY(parent > 0 && child > 0);
+    QVERIFY(m_service->setParent(child, parent).isOk());
+    QVERIFY(m_service->confirm(parent).isOk());
+
+    const QString path = m_db->connection().databaseName();
+    m_repo.reset();
+    m_service.reset();
+    m_subjects.reset();
+    m_db.reset();
+
+    auto reopened = std::make_unique<infra::Database>();
+    QVERIFY(reopened->open(path).isOk());
+    auto service = std::make_unique<application::KnowledgeService>(*reopened);
+    domain::KnowledgeNode node;
+    QVERIFY(service->find(child, &node).isOk());
+    QCOMPARE(node.parentId, parent);
+    QVERIFY(service->find(parent, &node).isOk());
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Confirmed);
+
+    // 后续用例继续使用同一个库连接。
+    m_db = std::move(reopened);
+    m_service = std::move(service);
+    m_subjects = std::make_unique<application::SubjectService>(*m_db);
+    m_repo = std::make_unique<infra::KnowledgeRepository>(*m_db);
+}
+
+void TestKnowledge::knowledgePageRendersAndConfirms()
+{
+    const qint64 subject = newSubject(QStringLiteral("UI 主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("UI 候选"), {}, QStringLiteral("证据"));
+    QVERIFY(id > 0);
+
+    presentation::MainWindow win(m_subjects.get(), m_service.get());
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));
+    QVERIFY(combo != nullptr);
+    const int subjectIndex = combo->findData(subject);
+    QVERIFY(subjectIndex >= 0);
+    combo->setCurrentIndex(subjectIndex);
+
+    QTreeWidget *tree = win.findChild<QTreeWidget *>(QStringLiteral("knowledgeTree"));
+    QVERIFY2(tree != nullptr, "knowledge page must expose a real tree");
+    QVERIFY(tree->topLevelItemCount() >= 1);
+
+    QTreeWidgetItem *item = tree->topLevelItem(0);
+    tree->setCurrentItem(item);
+    QCOMPARE(item->text(0), QStringLiteral("UI 候选"));
+    QCOMPARE(item->text(1), QStringLiteral("候选"));
+
+    QPushButton *confirmBtn = nullptr;
+    const QList<QPushButton *> buttons = win.findChildren<QPushButton *>();
+    for (QPushButton *b : buttons)
+        if (b->text() == QStringLiteral("确认候选"))
+            confirmBtn = b;
+    QVERIFY(confirmBtn != nullptr);
+    QVERIFY(confirmBtn->isEnabled());
+    QTest::mouseClick(confirmBtn, Qt::LeftButton);
+
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(id, &node).isOk());
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Confirmed);
+}
+
+QTEST_MAIN(TestKnowledge)
+#include "test_knowledge.moc"

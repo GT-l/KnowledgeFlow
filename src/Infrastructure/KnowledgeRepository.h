@@ -4,6 +4,7 @@
 #include <QString>
 
 #include "Domain/AppError.h"
+#include "Domain/Knowledge.h"
 #include "Domain/Nlp.h"
 #include "Infrastructure/Database.h"
 
@@ -43,6 +44,27 @@ public:
     AppError listCandidates(qint64 subjectId, QList<domain::KnowledgeCandidate> *out);
     AppError countBySubject(qint64 subjectId, int *out);
     AppError countByReviewStatus(qint64 subjectId, const QString &status, int *out);
+
+    // ---- A08：知识点人工整理与知识树 ----
+    AppError listNodes(qint64 subjectId, QList<domain::KnowledgeNode> *out);
+    AppError findNode(qint64 id, domain::KnowledgeNode *out);
+    /// 用户手工新建：source_type='user'、review_status='confirmed'。
+    AppError createManual(qint64 subjectId, const QString &name, const QString &description,
+                          const QString &content, qint64 *outId);
+    /// 编辑内容/参数（不改名时由调用方传原名；名称重复由 Service 预检）。
+    AppError updateNode(qint64 id, const QString &name, const QString &description,
+                        const QString &content, int difficulty, int estimatedMinutes,
+                        int importance);
+    AppError confirm(qint64 id);   ///< candidate → confirmed，且 source_type='user'
+    AppError archive(qint64 id);   ///< → archived（算法不得恢复/覆盖）
+    /// 合并来源到目标：证据/子节点/关系迁到目标，来源标记 merged。
+    AppError merge(qint64 sourceId, qint64 targetId);
+    /// 设置父节点（0=根）；环检测在 Application 层完成后再调用。
+    AppError setParent(qint64 id, qint64 parentId);
+    /// 同级上移/下移（delta = -1 / +1），返回是否发生移动。
+    AppError moveSibling(qint64 id, int delta, bool *moved);
+    /// 证据 + 资料标题/URL + 片段标题，供"来源查看"。
+    AppError listEvidence(qint64 knowledgeId, QList<domain::KnowledgeEvidence> *out);
 
 private:
     /// 按名称查找知识点。sourceType 为空表示不限来源。

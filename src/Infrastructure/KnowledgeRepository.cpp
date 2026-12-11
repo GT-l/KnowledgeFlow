@@ -1,5 +1,6 @@
 #include "KnowledgeRepository.h"
 
+#include <QPair>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
@@ -380,6 +381,506 @@ AppError KnowledgeRepository::countByReviewStatus(qint64 subjectId, const QStrin
         return sqlError(QStringLiteral("count knowledge by status"), q.lastError());
     if (q.next() && out)
         *out = q.value(0).toInt();
+    return AppError::ok();
+}
+
+namespace
+{
+
+void fillNode(const QSqlQuery &q, domain::KnowledgeNode *node)
+{
+    node->id = q.value(QStringLiteral("id")).toLongLong();
+    node->subjectId = q.value(QStringLiteral("subject_id")).toLongLong();
+    node->parentId = q.value(QStringLiteral("parent_id")).toLongLong(); // NULL → 0
+    node->name = q.value(QStringLiteral("name")).toString();
+    node->description = q.value(QStringLiteral("description")).toString();
+    node->content = q.value(QStringLiteral("content")).toString();
+    node->difficulty = q.value(QStringLiteral("difficulty")).toInt();
+    node->estimatedMinutes = q.value(QStringLiteral("estimated_minutes")).toInt();
+    node->importance = q.value(QStringLiteral("importance")).toInt();
+    node->reviewStatus = domain::knowledgeReviewStatusFromString(
+        q.value(QStringLiteral("review_status")).toString());
+    const QString keywords = q.value(QStringLiteral("keywords")).toString();
+    node->keywords = keywords.isEmpty()
+                         ? QStringList()
+                         : keywords.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    node->algorithm = q.value(QStringLiteral("algorithm")).toString();
+    node->algorithmVersion = q.value(QStringLiteral("algorithm_version")).toString();
+    node->score = q.value(QStringLiteral("score")).toDouble();
+    node->confidence = q.value(QStringLiteral("confidence")).toDouble();
+    node->sourceType = q.value(QStringLiteral("source_type")).toString();
+    node->sortOrder = q.value(QStringLiteral("sort_order")).toInt();
+    node->mergedIntoId = q.value(QStringLiteral("merged_into_id")).toLongLong();
+    node->createdAt = q.value(QStringLiteral("created_at")).toString();
+    node->updatedAt = q.value(QStringLiteral("updated_at")).toString();
+}
+
+QVariant parentValue(qint64 parentId)
+{
+    return parentId > 0 ? QVariant(parentId) : QVariant();
+}
+
+} // namespace
+
+AppError KnowledgeRepository::listNodes(qint64 subjectId, QList<domain::KnowledgeNode> *out)
+{
+    if (out)
+        out->clear();
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge tree"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT * FROM knowledge_points WHERE subject_id=:s "
+            "AND review_status<>'merged' "
+            "ORDER BY COALESCE(parent_id,0), sort_order, id")))
+    {
+        return sqlError(QStringLiteral("prepare list knowledge nodes"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("list knowledge nodes"), q.lastError());
+    while (q.next())
+    {
+        if (!out)
+            continue;
+        domain::KnowledgeNode node;
+        fillNode(q, &node);
+        out->append(node);
+    }
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::findNode(qint64 id, domain::KnowledgeNode *out)
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("findNode requires output node"));
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge node"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral("SELECT * FROM knowledge_points WHERE id=:id")))
+        return sqlError(QStringLiteral("prepare find knowledge node"), q.lastError());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("find knowledge node"), q.lastError());
+    if (!q.next())
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("knowledge node %1 not found").arg(id));
+    fillNode(q, out);
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::createManual(qint64 subjectId, const QString &name,
+                                           const QString &description,
+                                           const QString &content, qint64 *outId)
+{
+    if (outId)
+        *outId = 0;
+    if (subjectId <= 0 || name.trimmed().isEmpty())
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("manual knowledge requires subjectId and name"));
+
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+    const QString now = Database::nowIsoUtc();
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "INSERT INTO knowledge_points "
+            "(subject_id,parent_id,name,description,content,difficulty,estimated_minutes,"
+            "importance,review_status,keywords,algorithm,algorithm_version,score,confidence,"
+            "source_type,sort_order,merged_into_id,created_at,updated_at) "
+            "VALUES (:s,NULL,:n,:d,:c,2,20,2,'confirmed','', '', '',0,1,'user',"
+            "(SELECT COALESCE(MAX(sort_order),-1)+1 FROM knowledge_points "
+            " WHERE subject_id=:s AND parent_id IS NULL),NULL,:ts,:ts)")))
+    {
+        return sqlError(QStringLiteral("prepare create manual knowledge"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    q.bindValue(QStringLiteral(":n"), name.trimmed());
+    q.bindValue(QStringLiteral(":d"), nonNullText(description));
+    q.bindValue(QStringLiteral(":c"), nonNullText(content));
+    q.bindValue(QStringLiteral(":ts"), now);
+    if (!q.exec())
+        return sqlError(QStringLiteral("create manual knowledge"), q.lastError());
+    if (outId)
+        *outId = q.lastInsertId().toLongLong();
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::updateNode(qint64 id, const QString &name,
+                                         const QString &description,
+                                         const QString &content, int difficulty,
+                                         int estimatedMinutes, int importance)
+{
+    if (id <= 0 || name.trimmed().isEmpty() || difficulty < 1 || difficulty > 5 ||
+        estimatedMinutes <= 0 || importance < 1 || importance > 3)
+    {
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("invalid knowledge edit arguments"));
+    }
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+
+    QSqlQuery q(db);
+    // 用户编辑即转为 user 来源并确认；算法重跑不得覆盖。
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET name=:n,description=:d,content=:c,"
+            "difficulty=:dif,estimated_minutes=:m,importance=:imp,"
+            "review_status='confirmed',source_type='user',updated_at=:ts WHERE id=:id")))
+    {
+        return sqlError(QStringLiteral("prepare update knowledge node"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":n"), name.trimmed());
+    q.bindValue(QStringLiteral(":d"), nonNullText(description));
+    q.bindValue(QStringLiteral(":c"), nonNullText(content));
+    q.bindValue(QStringLiteral(":dif"), difficulty);
+    q.bindValue(QStringLiteral(":m"), estimatedMinutes);
+    q.bindValue(QStringLiteral(":imp"), importance);
+    q.bindValue(QStringLiteral(":ts"), Database::nowIsoUtc());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("update knowledge node"), q.lastError());
+    if (q.numRowsAffected() != 1)
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("knowledge node %1 not found").arg(id));
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::confirm(qint64 id)
+{
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET review_status='confirmed',source_type='user',"
+            "confidence=1,updated_at=:ts WHERE id=:id AND review_status='candidate'")))
+    {
+        return sqlError(QStringLiteral("prepare confirm knowledge"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":ts"), Database::nowIsoUtc());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("confirm knowledge"), q.lastError());
+    if (q.numRowsAffected() != 1)
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("candidate %1 not found or already reviewed").arg(id));
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::archive(qint64 id)
+{
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET review_status='archived',source_type='user',"
+            "updated_at=:ts WHERE id=:id AND review_status<>'merged'")))
+    {
+        return sqlError(QStringLiteral("prepare archive knowledge"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":ts"), Database::nowIsoUtc());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("archive knowledge"), q.lastError());
+    if (q.numRowsAffected() != 1)
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("knowledge node %1 not found or merged").arg(id));
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::merge(qint64 sourceId, qint64 targetId)
+{
+    domain::KnowledgeNode source;
+    domain::KnowledgeNode target;
+    const AppError se = findNode(sourceId, &source);
+    if (!se.isOk())
+        return se;
+    const AppError te = findNode(targetId, &target);
+    if (!te.isOk())
+        return te;
+    if (sourceId == targetId || source.subjectId != target.subjectId)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("merge requires two different nodes of one subject"));
+    if (source.reviewStatus == domain::KnowledgeReviewStatus::Merged ||
+        target.reviewStatus == domain::KnowledgeReviewStatus::Merged ||
+        target.reviewStatus == domain::KnowledgeReviewStatus::Archived)
+    {
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("merged/archived target or merged source cannot merge"));
+    }
+
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+    const QString now = Database::nowIsoUtc();
+    DbTransaction tx(db);
+    QSqlQuery q(db);
+
+    // 1) 证据迁到目标（保留原证据文本与偏移，合并来自多个来源的全部引用）。
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_sources SET knowledge_id=:t WHERE knowledge_id=:s")))
+        return sqlError(QStringLiteral("prepare merge evidence"), q.lastError());
+    q.bindValue(QStringLiteral(":t"), targetId);
+    q.bindValue(QStringLiteral(":s"), sourceId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("merge evidence"), q.lastError());
+
+    // 2) 子知识点改挂到目标（目标本身不能成为自己的父节点）。
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET parent_id=:t WHERE parent_id=:s")))
+        return sqlError(QStringLiteral("prepare reparent children"), q.lastError());
+    q.bindValue(QStringLiteral(":t"), targetId);
+    q.bindValue(QStringLiteral(":s"), sourceId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("reparent children"), q.lastError());
+
+    // 3) 关系迁到目标；先收集，避免与既有 (t,x,type) 三元组撞唯一索引，也不产生自环。
+    QList<QPair<qint64, QString>> outgoing; // targetId, relationType
+    QList<QPair<qint64, QString>> incoming;
+    if (!q.prepare(QStringLiteral(
+            "SELECT source_knowledge_id,target_knowledge_id,relation_type "
+            "FROM knowledge_relations WHERE source_knowledge_id=:s OR target_knowledge_id=:s")))
+        return sqlError(QStringLiteral("prepare select merge relations"), q.lastError());
+    q.bindValue(QStringLiteral(":s"), sourceId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("select merge relations"), q.lastError());
+    while (q.next())
+    {
+        const qint64 src = q.value(0).toLongLong();
+        const qint64 dst = q.value(1).toLongLong();
+        const QString type = q.value(2).toString();
+        if (src == sourceId && dst == sourceId)
+            continue; // 自环：丢弃，不能迁移
+        if (src == sourceId && dst != targetId)
+            outgoing.append(qMakePair(dst, type));
+        if (dst == sourceId && src != targetId)
+            incoming.append(qMakePair(src, type));
+    }
+
+    if (!q.prepare(QStringLiteral(
+            "DELETE FROM knowledge_relations WHERE source_knowledge_id=:s "
+            "OR target_knowledge_id=:s")))
+        return sqlError(QStringLiteral("prepare delete old relations"), q.lastError());
+    q.bindValue(QStringLiteral(":s"), sourceId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("delete old relations"), q.lastError());
+
+    for (const QPair<qint64, QString> &rel : outgoing)
+    {
+        if (!q.prepare(QStringLiteral(
+                "INSERT OR IGNORE INTO knowledge_relations "
+                "(source_knowledge_id,target_knowledge_id,relation_type,confidence,"
+                "source_type,review_status) VALUES (:s,:t,:rt,0,'user','pending')")))
+            return sqlError(QStringLiteral("prepare insert outgoing relation"), q.lastError());
+        q.bindValue(QStringLiteral(":s"), targetId);
+        q.bindValue(QStringLiteral(":t"), rel.first);
+        q.bindValue(QStringLiteral(":rt"), nonNullText(rel.second));
+        if (!q.exec())
+            return sqlError(QStringLiteral("insert outgoing relation"), q.lastError());
+    }
+    for (const QPair<qint64, QString> &rel : incoming)
+    {
+        if (!q.prepare(QStringLiteral(
+                "INSERT OR IGNORE INTO knowledge_relations "
+                "(source_knowledge_id,target_knowledge_id,relation_type,confidence,"
+                "source_type,review_status) VALUES (:s,:t,:rt,0,'user','pending')")))
+            return sqlError(QStringLiteral("prepare insert incoming relation"), q.lastError());
+        q.bindValue(QStringLiteral(":s"), rel.first);
+        q.bindValue(QStringLiteral(":t"), targetId);
+        q.bindValue(QStringLiteral(":rt"), nonNullText(rel.second));
+        if (!q.exec())
+            return sqlError(QStringLiteral("insert incoming relation"), q.lastError());
+    }
+
+    // 4) 关键词并集，保留目标名称/内容（用户确认结果优先）。
+    QStringList keywords = target.keywords;
+    for (const QString &kw : source.keywords)
+        if (!keywords.contains(kw))
+            keywords.append(kw);
+
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET keywords=:kw,updated_at=:ts WHERE id=:t")))
+        return sqlError(QStringLiteral("prepare update merged target"), q.lastError());
+    q.bindValue(QStringLiteral(":kw"), nonNullText(keywords.join(QLatin1Char(','))));
+    q.bindValue(QStringLiteral(":ts"), now);
+    q.bindValue(QStringLiteral(":t"), targetId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("update merged target"), q.lastError());
+
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET review_status='merged',merged_into_id=:t,"
+            "source_type='user',updated_at=:ts WHERE id=:s")))
+        return sqlError(QStringLiteral("prepare mark merged source"), q.lastError());
+    q.bindValue(QStringLiteral(":t"), targetId);
+    q.bindValue(QStringLiteral(":ts"), now);
+    q.bindValue(QStringLiteral(":s"), sourceId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("mark merged source"), q.lastError());
+
+    if (!tx.commit())
+        return sqlError(QStringLiteral("commit merge"), QSqlError());
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::setParent(qint64 id, qint64 parentId)
+{
+    domain::KnowledgeNode node;
+    const AppError ne = findNode(id, &node);
+    if (!ne.isOk())
+        return ne;
+    if (id == parentId)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("a knowledge node cannot be its own parent"));
+    if (parentId > 0)
+    {
+        domain::KnowledgeNode parent;
+        const AppError pe = findNode(parentId, &parent);
+        if (!pe.isOk())
+            return pe;
+        if (parent.subjectId != node.subjectId)
+            return AppError(ErrorCode::InvalidArgument,
+                            QStringLiteral("parent must belong to the same subject"));
+        if (parent.reviewStatus == domain::KnowledgeReviewStatus::Merged)
+            return AppError(ErrorCode::InvalidArgument,
+                            QStringLiteral("merged node cannot be a parent"));
+    }
+
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET parent_id=:p,updated_at=:ts WHERE id=:id")))
+        return sqlError(QStringLiteral("prepare set parent"), q.lastError());
+    q.bindValue(QStringLiteral(":p"), parentValue(parentId));
+    q.bindValue(QStringLiteral(":ts"), Database::nowIsoUtc());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("set parent"), q.lastError());
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::moveSibling(qint64 id, int delta, bool *moved)
+{
+    if (moved)
+        *moved = false;
+    if (delta == 0)
+        return AppError::ok();
+    domain::KnowledgeNode node;
+    const AppError ne = findNode(id, &node);
+    if (!ne.isOk())
+        return ne;
+
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT id FROM knowledge_points WHERE subject_id=:s "
+            "AND COALESCE(parent_id,0)=:p AND review_status<>'merged' "
+            "ORDER BY sort_order,id")))
+        return sqlError(QStringLiteral("prepare sibling list"), q.lastError());
+    q.bindValue(QStringLiteral(":s"), node.subjectId);
+    q.bindValue(QStringLiteral(":p"), node.parentId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("sibling list"), q.lastError());
+    QList<qint64> ids;
+    while (q.next())
+        ids.append(q.value(0).toLongLong());
+    const int index = ids.indexOf(id);
+    const int target = index + (delta < 0 ? -1 : 1);
+    if (index < 0 || target < 0 || target >= ids.size())
+        return AppError::ok(); // 边界：不报错、不伪造移动
+
+    DbTransaction tx(db);
+    const qint64 otherId = ids.at(target);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET sort_order=:o WHERE id=:id")))
+        return sqlError(QStringLiteral("prepare reorder"), q.lastError());
+    q.bindValue(QStringLiteral(":o"), target);
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("reorder"), q.lastError());
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET sort_order=:o WHERE id=:id")))
+        return sqlError(QStringLiteral("prepare reorder sibling"), q.lastError());
+    q.bindValue(QStringLiteral(":o"), index);
+    q.bindValue(QStringLiteral(":id"), otherId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("reorder sibling"), q.lastError());
+    if (!tx.commit())
+        return sqlError(QStringLiteral("commit reorder"), QSqlError());
+    if (moved)
+        *moved = true;
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::listEvidence(qint64 knowledgeId,
+                                           QList<domain::KnowledgeEvidence> *out)
+{
+    if (out)
+        out->clear();
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for evidence"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT ks.id,ks.knowledge_id,ks.resource_id,ks.segment_id,"
+            "r.title,r.url,sg.heading,ks.evidence_text,ks.evidence_start,ks.evidence_end,"
+            "ks.relation_type,ks.weight,ks.algorithm "
+            "FROM knowledge_sources ks "
+            "LEFT JOIN resources r ON r.id=ks.resource_id "
+            "LEFT JOIN resource_segments sg ON sg.id=ks.segment_id "
+            "WHERE ks.knowledge_id=:k ORDER BY ks.weight DESC,ks.id")))
+    {
+        return sqlError(QStringLiteral("prepare list evidence"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":k"), knowledgeId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("list evidence"), q.lastError());
+    while (q.next())
+    {
+        if (!out)
+            continue;
+        domain::KnowledgeEvidence item;
+        item.id = q.value(0).toLongLong();
+        item.knowledgeId = q.value(1).toLongLong();
+        item.resourceId = q.value(2).toLongLong();
+        item.segmentId = q.value(3).toLongLong();
+        item.resourceTitle = q.value(4).toString();
+        item.resourceUrl = q.value(5).toString();
+        item.segmentHeading = q.value(6).toString();
+        item.evidenceText = q.value(7).toString();
+        item.evidenceStart = q.value(8).toInt();
+        item.evidenceEnd = q.value(9).toInt();
+        item.relationType = q.value(10).toString();
+        item.weight = q.value(11).toDouble();
+        item.algorithm = q.value(12).toString();
+        out->append(item);
+    }
     return AppError::ok();
 }
 

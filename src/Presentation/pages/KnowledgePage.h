@@ -1,0 +1,98 @@
+#pragma once
+
+#include <QHash>
+#include <QWidget>
+
+#include "Domain/Knowledge.h"
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class QTextBrowser;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+namespace kf
+{
+namespace application
+{
+class SubjectService;
+class KnowledgeService;
+} // namespace application
+
+namespace presentation
+{
+
+/**
+ * @brief 知识体系页（A08）：左侧知识树 + 右侧详情/来源证据。
+ *
+ * 候选确认、编辑、合并、归档、父子分类、同级排序和来源查看均为真实数据操作，
+ * 全部经 Application::KnowledgeService，不直接访问数据库。
+ */
+class KnowledgePage : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit KnowledgePage(application::SubjectService *subjects,
+                           application::KnowledgeService *knowledge,
+                           QWidget *parent = nullptr);
+
+    void refresh();
+
+signals:
+    void dataChanged();
+
+private slots:
+    void onSubjectChanged();
+    void onSelectionChanged();
+    void onCreate();
+    void onConfirm();
+    void onSave();
+    void onMerge();
+    void onArchive();
+    void onReparent();
+    void onMoveUp();
+    void onMoveDown();
+
+private:
+    void loadSubjects();
+    void loadTree();
+    qint64 currentSubjectId() const;
+    void selectNode(qint64 id);
+    qint64 selectedId(bool *ok) const;
+    void showDetail(qint64 id);
+    void clearDetail();
+    void showError(const QString &text);
+    void setActionsEnabled(bool enabled);
+
+    application::SubjectService *m_subjects = nullptr;
+    application::KnowledgeService *m_knowledge = nullptr;
+    QComboBox *m_subjectCombo = nullptr;
+    QTreeWidget *m_tree = nullptr;
+    QLineEdit *m_filter = nullptr;
+    QLineEdit *m_name = nullptr;
+    QPlainTextEdit *m_description = nullptr;
+    QPlainTextEdit *m_content = nullptr;
+    QSpinBox *m_difficulty = nullptr;
+    QSpinBox *m_minutes = nullptr;
+    QSpinBox *m_importance = nullptr;
+    QComboBox *m_parentCombo = nullptr;
+    QComboBox *m_mergeCombo = nullptr;
+    QTextBrowser *m_evidence = nullptr;
+    QLabel *m_status = nullptr;
+    QLabel *m_hint = nullptr;
+    QLabel *m_error = nullptr;
+    QPushButton *m_confirmBtn = nullptr;
+    QPushButton *m_mergeBtn = nullptr;
+    QPushButton *m_archiveBtn = nullptr;
+    QPushButton *m_upBtn = nullptr;
+    QPushButton *m_downBtn = nullptr;
+    QHash<qint64, domain::KnowledgeNode> m_nodes;
+};
+
+} // namespace presentation
+} // namespace kf

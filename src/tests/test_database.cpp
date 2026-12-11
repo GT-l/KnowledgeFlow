@@ -29,7 +29,8 @@ private slots:
     void deleteCascadesChildren();
     void newerSchemaVersionRejected();
     void v2ColumnsCarryAlgorithmMetadata();
-    void v1DatabaseIsUpgradedToV2();
+    void v3ColumnsCarryTreeMetadata();
+    void v1DatabaseIsUpgradedToV3();
 
 private:
     QString dbPath() { return m_dir.path() + QStringLiteral("/test-%1.db").arg(m_seq++); }
@@ -43,7 +44,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 2);
+    QCOMPARE(db.schemaVersion(), 3);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -236,15 +237,32 @@ void TestDatabase::v2ColumnsCarryAlgorithmMetadata()
     QVERIFY(sourceColumns.contains(QStringLiteral("algorithm")));
 }
 
-void TestDatabase::v1DatabaseIsUpgradedToV2()
+void TestDatabase::v3ColumnsCarryTreeMetadata()
+{
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    QSqlQuery q(db.connection());
+    QVERIFY(q.prepare(QStringLiteral("SELECT name FROM pragma_table_info('knowledge_points')")));
+    QVERIFY(q.exec());
+    QStringList columns;
+    while (q.next())
+        columns.append(q.value(0).toString());
+    QVERIFY(columns.contains(QStringLiteral("sort_order")));
+    QVERIFY(columns.contains(QStringLiteral("merged_into_id")));
+}
+
+void TestDatabase::v1DatabaseIsUpgradedToV3()
 {
     const QString path = dbPath();
     {
         infra::Database db;
         QVERIFY(db.open(path).isOk());
-        // 把库「降级」成 v1 形态：删掉 A07 新增列并把 user_version 改回 1
+        // 把库「降级」成 v1 形态：删掉 A07/A08 新增列并把 user_version 改回 1
         QSqlQuery q(db.connection());
         for (const QString &statement : {
+                 QStringLiteral("DROP INDEX idx_kp_order"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN merged_into_id"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN sort_order"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN keywords"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN algorithm"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN algorithm_version"),
@@ -262,7 +280,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV2()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 2);
+    QCOMPARE(upgraded.schemaVersion(), 3);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);

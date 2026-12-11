@@ -9,6 +9,7 @@
 
 #include "Theme.h"
 #include "pages/HomePage.h"
+#include "pages/KnowledgePage.h"
 #include "pages/PlaceholderPage.h"
 #include "pages/SubjectsPage.h"
 
@@ -50,7 +51,8 @@ QString placeholderTitle(int id)
 }
 } // namespace
 
-MainWindow::MainWindow(application::SubjectService *subjectService, QWidget *parent)
+MainWindow::MainWindow(application::SubjectService *subjectService,
+                       application::KnowledgeService *knowledgeService, QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowTitle(QStringLiteral("KnowledgeFlow"));
@@ -80,6 +82,13 @@ MainWindow::MainWindow(application::SubjectService *subjectService, QWidget *par
     m_stack->addWidget(m_subjectsPage);       // PageSubjects
     for (int id = PageMyLearning; id <= PageSettings; ++id)
     {
+        if (id == PageKnowledge)
+        {
+            // A08：真实知识体系页（候选整理 / 知识树 / 来源查看）。
+            m_knowledgePage = new KnowledgePage(subjectService, knowledgeService, m_stack);
+            m_stack->addWidget(m_knowledgePage);
+            continue;
+        }
         auto *ph = new PlaceholderPage(placeholderTitle(id), pageBatch(id), m_stack);
         m_stack->addWidget(ph);
     }

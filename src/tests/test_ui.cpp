@@ -98,7 +98,7 @@ void TestUi::placeholderPagesAreExplicit()
 
     const int pages[] = {
         presentation::MainWindow::PageMyLearning,
-        presentation::MainWindow::PageKnowledge,
+        // A08 知识体系页已接入真实 KnowledgePage，不再是占位页（见 test_knowledge）。
         presentation::MainWindow::PagePlan,
         presentation::MainWindow::PageToday,
         presentation::MainWindow::PageWrong,
@@ -108,7 +108,6 @@ void TestUi::placeholderPagesAreExplicit()
     for (int page : pages)
     {
         win.navigateTo(page);
-        QWidget *w = win.focusWidget();
         // 占位页必须包含"尚未实现"字样，不得伪装完成（README §5）
         const QString allText = [&] {
             QString s;

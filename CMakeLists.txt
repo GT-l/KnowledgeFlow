@@ -33,6 +33,7 @@ add_library(kf_core STATIC
     src/Domain/Acquisition.h
     src/Domain/Parsing.h
     src/Domain/Nlp.h
+    src/Domain/Knowledge.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -44,6 +45,8 @@ add_library(kf_core STATIC
     src/Application/ParseResourcesUseCase.cpp
     src/Application/BuildKnowledgeCandidatesUseCase.h
     src/Application/BuildKnowledgeCandidatesUseCase.cpp
+    src/Application/KnowledgeService.h
+    src/Application/KnowledgeService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -95,6 +98,8 @@ add_library(kf_presentation STATIC
     src/Presentation/MainWindow.cpp
     src/Presentation/pages/HomePage.h
     src/Presentation/pages/HomePage.cpp
+    src/Presentation/pages/KnowledgePage.h
+    src/Presentation/pages/KnowledgePage.cpp
     src/Presentation/pages/PlaceholderPage.h
     src/Presentation/pages/PlaceholderPage.cpp
     src/Presentation/pages/SubjectsPage.h
@@ -202,3 +207,13 @@ add_executable(kf_nlp_tests
 target_link_libraries(kf_nlp_tests PRIVATE kf_core Qt6::Test)
 
 add_test(NAME kf_nlp COMMAND kf_nlp_tests)
+
+# ---------------------------------------------------------------
+# kf_knowledge_tests：A08 知识树整理、持久化与来源查看
+# ---------------------------------------------------------------
+add_executable(kf_knowledge_tests
+    src/tests/test_knowledge.cpp
+)
+target_link_libraries(kf_knowledge_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets)
+
+add_test(NAME kf_knowledge COMMAND kf_knowledge_tests)

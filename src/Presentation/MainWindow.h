@@ -11,6 +11,7 @@ namespace kf
 {
 namespace application
 {
+class KnowledgeService;
 class SubjectService;
 }
 }
@@ -21,6 +22,7 @@ namespace presentation
 {
 
 class HomePage;
+class KnowledgePage;
 class SubjectsPage;
 
 /**
@@ -50,6 +52,7 @@ public:
 
     /// subjectService 允许为空（A03 阶段），首页此时只渲染空状态。
     explicit MainWindow(application::SubjectService *subjectService = nullptr,
+                        application::KnowledgeService *knowledgeService = nullptr,
                         QWidget *parent = nullptr);
 
     int currentPageIndex() const;
@@ -66,6 +69,7 @@ private:
     QList<QPushButton *> m_navButtons;
     HomePage *m_homePage = nullptr;
     SubjectsPage *m_subjectsPage = nullptr;
+    KnowledgePage *m_knowledgePage = nullptr;
 };
 
 } // namespace presentation

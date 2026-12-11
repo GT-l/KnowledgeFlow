@@ -71,7 +71,7 @@
 | A05 | 网络资料搜索与采集 | 搜索 Provider 接口、采集队列、HTTP、超时、取消、重试、来源记录 | A02、A04 | 验收通过 |
 | A06 | 网页解析与内容清洗 | 正文抽取、标题/段落结构、编码、去噪、内容哈希、去重 | A05 | 验收通过 |
 | A07 | 基础 NLP 与候选知识点 | 分词、停用词、TF-IDF/TextRank 或规则提取、证据片段定位 | A06 | 验收通过 |
-| A08 | 知识点人工整理与知识树 | 候选确认、编辑、合并、分类、树结构和来源查看 | A02、A07 | 待验收 |
+| A08 | 知识点人工整理与知识树 | 候选确认、编辑、合并、分类、树结构和来源查看 | A02、A07 | 验收通过 |
 | A09 | 学习计划生成 V1 | 学习周期、每日时长、每日上限、任务估时、容量检查、任务分配 | A08 | 未开始 |
 | A10 | 每日学习与学习记录 | 今日任务、知识详情、开始/完成、耗时和状态持久化 | A09 | 未开始 |
 | A11 | 题库与随堂测试 V1 | 经过审核的题目模板、单选/多选/判断/填空、作答记录和解析 | A08、A10 | 未开始 |
@@ -117,25 +117,25 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：阶段一
-- 当前批次：**A08 知识点人工整理与知识树**（已实现，待 CI 复验）
-- 当前批次状态：**待验收**（本地 8/8 套件全过；已实现并 push，CI 双平台绿灯结果待回填）
-- 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07
-- 当前阻塞项：**GitHub Actions macOS runner 持续不可用**。run `48802436748` 的 attempt 1/2/3 中 Windows 均 Build+CTest+打包全 success，但 macOS 作业均在启动前被 cancelled（页面标注 "The job was not acquired by Runner of type hosted" + "Internal server error"，属平台容量/内部故障，非代码问题）。按 D1 双平台门禁，A08 不标记验收通过，等待 runner 恢复后重跑 |
-- 最近一次构建结果：**成功**（2026-12-11，本地 MSYS2/Qt 6.9.1 预检：0 error 0 warning；A08 CI 结果待回填）
-- 最近一次测试结果：**8/8 套件全过**（业务用例数：kf_smoke 7、kf_database 11、kf_ui 5、kf_subjects 9、kf_acquisition 9、kf_parsing 9、kf_nlp 18、**kf_knowledge 15**，合计 83；本地执行需把 `/c/msys64/ucrt64/bin` 置于 PATH 首位，否则 Windows 误加载其它 Qt DLL 报 `0xc0000139`；A08 CI 双平台 CTest 待回填）
+- 当前批次：**A08 知识点人工整理与知识树**（已验收通过）
+- 当前批次状态：**验收通过**（run `48816537307` 三车道全绿；等待用户指令再进 A09）
+- 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07、A08
+- 当前阻塞项：无（macOS arm64 runner 容量问题已绕开：门禁挂 Intel 池并保留 arm64 车道，见 D30）
+- 最近一次构建结果：**成功**（2026-12-11，CI run `48816537307`：`macos-15-intel (x64)`、`macos-latest (arm64)`、`windows-latest (x64)` 三车道 Build 均 success；本地 MSYS2/Qt 6.9.1 预检 0 error 0 warning）
+- 最近一次测试结果：**8/8 套件全过**（业务用例数：kf_smoke 7、kf_database 11、kf_ui 5、kf_subjects 9、kf_acquisition 9、kf_parsing 9、kf_nlp 18、**kf_knowledge 15**，合计 83；CI run `48816537307` 三车道 CTest 均 success；本地执行需把 `/c/msys64/ucrt64/bin` 置于 PATH 首位，否则 Windows 误加载其它 Qt DLL 报 `0xc0000139`）
 - 发版能力：**v0.2.0 已发布**（Release 含 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`）；A06/A07/A08 均未发新版本（按用户指令：只 push 不发包）
-- 最近更新日期：2026-12-11（A08 实现完成 + 本地 8/8 测试全过）
+- 最近更新日期：2026-12-11（A08 CI 三车道验收通过；清理预检目录重复副本）
 
 ### 当前批次详细记录
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | A08 知识点人工整理与知识树（已实现，待 CI 复验） |
+| 批次 | A08 知识点人工整理与知识树（已验收通过） |
 | 前置 | A07 已验收通过（CI run `48799806527` 双平台全绿） |
-| 已完成 | ① Domain `Knowledge.h`（状态枚举/节点/证据值对象）；② 数据库迁移 v3（`sort_order` / `merged_into_id` / 索引）；③ `KnowledgeRepository` 扩展（列表/详情/人工新建/编辑/确认/归档/合并/父子/同级排序/证据联查）；④ `KnowledgeService`（名称唯一、环检测、跨主题拒绝、排序边界）；⑤ `KnowledgePage` 真实知识树 UI（左树右详情、来源证据、全部按钮真实行为）；⑥ `MainWindow`/`main.cpp` 接线替换占位页；⑦ `kf_knowledge` 15 用例 + database/ui 测试同步更新 |
-| 未完成 | CI 双平台绿灯复验（Windows 已过，macOS runner 三次被取消）；A08 未发版（按用户指令只 push 不发包） |
-| 断点 | runner 恢复后重跑 `48802436748` 或新 push；双平台全绿后把本表及 §4/§5 的「待验收」改为「验收通过」，回填 run 号 |
-| 验证状态 | **本地已验证**：MSYS2/Qt 6.9.1 预检构建成功（0 error 0 warning）；`ctest` 8/8 套件全过，`kf_knowledge` 15/15；**CI 部分验证**：run `48802436748` attempt 1/2/3 的 Windows Build/CTest/打包均 success，macOS 三次均因 runner 未被分配而 cancelled（非代码失败） |
+| 已完成 | ① Domain `Knowledge.h`（状态枚举/节点/证据值对象）；② 数据库迁移 v3（`sort_order` / `merged_into_id` / 索引）；③ `KnowledgeRepository` 扩展（列表/详情/人工新建/编辑/确认/归档/合并/父子/同级排序/证据联查）；④ `KnowledgeService`（名称唯一、环检测、跨主题拒绝、排序边界）；⑤ `KnowledgePage` 真实知识树 UI（左树右详情、来源证据、全部按钮真实行为）；⑥ `MainWindow`/`main.cpp` 接线替换占位页；⑦ `kf_knowledge` 15 用例 + database/ui 测试同步更新；⑧ CI 门禁改挂 Intel 池并保留 arm64 车道（D30） |
+| 未完成 | A08 未发版（按用户指令只 push 不发包） |
+| 断点 | 无。A09 学习计划生成 V1 待用户指令后开始 |
+| 验证状态 | **已验收**：本地 8/8 套件全过（`kf_knowledge` 15/15）；CI run `48816537307` 三车道（macOS Intel x64 / macOS arm64 / Windows x64）Build + CTest + 打包全 success，产出 `KnowledgeFlow-macos-15-intel-x64`、`KnowledgeFlow-macos-latest-arm64`、`KnowledgeFlow-windows-latest-x64` 三个 artifact |
 
 **用户确认记录（2026-12-09）**
 
@@ -160,6 +160,7 @@
 | D27 | （2026-12-11 A07 验收）run `48799806527`：macOS/Windows 双平台 Build + CTest 全 success，打包作业 success。A07 标记验收通过；本轮只 push 不发包（仍为 v0.2.0）；按用户指令继续 A08。D17 用量检查本会话无智谱 Key，按 D19「CI 门禁 + 核心路径不依赖 LLM」的既有决定继续，未把检查结果伪报为通过 |
 | D28 | （2026-12-11 A08 实施）数据库 schema v2→v3（知识树排序与合并去向）；知识树整合以候选确认为入口，用户编辑/确认后转 `source_type='user'`，A07 算法重跑受保护。合并保留双方证据并把来源标记 merged（树视图隐藏）；环检测覆盖自环与多节点环、跨主题拒绝。按 §5 纪律记录：原因=A08 需要持久化排序与合并历史；影响=新增 Domain/Application/Presentation 文件、Repository 扩展、`PageKnowledge` 由占位替换真实页面、`test_ui` 相应更新；验证=本地 8/8 套件全过，CI 待回填 |
 | D29 | （2026-12-11 A08 CI 阻塞）run `48802436748` attempt 1/2/3：Windows 每次 Build + CTest + 打包全 success，macOS 每次均在启动前 cancelled。GitHub 页面标注 "job was not acquired by Runner of type hosted" 与 "Internal server error"，属平台容量/内部故障。原因=CI 双平台门禁未完成；影响=A08 保持「待验收」，不进入 A09；处理=等待 runner 恢复后重跑，已有本地 8/8 与 Windows CI 作为部分证据，不冒充双平台全绿 |
+| D30 | （2026-12-11 macOS 门禁调整，用户指令「macos runner 怎么了？继续跑」）诊断：4 次 attempt 均在 15 分钟排队后 cancelled 且 0 步执行，注解为 "The job was not acquired by Runner of type hosted even after multiple attempts" + "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times"，确认 arm64 池容量问题；GitHub 文档现列出 Intel 池标签为 `macos-15-intel`/`macos-26-intel`（`macos-13` 已下线）。处理：`ci.yml` 矩阵改为 `include` 形式——`macos-15-intel (x64)` 与 `windows-latest (x64)` 为阻断门禁（gate=true），`macos-latest (arm64)` 保留但不阻断（gate=false，`continue-on-error`），容量恢复即自动补足 arm64 证据；DMG 与 artifact 名称按 `matrix.arch` 标注架构，不再硬编码 `-macOS-arm64`。结果：run `48816537307` 三车道全 success（arm64 车道本次已拿到机器并通过） |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -398,7 +399,7 @@
 ### [A08] 知识点人工整理与知识树
 
 - 完成日期：2026-12-11
-- 状态：**待验收**（本地 8/8 套件全过；CI Windows 全过，macOS 因 runner 故障三次被取消）
+- 状态：**验收通过**（CI run `48816537307` 三车道全绿：macOS Intel x64 / macOS arm64 / Windows x64）
 - 实际交付：候选列表与人工确认、编辑、合并、归档、父子分类、同级排序与来源查看；知识树 UI 接入真实数据（左树右详情），自动结果与用户结果明确区分（候选/已确认/已合并/已归档）
 - 新增文件：`src/Domain/Knowledge.h`、`src/Application/KnowledgeService.h/.cpp`、`src/Presentation/pages/KnowledgePage.h/.cpp`、`src/tests/test_knowledge.cpp`
 - 修改文件：`src/Infrastructure/Database.cpp`（v3 迁移）、`src/Infrastructure/KnowledgeRepository.h/.cpp`、`src/Presentation/MainWindow.h/.cpp`、`src/Presentation/main.cpp`、`CMakeLists.txt`、`src/tests/test_database.cpp`、`src/tests/test_ui.cpp`、`PROJECT_PLAN.md`
@@ -406,10 +407,11 @@
 - 接口变化：新增 `KnowledgeService`（list/find/create/edit/confirm/archive/merge/setParent/move/evidence）；`KnowledgeRepository` 扩展 10 个方法；`MainWindow` 构造函数新增可选 `KnowledgeService*` 参数（旧调用点兼容）
 - 构建命令与结果：`cmake -S /c/kf-preflight -B /c/kf-preflight/build -G Ninja -DCMAKE_PREFIX_PATH=/c/msys64/ucrt64` + `cmake --build /c/kf-preflight/build --parallel` → **成功，0 error 0 warning**
 - 测试命令与结果：`PATH=/c/msys64/ucrt64/bin:$PATH ctest --test-dir /c/kf-preflight/build --output-on-failure --timeout 120` → **8/8 套件全过**（11.81s）；`kf_knowledge` **15/15** 用例全过（候选状态、确认保护、编辑保护、合并证据/关键词/子节点、归档保护、父子持久化、自环/多节点环拒绝、跨主题拒绝、同级排序持久化、证据定位、重名拒绝、重启持久化、知识树 UI 真实确认）
-- 未完成项：CI macOS 复验（runner 三次被取消，见 D29）；未发新版本（仍为 v0.2.0）
+- 预检目录清理（用户确认「判定重复的可删除」）：`C:/kf-preflight/src/src` 为早期同步失误产生的重复源码副本（74 个文件、514K，其中 12 个为旧版本，`CMakeLists.txt`/`build.ninja` 均未引用），已打包备份为 `C:/kf-preflight/backup-src-src-20261211.tar.gz` 后删除；删除后重新配置+构建为 `no work to do`，`ctest` 8/8 全过（8.31s），确认无回归
+- 未完成项：未发新版本（仍为 v0.2.0，按用户指令只 push 不发包）；arm64 发布包待容量稳定后按 tag 产出（本次 arm64 artifact 已生成）
 - 已知风险：① 树视图隐藏 merged 节点但不物理删除，后续 B 批次需评估是否需要回溯视图；② 合并仅迁移证据/关系/子节点并保留目标名称内容，不生成"系统整理文本"摘要；③ Windows 真机 DPI/键盘交互仍按 D1 归 A13 人工验收
-- 是否允许进入下一批次：**否**（macOS CI 未完成；下一批次为 A09，待双平台全绿后再进入）
-- 用户确认情况：用户指令「补充完善验证，并完成 github 端代码更新，然后再继续 A08」
+- 是否允许进入下一批次：**是**（双平台门禁已全绿；下一批次 A09 学习计划生成 V1，按批次纪律待用户指令）
+- 用户确认情况：用户指令「判定重复的可删除 / macos runner 怎么了？继续跑 / 验证通过推送」
 
 ### [D18③] 打包/发版管线（跨批次提前落地）
 

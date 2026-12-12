@@ -42,6 +42,9 @@ public:
     AppError listTasks(qint64 planId, QList<domain::DailyTask> *out);
     AppError listTasksByDate(qint64 planId, const QDate &date,
                              QList<domain::DailyTask> *out);
+    /// 按 ID 查询单条任务。
+    AppError findTask(qint64 taskId, domain::DailyTask *out);
+    /// 更新任务状态（供 LearningService 驱动）。
     AppError updateTaskStatus(qint64 taskId, domain::TaskStatus status);
     AppError countByStatus(qint64 planId, domain::TaskStatus status, int *out);
 

@@ -36,6 +36,7 @@ add_library(kf_core STATIC
     src/Domain/Knowledge.h
     src/Domain/StudyPlan.h
     src/Domain/StudyPlan.cpp
+    src/Domain/StudySession.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -51,6 +52,8 @@ add_library(kf_core STATIC
     src/Application/KnowledgeService.cpp
     src/Application/StudyPlanService.h
     src/Application/StudyPlanService.cpp
+    src/Application/LearningService.h
+    src/Application/LearningService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -89,6 +92,8 @@ add_library(kf_core STATIC
     src/Infrastructure/KnowledgeRepository.cpp
     src/Infrastructure/PlanRepository.h
     src/Infrastructure/PlanRepository.cpp
+    src/Infrastructure/StudyRecordRepository.h
+    src/Infrastructure/StudyRecordRepository.cpp
 )
 target_include_directories(kf_core PUBLIC src)
 find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
@@ -233,3 +238,13 @@ add_executable(kf_plan_tests
 target_link_libraries(kf_plan_tests PRIVATE kf_core Qt6::Test)
 
 add_test(NAME kf_plan COMMAND kf_plan_tests)
+
+# ---------------------------------------------------------------
+# kf_learning_tests：A10 每日学习与学习记录
+# ---------------------------------------------------------------
+add_executable(kf_learning_tests
+    src/tests/test_learning.cpp
+)
+target_link_libraries(kf_learning_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_learning COMMAND kf_learning_tests)

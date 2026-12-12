@@ -192,6 +192,33 @@ AppError PlanRepository::addTasks(qint64 planId,
     return AppError::ok();
 }
 
+AppError PlanRepository::findTask(qint64 taskId, domain::DailyTask *out)
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
+                        estimated_minutes, status, sort_order, locked_by_user
+                 FROM daily_tasks WHERE id = ?)");
+    q.addBindValue(taskId);
+    if (!q.exec() || !q.next())
+    {
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("task %1 not found").arg(taskId));
+    }
+    if (out)
+    {
+        out->id = q.value(0).toLongLong();
+        out->planId = q.value(1).toLongLong();
+        out->date = QDate::fromString(q.value(2).toString(), Qt::ISODate);
+        out->taskType = taskTypeFromString(q.value(3).toString());
+        out->knowledgeId = q.value(4).toLongLong();
+        out->estimatedMinutes = q.value(5).toInt();
+        out->status = taskStatusFromString(q.value(6).toString());
+        out->sortOrder = q.value(7).toInt();
+        out->lockedByUser = q.value(8).toInt() != 0;
+    }
+    return AppError::ok();
+}
+
 AppError PlanRepository::listTasks(qint64 planId, QList<domain::DailyTask> *out)
 {
     if (out) out->clear();

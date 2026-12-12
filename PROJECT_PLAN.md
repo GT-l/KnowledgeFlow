@@ -122,7 +122,7 @@
 - 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07、A08
 - 当前阻塞项：无（macOS arm64 runner 容量问题已绕开：门禁挂 Intel 池并保留 arm64 车道，见 D30）
 - 最近一次构建结果：**成功**（2026-12-11，CI run `48816537307`：`macos-15-intel (x64)`、`macos-latest (arm64)`、`windows-latest (x64)` 三车道 Build 均 success；本地 MSYS2/Qt 6.9.1 预检 0 error 0 warning）
-- 最近一次测试结果：**8/8 套件全过**（2026-12-12 QA 门禁本地实测：Qt Test 原始口径 98 项——kf_smoke 9、kf_database 13、kf_ui 7、kf_subjects 11、kf_acquisition 11、kf_parsing 11、kf_nlp 20、kf_knowledge 16；0 warning；`docs/TEST_AUTOMATION.md` §2）。A08 验收 CI 证据仍为 run `48816537307` 三车道 CTest 全 success；本轮 QA 改动的 CI 结果待回填。Windows 本地执行需把 `/c/msys64/ucrt64/bin` 置于 PATH 首位，否则误加载其它 Qt DLL 报 `0xc0000139`
+- 最近一次测试结果：**8/8 套件全过**（2026-12-12 QA 门禁本地实测：Qt Test 原始口径 98 项——kf_smoke 9、kf_database 13、kf_ui 7、kf_subjects 11、kf_acquisition 11、kf_parsing 11、kf_nlp 20、kf_knowledge 16；0 warning；`docs/TEST_AUTOMATION.md` §2）。本轮 QA 最终 CI run `48955020537`：**macOS Intel x64 / macOS arm64 / Windows x64 三车道全 success**（首次 run `48954485543` 因 Windows C4003 被新 0-warning 门禁正确阻断，修复后重跑全绿）。Windows 本地执行需把 `/c/msys64/ucrt64/bin` 置于 PATH 首位，否则误加载其它 Qt DLL 报 `0xc0000139`
 - 发版能力：**v0.2.0 已发布**（Release 含 `KnowledgeFlow-0.2.0-macOS-arm64.dmg` 与 `KnowledgeFlow-0.2.0-Windows-x64.zip`）；A06/A07/A08 均未发新版本（按用户指令：只 push 不发包）
 - 最近更新日期：2026-12-11（A08 CI 三车道验收通过；清理预检目录重复副本）
 
@@ -162,7 +162,7 @@
 | D29 | （2026-12-11 A08 CI 阻塞）run `48802436748` attempt 1/2/3：Windows 每次 Build + CTest + 打包全 success，macOS 每次均在启动前 cancelled。GitHub 页面标注 "job was not acquired by Runner of type hosted" 与 "Internal server error"，属平台容量/内部故障。原因=CI 双平台门禁未完成；影响=A08 保持「待验收」，不进入 A09；处理=等待 runner 恢复后重跑，已有本地 8/8 与 Windows CI 作为部分证据，不冒充双平台全绿 |
 | D30 | （2026-12-11 macOS 门禁调整，用户指令「macos runner 怎么了？继续跑」）诊断：4 次 attempt 均在 15 分钟排队后 cancelled 且 0 步执行，注解为 "The job was not acquired by Runner of type hosted even after multiple attempts" + "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times"，确认 arm64 池容量问题；GitHub 文档现列出 Intel 池标签为 `macos-15-intel`/`macos-26-intel`（`macos-13` 已下线）。处理：`ci.yml` 矩阵改为 `include` 形式——`macos-15-intel (x64)` 与 `windows-latest (x64)` 为阻断门禁（gate=true），`macos-latest (arm64)` 保留但不阻断（gate=false，`continue-on-error`），容量恢复即自动补足 arm64 证据；DMG 与 artifact 名称按 `matrix.arch` 标注架构，不再硬编码 `-macOS-arm64`。结果：run `48816537307` 三车道全 success（arm64 车道本次已拿到机器并通过） |
 
-| D31 | （2026-12-12 用户指令「根据文档检查代码、更新主页、建立大厂测试流程，每次大修改后跑测试」）① 按 PRD/ARCH/ENGINEERING_RULES/ACCEPTANCE_TESTS 审查 A00–A08 代码，产出 `docs/CODE_REVIEW_2026-12-12.md`；② 修复 P0「祖先合并进后代形成父子环」（`KnowledgeService::merge` 祖先链拒绝，回归用例先失败后通过）与 P1「LanguageDetector 16 位码点与 `0x20000` 恒假比较导致 2 条编译告警」（改完整码点 + UTF-16 代理对，补扩展 B 汉字用例）；③ 新增唯一门禁脚本 `scripts/run_tests.sh`（configure → build → 0-warning → CTest → JUnit/日志），CI 改为所有分支 push + PR + `workflow_dispatch` 触发并上传测试报告，测试规范落 `docs/TEST_AUTOMATION.md`；④ 重写 README 主页至 A08 实际状态。原因=主页与实现脱节、无强制全量回归；影响=Application/Infrastructure 两处缺陷修复、2 个测试文件、CI 与文档；验证=本地 8/8 套件、98 项 Qt Test 用例全过、0 warning，CI 三车道待回填；A09 仍未开始 |
+| D31 | （2026-12-12 用户指令「根据文档检查代码、更新主页、建立大厂测试流程，每次大修改后跑测试」）① 按 PRD/ARCH/ENGINEERING_RULES/ACCEPTANCE_TESTS 审查 A00–A08 代码，产出 `docs/CODE_REVIEW_2026-12-12.md`；② 修复 P0「祖先合并进后代形成父子环」（`KnowledgeService::merge` 祖先链拒绝，回归用例先失败后通过）、P1「LanguageDetector 16 位码点与 `0x20000` 恒假比较导致 2 条编译告警」（改完整码点 + UTF-16 代理对，补扩展 B 汉字用例）与 P1「MSVC 下 `QStringLiteral()` 空参 C4003」（改 `QString()`）；③ 新增唯一门禁脚本 `scripts/run_tests.sh`（configure → build → 0-warning → CTest → JUnit/日志），CI 改为所有分支 push + PR + `workflow_dispatch` 触发并上传测试报告，测试规范落 `docs/TEST_AUTOMATION.md`；④ 重写 README 主页至 A08 实际状态。原因=主页与实现脱节、无强制全量回归；影响=Application/Infrastructure/Domain 三处缺陷修复、2 个测试文件、CI 与文档；验证=本地 8/8 套件、98 项 Qt Test 用例全过、0 warning；CI run `48954485543` 首次在 Windows 抓出 C4003 并阻断，修复后 run `48955020537` 三车道全 success；A09 仍未开始 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -418,7 +418,7 @@
 ### [QA-2026-12-12] 文档对照审查 + 全量测试门禁（跨批次质量工作）
 
 - 完成日期：2026-12-12
-- 状态：**本地门禁通过**（CI 三车道结果待回填）
+- 状态：**本地门禁 + CI 三车道全绿**（最终 run `48955020537`）
 - 实际交付：代码审查报告 `docs/CODE_REVIEW_2026-12-12.md`、测试规范 `docs/TEST_AUTOMATION.md`、唯一门禁脚本 `scripts/run_tests.sh`；README 主页更新到 A08 实际状态；CI 改为全分支 push / PR / 手动触发 + 测试报告上传
 - 新增文件：`docs/CODE_REVIEW_2026-12-12.md`、`docs/TEST_AUTOMATION.md`、`scripts/run_tests.sh`
 - 修改文件：`src/Application/KnowledgeService.cpp`（合并环拒绝）、`src/Infrastructure/LanguageDetector.cpp`（完整 Unicode 码点 + UTF-16 代理对）、`src/Domain/AppError.h`（MSVC C4003 修复）、`src/tests/test_knowledge.cpp`、`src/tests/test_nlp.cpp`、`.github/workflows/ci.yml`、`README.md`、`PROJECT_PLAN.md`
@@ -427,7 +427,7 @@
 - 变更原因（D31）：主页与实现脱节；CI 未覆盖所有分支；无 0-warning 硬门禁与测试报告；发现合并成环缺陷；新门禁首次 CI 在 Windows 抓出 `QStringLiteral()` 空参 C4003
 - 构建命令与结果：`bash scripts/run_tests.sh` → CMake configure + Ninja build 成功，0 warning
 - 测试命令与结果：`bash scripts/run_tests.sh` → **8/8 套件、98 项 Qt Test 用例全过、0 failed**，报告 `build/test-results/`；缺陷证据：`kf_knowledge::mergeIntoDescendantRejected` 修复前失败（`merge(parent, child).code()==0`），修复后通过
-- 未完成项：修复 C4003 后的 CI 三车道结果回填（首次 run `48954485543`：macOS 双车道 success、Windows 因 0-warning 门禁失败并阻断打包，门禁有效）；A09–A12 端到端测试（功能未实现）；Windows 真机验收（D1）
+- 未完成项：A09–A12 端到端测试（功能未实现）；Windows 真机验收（D1）。首次 CI run `48954485543` 的 Windows C4003 失败已修复，最终 run `48955020537` 三车道全 success
 - 已知风险：macOS arm64 runner 容量问题按 D30 保留不阻断车道；静态分析/覆盖率工具未接入，已如实写入测试文档
 - 是否允许进入下一批次：**否**（A09 仍需用户明确指令；本轮是跨批次 QA，不替代批次验收）
 - 用户确认情况：用户指令「根据项目中的文档检查代码，并更新 github 项目主页，同时按照正常的大厂测试流程对该项目做完整的自动化测试，写到文档中，每次项目完成一次大修改就执行一次测试」

@@ -24,7 +24,7 @@
 2. 修改 `KnowledgeService::merge()` 后重跑：`kf_knowledge` 16/16 通过（原 15 用例 + 新用例）。
 3. `LanguageDetector` 修复后重建：生产代码 0 warning；补测试时引入的 Qt 6 弃用告警也已改为 `char32_t` 重载消除。
 4. 全量门禁：`bash scripts/run_tests.sh` → 8/8 套件、98 项 Qt Test 用例通过、0 warning，报告落盘 `build/test-results/`。
-5. 新门禁首次 CI（run `48954485543`）在 Windows 车道抓出隐藏的 C4003 告警并正确阻断打包；修复 `AppError.h` 后重跑门禁，作为「0-warning 门禁有效」的实证。
+5. 新门禁首次 CI（run `48954485543`）在 Windows 车道抓出隐藏的 C4003 告警并正确阻断打包；修复 `AppError.h` 后 CI run `48955020537` 三车道全 success，作为「0-warning 门禁有效」的实证。
 
 ## 3. 未修改的既有风险（沿用项目文档）
 

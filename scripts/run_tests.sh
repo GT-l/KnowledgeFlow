@@ -3,7 +3,9 @@
 #
 # 用法：
 #   bash scripts/run_tests.sh                       # 使用默认 build/ 与 ~/Qt/6.9.3/macos
-#   QT_DIR=/path/to/Qt BUILD_DIR=/tmp/kf-build bash scripts/run_tests.sh
+#   QT_DIR=/path/to/Qt BUILD_DIR=build-release bash scripts/run_tests.sh
+# 注意：BUILD_DIR 必须位于仓库根目录下。仓库外目录会触发 AUTOMOC 相对 include
+# 路径错误（G-ENG-04），门禁直接拒绝，不再产出误导性的编译失败。
 #
 # CI 中由 .github/workflows/ci.yml 调用；任何 push / PR / 手动触发均执行。
 # 退出码非 0 表示门禁失败：禁止打包、发版、合入。
@@ -15,8 +17,21 @@ BUILD_DIR="${BUILD_DIR:-$ROOT/build}"
 QT_DIR="${QT_DIR:-${QT_ROOT_DIR:-$HOME/Qt/6.9.3/macos}}"
 GENERATOR="${CMAKE_GENERATOR:-Ninja}"
 CTEST_TIMEOUT="${CTEST_TIMEOUT:-180}"
-RESULTS="$BUILD_DIR/test-results"
 
+# 相对路径按仓库根解析；构建目录必须在仓库内（G-ENG-04 契约）。
+if [[ "$BUILD_DIR" != /* && "$BUILD_DIR" != [A-Za-z]:[\\/]* ]]; then
+    BUILD_DIR="$ROOT/$BUILD_DIR"
+fi
+case "$BUILD_DIR" in
+    "$ROOT"|"$ROOT"/*) ;;
+    *)
+        echo "[gate] FAIL: BUILD_DIR 必须位于仓库根目录下：$ROOT"
+        echo "[gate] 当前值：$BUILD_DIR"
+        exit 1
+        ;;
+esac
+
+RESULTS="$BUILD_DIR/test-results"
 mkdir -p "$RESULTS"
 BUILD_LOG="$RESULTS/build.log"
 CTEST_LOG="$RESULTS/ctest.log"

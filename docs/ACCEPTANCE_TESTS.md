@@ -1,5 +1,7 @@
 # KnowledgeFlow 测试与验收标准
 
+> 本文档定义「验收标准」。执行事实见 `docs/TEST_AUTOMATION.md`，验收计划/覆盖矩阵/缺口登记见 `docs/FINAL_ACCEPTANCE_TEST_PLAN.md`，用例库见 `docs/FINAL_ACCEPTANCE_TEST_CASES.md`。
+
 ## 1. 测试层级
 
 ### 单元测试

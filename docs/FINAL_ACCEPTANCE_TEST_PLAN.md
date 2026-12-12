@@ -1,0 +1,332 @@
+# KnowledgeFlow 最终验收测试计划（单一事实源）
+
+- 版本：v1.1（2026-12-12，去重合并版）
+- 审计基线：`ac9b57d`（C4003 修复后）；本轮去重优化的提交号以推送后的 `main` 为准
+- 配套文档：
+  - 门禁执行与套件清单：`docs/TEST_AUTOMATION.md`（**运行事实唯一来源**，本计划不复述套件计数）
+  - 用例库：`docs/FINAL_ACCEPTANCE_TEST_CASES.md`（294 条登记用例）
+  - 验收标准：`docs/ACCEPTANCE_TESTS.md`
+  - 批次状态：`PROJECT_PLAN.md`
+- 本文件已合并原 `*_MATRIX / *_GAPS / *_DATA / *_EXECUTION / *_PROGRESS / *_REPORT_TEMPLATE` 六份文档；那些文件已移出仓库，避免多处口径打架。
+- 最终报告路径：`docs/FINAL_ACCEPTANCE_REPORT.md`（尚未产生，禁止预写通过）。
+
+---
+
+## 1. 目标与边界
+
+建立可执行、有证据链、能区分「已实现 / 部分实现 / 未实现」的验收体系。要证明的不只是编译和启动，而是：数据可追溯、算法可复现、异常不破数据、断网仍可学习、迁移可靠、双平台行为一致、大数据量稳定。
+
+本计划**不做**：
+
+- 修改业务代码、提前实现产品功能；
+- 把占位页、空表、接口声明当作通过；
+- 用 CI 编译成功替代真机 UI 验收；
+- 修改 `PROJECT_PLAN.md` 的批次状态。
+
+---
+
+## 2. 当前进度锚点
+
+| 项 | 结论 | 证据 |
+|---|---|---|
+| 阶段 / 批次 | 阶段一 / A08 已验收通过 | `PROJECT_PLAN.md` §5 |
+| 已实现 | A01–A08：基础、DB v1–v3、导航、主题、采集、解析、NLP、知识树 | 源码与 8 个测试套件 |
+| 未实现 | A09 计划、A10 学习、A11 题库、A12 错题、A13 集成；B00–B12；C00–C10 | `PROJECT_PLAN.md` §4 |
+| 占位页 | 我的学习 / 计划 / 今日 / 错题 / 统计 / 设置 共 6 页 | `src/Presentation/MainWindow.cpp`、`test_ui.cpp` |
+| 采集/解析 UI | 无入口，只有库级管线与测试 | `docs/decisions/0005-搜索来源与采集方案.md` |
+| LLM | 无实现，仅 `ErrorCode::LlmUnavailable` 与文案 | 全仓检索 |
+| 本地门禁 | 以 `docs/TEST_AUTOMATION.md` §2 与 `build/test-results/summary.md` 为准 | 本计划不复述数字 |
+| CI | run `48954485543` 在 Windows 抓出 C4003 并阻断（门禁有效）；修复后 `48955020537` 三车道全 success；回填文档的 `48955423344` 也全 success | GitHub Actions |
+
+---
+
+## 3. 测试文件清单与去重决策
+
+### 3.1 源码测试文件（8 个，全部保留）
+
+| 文件 | CTest | 独占职责 | 不与其他文件合并的理由 |
+|---|---|---|---|
+| `test_smoke.cpp` | `kf_smoke` | AppPaths / AppError / Logger / Config 最小可验证行为 | A01 基础件，不涉及业务 |
+| `test_database.cpp` | `kf_database` | 迁移 v1→v3、外键、事务、Repository 层 CRUD | 验证 DB 契约，与 Service 层分离 |
+| `test_ui.cpp` | `kf_ui` | 主窗口结构、导航选中互斥、占位页诚实性 | 只测壳层，不依赖业务数据 |
+| `test_subjects.cpp` | `kf_subjects` | SubjectService 规则 + SubjectsPage 真实数据 | Service 层重名/校验与 Repository 层不是同一层 |
+| `test_acquisition.cpp` | `kf_acquisition` | 本地 `QTcpServer` fixture：状态码、超时、取消、重试、去重 | 采集入口与解析入口不同 |
+| `test_parsing.cpp` | `kf_parsing` | 固定 HTML fixture：正文、偏移、清洗、去重 | 与采集的「空正文」断言对象不同 |
+| `test_nlp.cpp` | `kf_nlp` | 分词、停用词、TF-IDF/TextRank/混合抽取、候选落库与证据 | 算法层确定性验证 |
+| `test_knowledge.cpp` | `kf_knowledge` | 人工确认/编辑/合并/归档、环检测、排序、知识树 UI | Application/Presentation 层，A08 专属 |
+
+`src/tests/TestSupport.h`：本轮把 `test_nlp.cpp` 与 `test_parsing.cpp` 里逐字重复的 `newSubject()` SQL 抽取为共享 inline helper `testsupport::insertSubjectRaw()`；需要业务校验的场景仍走 `SubjectService`，不共用该 helper。
+
+### 3.2 语义相近但保留的用例（不删覆盖）
+
+| 近似用例 | 差异 | 决策 |
+|---|---|---|
+| `test_database::duplicateNameRejected` / `test_subjects::duplicateNameRejected` / `test_knowledge::duplicateNameRejected` | Repository 唯一约束 / Service 业务规则 / 知识点命名 | 三层不同，保留 |
+| `test_nlp::confirmedKnowledgeIsNotOverwritten` / `test_knowledge::confirmProtectsFromAlgorithmRerun` | 端到端 UseCase 跳过 / Repository upsert 保护 | 入口不同，保留 |
+| `test_acquisition::emptyBodyIsNotSuccess` / `test_parsing::emptyBodyFailsAndKeepsRawStatus` | 采集不落空正文 / 解析不改状态 | 批次不同，保留 |
+| `restartPersistsData` / `survivesRestart` / `candidatesSurviveRestart` / `treeSurvivesRestart` | 主题 / 主题服务 / 候选 / 知识树，各自独立库状态 | 实体不同，保留 |
+| `test_ui::navigationSwitchesPages` / `allNavButtonsNavigable` | 页面切换结果 / 9 个按钮互斥选中 | 断言不同，保留 |
+
+结论：没有重复测试源文件；真实重复只有 fixture 插入 SQL，已提取共享 helper。文档层面的重复计数已统一到 `TEST_AUTOMATION.md`。
+
+---
+
+## 4. 分层策略
+
+沿用 `docs/ACCEPTANCE_TESTS.md` §1，不另立层级。
+
+| 层 | 落地方式 | 当前状态 |
+|---|---|---|
+| L1 单元 | Qt Test：纯算法、规则、校验 | 已建立（`kf_smoke`、`kf_nlp` 等部分） |
+| L2 集成 | `QTemporaryDir` 隔离 DB、本地 `QTcpServer` fixture | 已建立（database / acquisition / parsing / knowledge） |
+| L3 UI | Qt Test 驱动真实 Widget | 部分（ui / subjects / knowledge） |
+| L4 E2E | 真实业务链 + DB/日志双重断言 | 未建立（A09–A12 未实现） |
+| L5 真机 | 安装包、DPI、对话框、退出清理 | 未建立 |
+| L6 性能稳定安全 | 可重复数据集 + 计时/内存 + 注入 | 未建立 |
+
+确定性纪律（强制）：
+
+1. 测试库用 `QTemporaryDir`，禁真实用户目录。
+2. 网络用本地 `QTcpServer` fixture，禁真实外网作为 CI 必要条件。
+3. 用例间不得共享可变状态；每个用例自建数据（G-ENG-01/02 待修）。
+4. 时间相关测试注入可控 Clock；随机算法固定 seed。
+5. 数据可重复生成，用例清理自己的临时文件。
+6. 失败给出可定位日志；禁止 catch 后忽略、跳过关键测试、改预期掩盖缺陷。
+7. 新增用例必须进 CTest，或在执行手册中注明独立运行方式。
+
+异常注入范围：网络（状态码、超时、取消、超大响应、非法编码、重定向）、数据（损坏 DB、缺列、未来版本、外键违规、Unicode/长文本）、流程（退出时后台任务、重复点击、中断恢复）。注入点必须可配置、可复现。
+
+---
+
+## 5. 覆盖矩阵（模块 × 分层）
+
+符号：`✅` 已覆盖；`◐` 部分覆盖；`⬜` 待补测；`⛔` 待实现；`N/A` 不适用；`👤` 人工验证。未实现功能不计入通过率。P0 = 发布阻断。
+
+| # | 模块 | 实现状态 | L1 | L2 | L3 | L4 | L5 | L6 | 风险 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 启动关闭与基础环境 | 真实启动路径，无退出清理 | ◐ | ⬜ | ⬜ | ⬜ | 👤 | ⬜ | P1 |
+| 2 | 数据库一致性 | v1→v3 逐级事务迁移，13 表 | ✅ | ✅ | — | ⬜ | 👤 | ⬜ | P0 |
+| 3 | 主题管理 | Service + Page + Dialog 真实 CRUD | ✅ | ✅ | ◐ | ⬜ | 👤 | ⬜ | P1 |
+| 4 | 网络采集 | 管线已实现，无 UI 入口 | ✅ | ✅ | ⬜ | ⬜ | 👤 | ⬜ | P1 |
+| 5 | 网页解析 | 管线已实现，无 UI 入口 | ✅ | ✅ | ⬜ | ⬜ | 👤 | ⬜ | P1 |
+| 6 | NLP 提取 | 8 个算法类 + UseCase | ✅ | ✅ | — | ⬜ | 👤 | ⬜ | P1 |
+| 7 | 知识点与知识树 | Repository/Service/Page 已实现 | ✅ | ✅ | ◐ | ⬜ | 👤 | ⬜ | P0 |
+| 8 | 去重分类关系图 | B01–B04 未开始 | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | P2 |
+| 9 | 学习计划 | A09 未开始 | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | P1 |
+| 10 | 每日学习 | A10 未开始 | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | P1 |
+| 11 | 题库测试 | A11 未开始 | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | P1 |
+| 12 | 错题复习掌握度 | A12/B06/B07 未开始 | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | P1 |
+| 13 | Adaptive Pacing | B12 未开始，算法文档先行 | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | P2 |
+| 14 | LLM 可选增强 | 无实现 | N/A | N/A | N/A | N/A | N/A | N/A | P3 |
+| 15 | 统计报告 | A12/B10/C06 未开始 | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | P2 |
+| 16 | 文件导入 | C01–C03 未开始 | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | ⛔ | P2 |
+| 17 | 多主题隔离 | 按 subject_id 隔离；跨主题引用未实现 | ✅ | ◐ | ⬜ | ⛔ | 👤 | ⬜ | P1 |
+| 18 | 备份恢复升级 | C07 未开始；迁移已测 | ⛔ | ◐ | ⛔ | ⛔ | ⛔ | ⛔ | P1 |
+| 19 | 双平台 | CI 三车道编译+CTest | — | ✅ | — | — | 👤 | — | P0 |
+| 20 | 性能稳定性 | 无基线 | ⬜ | ⬜ | ⬜ | ⬜ | 👤 | ⬜ | P1 |
+| 21 | 安全隐私 | 参数绑定/UA/无明文 Key；无专项测试 | ⬜ | ◐ | ⬜ | ⬜ | 👤 | ⬜ | P1 |
+| E2E | 10 条用户旅程 | A09–A12 未实现，链路断裂 | — | — | — | ⛔ 9 / N/A 1 | 👤 | — | P0 |
+
+平台维度：`macos-15-intel (x64)` 与 `windows-latest (x64)` 是阻断门禁；`macos-latest (arm64)` 按 D30 非阻断，结果如实标注，不计入阻断通过率。CI 编译+CTest 不等于真机 UI 通过。
+
+覆盖统计口径见 `docs/TEST_AUTOMATION.md` §2；本计划不维护第二份计数。
+
+---
+
+## 6. 测试文件与数据规范
+
+用例编号与状态见 `docs/FINAL_ACCEPTANCE_TEST_CASES.md`（`<模块>-<三位序号>`，E2E 用 `E2E-00x`）。待实现用例只登记，不写通过、不进入通过率。
+
+测试数据原则：
+
+1. 可重复生成；同一提交 + 同一数据版本 = 同一预期。
+2. 测试库用 `QTemporaryDir`，网络用本地 fixture；数据与断言分离，禁止为通过而改预期。
+3. 数据版本与用例编号绑定；真实语料优先于手写短句。
+4. fixture 只模拟输入与环境，不模拟「功能已成功」。
+
+目标目录结构（T3–T5 建立，当前尚未落盘，不虚构）：
+
+```
+tests/data/
+├── db/          # schema_v1/v2/v3.sqlite + manifest.json（真实旧版库，不用 DROP COLUMN 模拟）
+├── http/        # 200/404/GB18030/畸形 JSON/超大响应/自签 TLS fixture
+├── html/        # 正文、噪声、多级标题、表格、畸形嵌套 + expected.json
+├── corpus/      # 7 类语料 + labels.jsonl（doc_id/term/span/is_knowledge_point/confidence）
+├── performance/ # generate_dataset.py --seed 20261212 固定生成
+└── clock/       # fixed_timeline.json，注入时间而非读当前时间
+```
+
+偏移统一按 UTF-16 索引（与 `QString` 一致），代理对需标注长度。NLP 指标：`Precision=TP/(TP+FP)`、`Recall=TP/(TP+FN)`、`F1=2PR/(P+R)`；按「术语 + 证据跨度」匹配，跨度重叠 ≥80% 记 TP。算法名/版本/参数/数据版本随结果落盘，指标不达标如实报告。
+
+---
+
+## 7. 执行手册
+
+### 7.1 本地门禁（唯一入口）
+
+```bash
+cd /path/to/KnowledgeFlow
+bash scripts/run_tests.sh
+QT_DIR="$HOME/Qt/6.9.3/macos" BUILD_DIR=build-release bash scripts/run_tests.sh
+cat build/test-results/summary.md
+```
+
+门禁步骤：CMake configure（显式 `CMAKE_PREFIX_PATH`）→ Ninja build → 0-warning 硬检查 → CTest（`--output-junit`）→ 报告落盘。**`BUILD_DIR` 必须在仓库根目录内**；脚本对仓库外目录直接拒绝（G-ENG-04 契约），不再产出误导性的 AUTOMOC 相对路径编译错误。退出码非 0 禁止打包、发版、合入。
+
+单套件/单用例调试（不能替代全量门禁）：
+
+```bash
+ctest --test-dir build -R '^kf_knowledge$' --output-on-failure
+./build/kf_knowledge_tests mergeIntoDescendantRejected
+```
+
+### 7.2 CI
+
+触发：任意分支 push、PR、`workflow_dispatch`、`v*` tag（发版）。三车道执行同一脚本，上传 `test-results-<os>-<arch>` artifact 与安装包 artifact。
+
+| 车道 | runner | 门禁 |
+|---|---|---|
+| macOS x64 | `macos-15-intel` | 阻断 |
+| macOS arm64 | `macos-latest` | 非阻断（D30） |
+| Windows x64 | `windows-latest` | 阻断；MSVC 需 `ilammy/msvc-dev-cmd` + `CC=cl CXX=cl` |
+
+### 7.3 Windows 本地预检（可选，非门禁）
+
+```bash
+export PATH=/c/msys64/ucrt64/bin:$PATH   # 否则误加载其它 Qt DLL 报 0xc0000139
+cmake -S . -B build-win -G Ninja -DCMAKE_PREFIX_PATH=/c/msys64/ucrt64
+cmake --build build-win --parallel
+ctest --test-dir build-win --output-on-failure --timeout 180
+```
+
+MSYS2 Qt 6.9.1 与基线 6.9.3 的差异必须如实记录。`build-win` 仍须在仓库根目录下。
+
+### 7.4 真机验收（T7，人工 + 脚本）
+
+- Windows：解压 portable zip 到含中文/空格的路径 → 启动 → 建主题 → 知识树确认候选 → 退出 → 重启验证数据；DPI 100/125/150/200%、多显示器、文件对话框、退出清理。
+- macOS：DMG → Gatekeeper（ad-hoc 签名）→ 应用目录运行 → 主要流程 → 退出 → 重启验证；最低 14.0、Intel/Apple Silicon、Retina、深色模式、文件/数据目录权限。
+- 记录 OS、硬件、截图、DB 路径、日志、失败项。未实测项写「未验证」，不得写「通过」。
+- 外网 Wikipedia 冒烟仅人工做，不进门禁、不作为 CI 依赖；不得绕过 robots/登录墙/付费墙/验证码。
+
+### 7.5 执行节奏与失败处理
+
+每次 push / PR / 手动触发跑全量门禁；大修改后先本地全量门禁，再 push 让 CI 三车道复验；发布前执行 T8 完整验收。失败后修复 → **全量重跑**（禁止 `--rerun-failed` 掩盖）→ 在 `PROJECT_PLAN.md` 记录原因/影响/验证结果。
+
+---
+
+## 8. 发布标准（全部满足才允许写「达到发布条件」）
+
+| 门禁 | 通过条件 |
+|---|---|
+| 缺陷 | P0 = 0，P1 = 0；P2/P3 已评估并记录是否阻断 |
+| 编译告警 | 0（含 MSVC `warning Cxxxx`） |
+| 自动化测试 | 失败 0；被跳过的关键测试 0 |
+| 核心业务路径 | 10 条 E2E 中适用的 9 条全部有验收用例并通过 |
+| 数据迁移 | v1→v2→v3 全路径通过，含失败回滚与旧数据完整性 |
+| 关键算法 | 边界与确定性通过；有真语料评估指标，不达标如实报告 |
+| 平台 | Windows x64、macOS x64 阻断门禁全绿；arm64 如实标注；真机 UI 完成 |
+| 未实现功能 | 明确标注，不计入通过率 |
+| 证据 | 每项结论附 commit / 命令 / 日志 / 平台 |
+
+代码覆盖率不设统一百分比门槛；未接入就写「未接入」。
+
+---
+
+## 9. 缺口登记册（去重后唯一版本）
+
+状态说明：本轮关闭 G-ENG-04（脚本契约）与 G-PLT-05（CI 已回填）；其余保持开放。
+
+### 9.1 测试工程自身（G-ENG）
+
+| 编号 | 缺口 | 证据 | 级别 | 状态 |
+|---|---|---|---|---|
+| G-ENG-01 | `test_subjects` 用共享 `m_id` 形成顺序依赖 | `test_subjects.cpp:41,72,81,145` | P1 | 开放（T3） |
+| G-ENG-02 | `treeSurvivesRestart` 改共享连接，后续用例依赖 | `test_knowledge.cpp:398-429` | P1 | 开放（T3） |
+| G-ENG-03 | 多套件默认连接名可能冲突 | `Database::close()` 会 removeDatabase | P2 | 开放（T3） |
+| G-ENG-04 | 仓库外构建目录 AUTOMOC 相对 include 失败 | 实测 `/tmp/kf-audit-ac9b57d` 失败、仓库内 `build/` 成功 | P1 | **已用契约关闭**：`run_tests.sh` 拒绝仓库外 BUILD_DIR |
+| G-ENG-05 | JUnit 只到套件级，无用例级明细 | `ctest.xml` 仅 8 个 testcase | P2 | 开放（T3） |
+| G-ENG-06 | fixture 全内联，无统一 `tests/data/` | `src/tests/*.cpp` | P2 | 开放（T4） |
+| G-ENG-07 | 无可控 Clock / 固定随机种子 | 无注入接口；限流测试 interval=0 | P1 | 开放（T5） |
+| G-ENG-08 | `main.cpp:28` 函数内 `static Database` | 生命周期跨 QApplication 析构 | P3 | 观察项（T6） |
+
+### 9.2 功能未实现（G-FUN）
+
+| 编号 | 缺口 | 级别 | 阶段 |
+|---|---|---|---|
+| G-FUN-01 | 计划/学习/测试/错题主链路未实现（A09–A12） | P0 | T4，待产品批次 |
+| G-FUN-02 | 采集与解析无 UI 入口 | P1 | T4 |
+| G-FUN-03 | 阶段二算法未实现（B00–B12） | P2 | T5 |
+| G-FUN-04 | 阶段三导入/报告/备份未实现（C00–C10） | P2 | T6 |
+| G-FUN-05 | LLM 无实现（仅错误码） | P3 | N/A，不为测试引入功能 |
+
+### 9.3 已实现功能的覆盖缺口（G-COV）
+
+| 编号 | 模块 | 未覆盖点 | 级别 | 阶段 |
+|---|---|---|---|---|
+| G-COV-01 | 启动关闭 | 首次/连续/重复启动、异常退出、目录权限、配置损坏、DB 占用/损坏、退出时任务 | P1 | T3/T7 |
+| G-COV-02 | 数据库 | 迁移中断/回滚、并发、大数据量、Unicode、DB 损坏恢复、删除主题全关联表 | P0 | T5 |
+| G-COV-03 | 主题管理 | 特殊字符、重复点击、删除确认取消、归档恢复、多主题隔离 | P1 | T3 |
+| G-COV-04 | 采集 | 更多状态码、错误 JSON、超大响应、重定向循环、TLS/DNS、退出取消、robots/UA | P1 | T5 |
+| G-COV-05 | 解析 | 多级标题、嵌套列表、表格、Emoji、非法嵌套、极长正文、哈希稳定性 | P1 | T3 |
+| G-COV-06 | NLP | 真语料 P/R/F1、数值边界、跨进程确定性、词典缺失、噪声网页 | P1 | T5 |
+| G-COV-07 | 知识树 | 大量节点、无来源、多来源证据、合并后引用、归档保护 | P0 | T5 |
+| G-COV-08 | 多主题隔离 | 切换、同名、跨主题引用/合并/删除 | P1 | T4 |
+| G-COV-09 | 安全隐私 | 日志脱敏、HTML 注入、路径穿越、SQL 注入、临时文件清理 | P1 | T6 |
+
+### 9.4 平台与证据（G-PLT）
+
+| 编号 | 缺口 | 级别 | 状态 |
+|---|---|---|---|
+| G-PLT-01 | Windows 真机 UI/DPI/对话框/退出清理未验证（D1 归 A13） | P0 | 开放 |
+| G-PLT-02 | macOS 14.0 最低版本未实测 | P1 | 开放 |
+| G-PLT-03 | arm64 CI 非阻断车道 | P1 | 开放（如实标注） |
+| G-PLT-04 | 性能/稳定性基线不存在 | P1 | 开放 |
+| G-PLT-05 | C4003 修复后 CI 结果未回填 | P0 | **已关闭**：run `48955020537` 三车道全 success |
+| G-PLT-06 | 本地/CI 用例级结果未汇总 | P2 | 开放 |
+
+处理纪律：先修 G-ENG-01/02/03/05/07 再扩用例；G-FUN-* 由产品批次解决；每个缺口关闭必须回填用例编号、命令、日志路径、提交号、平台。
+
+---
+
+## 10. 实施进度（T0–T10）
+
+| 阶段 | 目标 | 产出 | 状态 |
+|---|---|---|---|
+| T0 | 完整仓库审计 | 审计结论 + 缺口登记 | ✅ 完成 |
+| T1 | 覆盖矩阵与风险分级 | §5 矩阵 + §9 缺口 | ✅ 完成（已并入本文件） |
+| T2 | 测试文档 | 本计划 + 用例库 + 数据规范 + 执行手册 + 报告模板 | ✅ 完成（去重合并） |
+| T3 | 补齐已实现功能自动化测试 | 顺序依赖修复、边界用例、用例级报告 | ⬜ 待开始（G-ENG-01/02/05） |
+| T4 | E2E 框架与用户旅程 | E2E-001～010 框架 | ⬜ 依赖 A09–A12 |
+| T5 | 异常注入与一致性 | 迁移中断、DB 损坏、算法评估集 | ⬜ 待开始 |
+| T6 | 性能、稳定性、安全 | 数据集、基线、注入测试 | ⬜ 待开始 |
+| T7 | 双平台矩阵 | 真机执行记录 | ⬜ 待开始 |
+| T8 | 发布前完整验收门禁 | 全部门禁证据 | ⬜ 待开始 |
+| T9 | 全量执行与回归 | 缺陷清零 + 回归日志 | ⬜ 待开始 |
+| T10 | 最终验收报告 | `docs/FINAL_ACCEPTANCE_REPORT.md` | ⬜ 待开始 |
+
+---
+
+## 11. 最终报告模板（T10 使用）
+
+> 每项结论必须附真实证据（提交号 / 命令 / 日志路径 / 平台 / 时间）。无证据写「未执行」或「未验证」，禁止写「通过」。
+
+- **报告头**：报告版本、测试版本/Commit、日期、执行人、依据计划/用例库。
+- **环境与构建**：OS/硬件、编译器、Qt 路径版本、CMake/生成器、SQLite 版本、构建命令与结果、告警数。
+- **执行汇总**：模块数、用例总数、通过/失败/阻塞/未执行/跳过/待实现数、覆盖率口径。
+- **缺陷清单**：编号、级别、模块、标题、复现步骤、根因、状态、修复提交、回归证据、是否阻断。
+- **分模块结果**：按 §5 的 21 个模块填 ✅/◐/⬜/⛔/N/A 与证据。
+- **E2E-001～010**：前置、数据、操作、预期 vs 实际、DB/日志验证、自动化方式、平台、结论。
+- **平台验收**：三个 CI 车道编译/CTest + 真机 UI/DPI/对话框/退出/安装包。
+- **专项**：数据库完整性、算法评估、性能稳定性、安全隐私。
+- **未完成与风险**：原因、影响、建议、是否阻断。
+- **发布结论**：逐条勾 §8 门禁；□ 达到发布条件　□ 未达到（原因：____）；测试负责人 / 项目负责人签字与日期。
+
+---
+
+## 12. 维护规则
+
+- 新增批次验收后，只更新对应模块行与证据链接，不整体重写矩阵。
+- 任何 ✅ 必须附当前提交的实际命令与日志路径；引用旧提交证据必须标注提交号。
+- 未实现功能从 ⛔ 改为 ✅ 的前提：真实代码落地 + 用例进入 CTest（或注明独立执行方式）+ 实测通过。
+- 运行事实只在 `TEST_AUTOMATION.md` 与 `build/test-results/` 维护；本计划不复述第二份计数。
+- 用例编号与状态只在 `FINAL_ACCEPTANCE_TEST_CASES.md` 维护；缺口状态只在本文件 §9 维护。

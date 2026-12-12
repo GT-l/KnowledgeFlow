@@ -11,6 +11,7 @@
 #include "Infrastructure/Database.h"
 #include "Infrastructure/HtmlContentParser.h"
 #include "Infrastructure/ResourceRepository.h"
+#include "TestSupport.h"
 
 using namespace kf;
 
@@ -62,15 +63,7 @@ void TestParsing::initTestCase()
 
 qint64 TestParsing::newSubject(const QString &name)
 {
-    QSqlQuery q(m_db->connection());
-    q.prepare(QStringLiteral(
-        "INSERT INTO subjects (name,keyword,description,status,created_at,updated_at) "
-        "VALUES (:name,'','','active',:ts,:ts)"));
-    q.bindValue(QStringLiteral(":name"), name);
-    q.bindValue(QStringLiteral(":ts"), infra::Database::nowIsoUtc());
-    if (!q.exec())
-        return 0;
-    return q.lastInsertId().toLongLong();
+    return testsupport::insertSubjectRaw(m_db->connection(), name);
 }
 
 qint64 TestParsing::insertRaw(qint64 subjectId, const QString &title, const QString &url,

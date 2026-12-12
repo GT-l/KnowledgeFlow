@@ -7,7 +7,7 @@
 - 当前 `main`：含 A06–A08 实现，**尚未发新版本**（版本号仍为 0.2.0）
 - 下载：[Releases 最新版本](https://github.com/GT-l/KnowledgeFlow/releases/latest)
 - 给 AI 开发者看的仓库说明：[`README_FIRST.md`](README_FIRST.md)（本项目开发流程与批次纪律）
-- 测试与质量门禁：[`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)；最近一次代码审查：[`docs/CODE_REVIEW_2026-12-12.md`](docs/CODE_REVIEW_2026-12-12.md)
+- 测试：[`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)（门禁执行）、[`docs/FINAL_ACCEPTANCE_TEST_PLAN.md`](docs/FINAL_ACCEPTANCE_TEST_PLAN.md)（验收计划与缺口）、[`docs/FINAL_ACCEPTANCE_TEST_CASES.md`](docs/FINAL_ACCEPTANCE_TEST_CASES.md)（用例库）；代码审查：[`docs/CODE_REVIEW_2026-12-12.md`](docs/CODE_REVIEW_2026-12-12.md)
 
 ---
 

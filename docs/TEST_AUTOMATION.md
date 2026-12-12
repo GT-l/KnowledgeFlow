@@ -2,6 +2,7 @@
 
 > 适用范围：A00–A08 已实现功能；A09–A12 尚未实现，相关验收项标为「待实现」，不得以占位页冒充通过。
 > 唯一门禁入口：`scripts/run_tests.sh`。CI 与本地执行同一脚本，避免「本地绿、CI 红」。
+> 验收计划与缺口登记：`docs/FINAL_ACCEPTANCE_TEST_PLAN.md`；用例库：`docs/FINAL_ACCEPTANCE_TEST_CASES.md`。本文件只写执行事实与套件口径。
 
 ## 1. 测试分层
 
@@ -37,8 +38,8 @@
 # 本地（macOS）
 bash scripts/run_tests.sh
 
-# 指定 Qt / 构建目录
-QT_DIR=/path/to/Qt/6.9.3/macos BUILD_DIR=/tmp/kf-gate bash scripts/run_tests.sh
+# 指定 Qt / 构建目录（BUILD_DIR 必须在仓库根目录下）
+QT_DIR=/path/to/Qt/6.9.3/macos BUILD_DIR=build-release bash scripts/run_tests.sh
 
 # 只看结果
 cat build/test-results/summary.md
@@ -46,7 +47,7 @@ cat build/test-results/summary.md
 
 脚本行为：
 
-1. 用显式 `CMAKE_PREFIX_PATH` 配置，规避 R1「双 Qt 版本共存」风险。
+1. 校验 `BUILD_DIR` 位于仓库根目录下，仓库外目录直接拒绝（G-ENG-04 契约）；用显式 `CMAKE_PREFIX_PATH` 配置，规避 R1「双 Qt 版本共存」风险。
 2. 构建输出到日志；出现任何 `warning:` / `warning Cxxxx:` 立即失败（对应 `ENGINEERING_RULES.md` §1）。
 3. `ctest --output-junit` 生成机器可读报告，失败时打印完整输出。
 4. 报告落在 `BUILD_DIR/test-results/`：`summary.md`、`build.log`、`ctest.log`、`ctest.xml`、`warnings.txt`。
@@ -65,12 +66,7 @@ CI 报告上传为 `test-results-<os>-<arch>` artifact，保留可追溯证据�
 
 ## 5. 覆盖缺口与不做的事
 
-| 缺口 | 状态 | 原因 / 计划 |
-|---|---|---|
-| A09–A12 端到端闭环（计划/学习/测试/错题） | 未实现，无法自动化 | 功能本身未交付；A13 集成验收补建，当前不写「通过」 |
-| Windows 真机 UI / DPI / 文件对话框 / 退出清理 | 未执行 | 本机无 Windows；按 D1 由 A13 人工验收，CI 只做编译 + CTest |
-| 代码覆盖率 / 静态分析（clang-tidy、sanitizer） | 未接入 | 当前 Qt 6.9.3 + 三平台 CI 尚未统一工具链；列为质量演进项，不冒充已有 |
-| 外网真实站点采集 | 故意不做 | 合规与稳定性要求：全部用本地 fixture，避免把 CI 变成外部服务的探针 |
+缺口登记的唯一版本在 `docs/FINAL_ACCEPTANCE_TEST_PLAN.md` §9（G-ENG / G-FUN / G-COV / G-PLT），本文件不再维护第二份清单。要点：A09–A12 未实现导致 10 条 E2E 中 9 条待实现、1 条 N/A；Windows 真机 UI 按 D1 归 A13；覆盖率与静态分析未接入；外网真实站点只做人工冒烟，不进 CI。
 
 ## 6. 门禁与批次纪律的关系
 

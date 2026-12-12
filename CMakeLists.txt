@@ -34,6 +34,8 @@ add_library(kf_core STATIC
     src/Domain/Parsing.h
     src/Domain/Nlp.h
     src/Domain/Knowledge.h
+    src/Domain/StudyPlan.h
+    src/Domain/StudyPlan.cpp
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -47,6 +49,8 @@ add_library(kf_core STATIC
     src/Application/BuildKnowledgeCandidatesUseCase.cpp
     src/Application/KnowledgeService.h
     src/Application/KnowledgeService.cpp
+    src/Application/StudyPlanService.h
+    src/Application/StudyPlanService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -83,6 +87,8 @@ add_library(kf_core STATIC
     src/Infrastructure/HybridTermExtractor.cpp
     src/Infrastructure/KnowledgeRepository.h
     src/Infrastructure/KnowledgeRepository.cpp
+    src/Infrastructure/PlanRepository.h
+    src/Infrastructure/PlanRepository.cpp
 )
 target_include_directories(kf_core PUBLIC src)
 find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
@@ -217,3 +223,13 @@ add_executable(kf_knowledge_tests
 target_link_libraries(kf_knowledge_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets)
 
 add_test(NAME kf_knowledge COMMAND kf_knowledge_tests)
+
+# ---------------------------------------------------------------
+# kf_plan_tests：A09 学习计划生成 V1（核心逻辑 + 持久化 + 边界）
+# ---------------------------------------------------------------
+add_executable(kf_plan_tests
+    src/tests/test_plan.cpp
+)
+target_link_libraries(kf_plan_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_plan COMMAND kf_plan_tests)

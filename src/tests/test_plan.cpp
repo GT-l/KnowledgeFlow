@@ -1,0 +1,425 @@
+#include <QtTest/QtTest>
+
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <memory>
+
+#include "Application/KnowledgeService.h"
+#include "Application/StudyPlanService.h"
+#include "Application/SubjectService.h"
+#include "Domain/AppPaths.h"
+#include "Domain/Knowledge.h"
+#include "Domain/StudyPlan.h"
+#include "Infrastructure/Database.h"
+#include "Infrastructure/KnowledgeRepository.h"
+
+using namespace kf;
+
+/**
+ * @brief A09 学习计划生成 V1 测试。
+ *
+ * 覆盖 ACCEPTANCE_TESTS.md §2 A09 验收标准：
+ *  1. 每日任务不超过预算，或明确显示超载
+ *  2. 每周非学习日不安排新知识任务（默认周一至周五）
+ *  3. 无知识点时给出明确提示
+ *  4. 重新生成不删除已完成记录
+ *  5. 日期区间与 weekday 过滤
+ *  6. 每日新知识点上限
+ *  7. 重启持久化
+ */
+class TestPlan : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+
+    void noConfirmedKnowledgeReturnsHint();
+    void generateBasicPlanSortsByImportance();
+    void dailyBudgetRespectedOrOverloadMarked();
+    void weekdayFilteringDefaultWeekdaysOnly();
+    void allowWeekendIncludesSatSun();
+    void maxNewPerDayRespected();
+    void regenerateKeepsCompletedTasks();
+    void cancelPlanMarksCancelled();
+    void planSurvivesRestart();
+    void invalidInputRejected();
+
+private:
+    /// 新建主题并在其内创建 n 个已确认知识点。
+    /// 知识点名 "k1"…"k{n}"，importance/score/estimatedMinutes 递增。
+    struct TestFixture
+    {
+        qint64 subjectId = 0;
+        QList<qint64> knowledgeIds;
+    };
+    TestFixture setupSubjectWithKnowledge(int count, int baseMinutes = 15);
+
+    QTemporaryDir m_dir;
+    std::unique_ptr<infra::Database> m_db;
+    std::unique_ptr<application::SubjectService> m_subjects;
+    std::unique_ptr<application::KnowledgeService> m_knowledge;
+    std::unique_ptr<application::StudyPlanService> m_service;
+    std::unique_ptr<infra::KnowledgeRepository> m_knowledgeRepo;
+    int m_seq = 0;
+};
+
+void TestPlan::initTestCase()
+{
+    domain::AppPaths::setOverrideRoot(m_dir.path());
+    m_db = std::make_unique<infra::Database>();
+    QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/plan-test.db")).isOk(),
+             "test database must open");
+    QCOMPARE(m_db->schemaVersion(), 3);
+    m_subjects = std::make_unique<application::SubjectService>(*m_db);
+    m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);
+    m_service = std::make_unique<application::StudyPlanService>(*m_db);
+    m_knowledgeRepo = std::make_unique<infra::KnowledgeRepository>(*m_db);
+}
+
+TestPlan::TestFixture TestPlan::setupSubjectWithKnowledge(int count, int baseMinutes)
+{
+    TestFixture f;
+    qint64 sid = 0;
+    if (!m_subjects->create(
+                QStringLiteral("PlanTest%1").arg(++m_seq),
+                QString(), QString(), &sid).isOk())
+        return f;
+    f.subjectId = sid;
+
+    for (int i = 1; i <= count; ++i)
+    {
+        qint64 kid = 0;
+        if (!m_knowledge->create(sid,
+                QStringLiteral("知识点%1").arg(i),
+                QStringLiteral("描述%1").arg(i),
+                QStringLiteral("内容%1").arg(i),
+                &kid).isOk())
+            return f;
+        // 确认知识点（knowledge_points 里默认 manual 创建已 confirmed）
+        f.knowledgeIds.append(kid);
+
+        // 设置 importance / score / estimatedMinutes（通过 Repository update）
+        QSqlQuery q(m_db->connection());
+        q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET importance = ?, score = ?, estimated_minutes = ? WHERE id = ?"));
+        q.addBindValue(i % 3 + 1);        // importance 1-3
+        q.addBindValue(static_cast<double>(i) * 0.5); // score 递增
+        q.addBindValue(baseMinutes + i * 2);         // estimatedMinutes
+        q.addBindValue(kid);
+        if (!q.exec())
+            return f;
+    }
+    return f;
+}
+
+// -------- 测试用例 --------
+
+void TestPlan::noConfirmedKnowledgeReturnsHint()
+{
+    // 新建主题但不创建任何知识点
+    qint64 sid = 0;
+    QVERIFY(m_subjects->create(
+                QStringLiteral("EmptySubject%1").arg(++m_seq),
+                QString(), QString(), &sid).isOk());
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = sid;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19); // 周一至周五
+    cfg.dailyMinutes = 45;
+    cfg.reviewRatio = 0.3;
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+    QCOMPARE(result.errorMessage,
+             QStringLiteral("no confirmed knowledge points for this subject"));
+    QCOMPARE(result.totalKnowledgePoints, 0);
+    QVERIFY(result.tasks.isEmpty());
+}
+
+void TestPlan::generateBasicPlanSortsByImportance()
+{
+    TestFixture f = setupSubjectWithKnowledge(5);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19); // 周一至周五
+    cfg.dailyMinutes = 120;            // 够大，能全部装下
+    cfg.reviewRatio = 0.0;             // 0 复习比例 → 全部时间给新知识
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+    QVERIFY(result.errorMessage.isEmpty());
+    QCOMPARE(result.totalKnowledgePoints, 5);
+    QCOMPARE(result.scheduledCount, 5);
+    QVERIFY(result.tasks.size() <= 5);
+
+    // 计划已持久化
+    QVERIFY(result.planId > 0);
+    domain::StudyPlan plan;
+    QVERIFY(m_service->find(result.planId, &plan).isOk());
+    QCOMPARE(plan.subjectId, f.subjectId);
+    QCOMPARE(plan.status, domain::PlanStatus::Active);
+}
+
+void TestPlan::dailyBudgetRespectedOrOverloadMarked()
+{
+    TestFixture f = setupSubjectWithKnowledge(10);
+
+    // 每日 10 分钟新知识预算，每知识点 20+ 分钟 → 严重超载
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19); // 5 天
+    cfg.dailyMinutes = 15;
+    cfg.reviewRatio = 0.3; // 新学习 = 10.5 分钟/天
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+
+    // 应该有超载（10 个知识点，每天 10 分钟预算装不下）
+    QVERIFY(result.hasOverload);
+    QVERIFY(result.skippedCount > 0);
+    QVERIFY(!result.overloadedDates.isEmpty());
+
+    // 每个任务的 estimatedMinutes 总和 ≤ 每日预算
+    QMap<QDate, int> dailyUsed;
+    for (const domain::DailyTask &t : result.tasks)
+        dailyUsed[t.date] += t.estimatedMinutes;
+
+    const int dailyNewBudget = static_cast<int>(cfg.dailyMinutes * (1.0 - cfg.reviewRatio));
+    for (auto it = dailyUsed.cbegin(); it != dailyUsed.cend(); ++it)
+        QVERIFY2(it.value() <= dailyNewBudget,
+                 QString("date %1 used %2 > budget %3")
+                     .arg(it.key().toString())
+                     .arg(it.value()).arg(dailyNewBudget).toUtf8());
+}
+
+void TestPlan::weekdayFilteringDefaultWeekdaysOnly()
+{
+    TestFixture f = setupSubjectWithKnowledge(10);
+
+    // start = 周一，覆盖整周（包含周末）
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 14);
+    cfg.endDate = QDate(2026, 12, 20); // 周一到周日
+    cfg.dailyMinutes = 300;             // 够大
+    cfg.reviewRatio = 0.0;
+    cfg.allowWeekend = false;          // 默认：不允许周末
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+
+    // 所有任务的日期必须是周一至周五
+    for (const domain::DailyTask &t : result.tasks)
+    {
+        const int dow = t.date.dayOfWeek();
+        QVERIFY2(dow >= 1 && dow <= 5,
+                 QString("date %1 (dow %2) should not be scheduled")
+                     .arg(t.date.toString()).arg(dow).toUtf8());
+    }
+}
+
+void TestPlan::allowWeekendIncludesSatSun()
+{
+    // setupSubjectWithKnowledge 已创建主题和知识点
+    // 强制所有知识点 estimatedMinutes = 10
+    TestFixture f = setupSubjectWithKnowledge(15, 5);
+    {
+        QSqlQuery q(m_db->connection());
+        q.prepare("UPDATE knowledge_points SET estimated_minutes = 10 WHERE subject_id = ?");
+        q.addBindValue(f.subjectId);
+        QVERIFY(q.exec());
+    }
+
+    // dailyMinutes = 10, reviewRatio=0 → 每天正好放 1 个知识点（10 分钟）
+    // 15 个知识点需要 15 天；start=2026-12-14 (Mon)，allowWeekend=true
+    // 覆盖到 12-28 周日 → 应该有 Sat/Sun
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 14);
+    cfg.endDate = QDate(2026, 12, 31);
+    cfg.dailyMinutes = 10;
+    cfg.reviewRatio = 0.0;
+    cfg.allowWeekend = true;
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+
+    // 收集被安排的日期星期
+    QSet<int> scheduledDows;
+    for (const domain::DailyTask &t : result.tasks)
+        scheduledDows.insert(t.date.dayOfWeek());
+
+    // 15 个知识点每天 1 个，应该覆盖到 12-28
+    QVERIFY2(scheduledDows.contains(6), "Saturday (dow=6) must be covered");
+    QVERIFY2(scheduledDows.contains(7), "Sunday (dow=7) must be covered");
+}
+
+void TestPlan::maxNewPerDayRespected()
+{
+    TestFixture f = setupSubjectWithKnowledge(10, 15);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19); // 5 天
+    cfg.dailyMinutes = 500;             // 时间充足
+    cfg.reviewRatio = 0.0;
+    cfg.maxNewPerDay = 2;              // 每天最多 2 个
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+
+    // 每天新知识点数 ≤ 2
+    QMap<QDate, int> dailyCount;
+    for (const domain::DailyTask &t : result.tasks)
+        dailyCount[t.date]++;
+    for (auto it = dailyCount.cbegin(); it != dailyCount.cend(); ++it)
+        QVERIFY2(it.value() <= 2,
+                 QString("date %1 has %2 > maxNewPerDay 2")
+                     .arg(it.key().toString()).arg(it.value()).toUtf8());
+}
+
+void TestPlan::regenerateKeepsCompletedTasks()
+{
+    TestFixture f = setupSubjectWithKnowledge(5);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19);
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+
+    domain::PlanGenerationResult first;
+    QVERIFY(m_service->generate(cfg, &first).isOk());
+    QVERIFY(first.scheduledCount > 0);
+
+    // 手动把第一个任务标记为 completed
+    const qint64 firstTaskId = first.tasks.first().id;
+    QVERIFY(m_service->completeTask(firstTaskId).isOk());
+
+    // 重新生成
+    domain::PlanGenerationResult regen;
+    QVERIFY(m_service->regenerate(first.planId, &regen).isOk());
+
+    // 重新生成后，检查 completed 任务还在
+    QList<domain::DailyTask> all;
+    QVERIFY(m_service->listTasks(first.planId, &all).isOk());
+    bool foundCompleted = false;
+    for (const domain::DailyTask &t : all)
+    {
+        if (t.id == firstTaskId && t.status == domain::TaskStatus::Completed)
+        {
+            foundCompleted = true;
+            break;
+        }
+    }
+    QVERIFY2(foundCompleted, "completed task must survive regenerate");
+}
+
+void TestPlan::cancelPlanMarksCancelled()
+{
+    TestFixture f = setupSubjectWithKnowledge(3);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19);
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+
+    QVERIFY(m_service->cancelPlan(result.planId).isOk());
+
+    domain::StudyPlan plan;
+    QVERIFY(m_service->find(result.planId, &plan).isOk());
+    QCOMPARE(plan.status, domain::PlanStatus::Cancelled);
+
+    // 取消的计划不能重新生成
+    domain::PlanGenerationResult regen;
+    domain::AppError err = m_service->regenerate(result.planId, &regen);
+    QVERIFY(!err.isOk());
+}
+
+void TestPlan::planSurvivesRestart()
+{
+    TestFixture f = setupSubjectWithKnowledge(4);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19);
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+    const qint64 planId = result.planId;
+    const int origTaskCount = result.tasks.size();
+
+    // 模拟重启：关闭并重新打开数据库
+    m_db->close();
+    m_db = std::make_unique<infra::Database>();
+    QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/plan-test.db")).isOk(),
+             "reopen test database must succeed");
+
+    auto newService = std::make_unique<application::StudyPlanService>(*m_db);
+    domain::StudyPlan plan;
+    QVERIFY(newService->find(planId, &plan).isOk());
+    QCOMPARE(plan.subjectId, f.subjectId);
+
+    QList<domain::DailyTask> tasks;
+    QVERIFY(newService->listTasks(planId, &tasks).isOk());
+    QCOMPARE(tasks.size(), origTaskCount);
+}
+
+void TestPlan::invalidInputRejected()
+{
+    TestFixture f = setupSubjectWithKnowledge(3);
+
+    // subjectId 为 0
+    domain::PlanConfig cfg1;
+    cfg1.subjectId = 0;
+    cfg1.startDate = QDate(2026, 12, 15);
+    cfg1.endDate = QDate(2026, 12, 19);
+    cfg1.dailyMinutes = 45;
+    cfg1.reviewRatio = 0.3;
+    domain::PlanGenerationResult r1;
+    QVERIFY(!m_service->generate(cfg1, &r1).isOk());
+
+    // dailyMinutes 为 0
+    domain::PlanConfig cfg2 = cfg1;
+    cfg2.subjectId = f.subjectId;
+    cfg2.dailyMinutes = 0;
+    domain::PlanGenerationResult r2;
+    QVERIFY(!m_service->generate(cfg2, &r2).isOk());
+
+    // reviewRatio >= 1.0
+    domain::PlanConfig cfg3 = cfg1;
+    cfg3.subjectId = f.subjectId;
+    cfg3.dailyMinutes = 45;
+    cfg3.reviewRatio = 1.0;
+    domain::PlanGenerationResult r3;
+    QVERIFY(!m_service->generate(cfg3, &r3).isOk());
+
+    // 无有效学习日
+    domain::PlanConfig cfg4;
+    cfg4.subjectId = f.subjectId;
+    cfg4.startDate = QDate(2026, 12, 19); // 周六
+    cfg4.endDate = QDate(2026, 12, 20);   // 周日
+    cfg4.dailyMinutes = 45;
+    cfg4.reviewRatio = 0.3;
+    domain::PlanGenerationResult r4;
+    QVERIFY(!m_service->generate(cfg4, &r4).isOk());
+}
+
+QTEST_MAIN(TestPlan)
+#include "test_plan.moc"

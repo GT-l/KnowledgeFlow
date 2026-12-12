@@ -1,0 +1,410 @@
+#include "PlanRepository.h"
+
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QVariant>
+
+namespace kf
+{
+namespace infra
+{
+
+using domain::taskTypeToString;
+using domain::taskTypeFromString;
+using domain::taskStatusToString;
+using domain::taskStatusFromString;
+using domain::planStatusToString;
+using domain::planStatusFromString;
+using domain::knowledgeReviewStatusFromString;
+
+PlanRepository::PlanRepository(Database &db) : m_db(db)
+{
+}
+
+// ---- study_plans ----
+
+AppError PlanRepository::createPlan(const domain::PlanConfig &config, qint64 *outId)
+{
+    if (!config.subjectId)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("subjectId is required"));
+
+    QList<QDate> dates = config.resolvedDates();
+    if (dates.isEmpty())
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("no valid study dates in config"));
+
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(INSERT INTO study_plans
+        (subject_id, start_date, end_date, daily_minutes, review_ratio, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?))");
+    q.addBindValue(config.subjectId);
+    q.addBindValue(dates.first().toString(Qt::ISODate));
+    q.addBindValue(dates.last().toString(Qt::ISODate));
+    q.addBindValue(config.dailyMinutes);
+    q.addBindValue(config.reviewRatio);
+    q.addBindValue(QStringLiteral("active"));
+    q.addBindValue(Database::nowIsoUtc());
+
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("insert study_plan failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (outId) *outId = q.lastInsertId().toLongLong();
+    return AppError::ok();
+}
+
+AppError PlanRepository::findPlan(qint64 id, domain::StudyPlan *out)
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(SELECT id, subject_id, start_date, end_date, daily_minutes,
+                        review_ratio, status, created_at
+                 FROM study_plans WHERE id = ?)");
+    q.addBindValue(id);
+    if (!q.exec() || !q.next())
+    {
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("study_plan %1 not found").arg(id));
+    }
+    if (out)
+    {
+        out->id = q.value(0).toLongLong();
+        out->subjectId = q.value(1).toLongLong();
+        out->startDate = QDate::fromString(q.value(2).toString(), Qt::ISODate);
+        out->endDate = QDate::fromString(q.value(3).toString(), Qt::ISODate);
+        out->dailyMinutes = q.value(4).toInt();
+        out->reviewRatio = q.value(5).toDouble();
+        out->status = planStatusFromString(q.value(6).toString());
+        out->createdAt = q.value(7).toString();
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::listPlansBySubject(qint64 subjectId,
+                                             QList<domain::StudyPlan> *out)
+{
+    if (out) out->clear();
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(SELECT id, subject_id, start_date, end_date, daily_minutes,
+                        review_ratio, status, created_at
+                 FROM study_plans
+                 WHERE subject_id = ?
+                 ORDER BY created_at DESC)");
+    q.addBindValue(subjectId);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("list study_plans failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (out)
+    {
+        while (q.next())
+        {
+            domain::StudyPlan p;
+            p.id = q.value(0).toLongLong();
+            p.subjectId = q.value(1).toLongLong();
+            p.startDate = QDate::fromString(q.value(2).toString(), Qt::ISODate);
+            p.endDate = QDate::fromString(q.value(3).toString(), Qt::ISODate);
+            p.dailyMinutes = q.value(4).toInt();
+            p.reviewRatio = q.value(5).toDouble();
+            p.status = planStatusFromString(q.value(6).toString());
+            p.createdAt = q.value(7).toString();
+            out->append(p);
+        }
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::updatePlanStatus(qint64 id, domain::PlanStatus status)
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(UPDATE study_plans SET status = ? WHERE id = ?)");
+    q.addBindValue(planStatusToString(status));
+    q.addBindValue(id);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("update plan status failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (q.numRowsAffected() == 0)
+    {
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("study_plan %1 not found").arg(id));
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::deletePlan(qint64 id)
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(DELETE FROM study_plans WHERE id = ?)");
+    q.addBindValue(id);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("delete plan failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    return AppError::ok();
+}
+
+// ---- daily_tasks ----
+
+AppError PlanRepository::addTasks(qint64 planId,
+                                   const QList<domain::DailyTask> &tasks)
+{
+    if (tasks.isEmpty())
+        return AppError::ok();
+
+    DbTransaction tx(m_db.connection());
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(INSERT INTO daily_tasks
+        (plan_id, date, task_type, knowledge_id, estimated_minutes,
+         status, sort_order, locked_by_user)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?))");
+
+    for (const domain::DailyTask &t : tasks)
+    {
+        q.bindValue(0, planId);
+        q.bindValue(1, t.date.toString(Qt::ISODate));
+        q.bindValue(2, taskTypeToString(t.taskType));
+        q.bindValue(3, t.knowledgeId ? QVariant(t.knowledgeId) : QVariant());
+        q.bindValue(4, t.estimatedMinutes);
+        q.bindValue(5, taskStatusToString(t.status));
+        q.bindValue(6, t.sortOrder);
+        q.bindValue(7, t.lockedByUser ? 1 : 0);
+        if (!q.exec())
+        {
+            return AppError(ErrorCode::DatabaseError,
+                            QStringLiteral("insert daily_task failed: %1")
+                                .arg(q.lastError().text()));
+        }
+    }
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("insert tasks commit failed"));
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::listTasks(qint64 planId, QList<domain::DailyTask> *out)
+{
+    if (out) out->clear();
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
+                        estimated_minutes, status, sort_order, locked_by_user
+                 FROM daily_tasks
+                 WHERE plan_id = ?
+                 ORDER BY date ASC, sort_order ASC)");
+    q.addBindValue(planId);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("list tasks failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (out)
+    {
+        while (q.next())
+        {
+            domain::DailyTask t;
+            t.id = q.value(0).toLongLong();
+            t.planId = q.value(1).toLongLong();
+            t.date = QDate::fromString(q.value(2).toString(), Qt::ISODate);
+            t.taskType = taskTypeFromString(q.value(3).toString());
+            t.knowledgeId = q.value(4).toLongLong();
+            t.estimatedMinutes = q.value(5).toInt();
+            t.status = taskStatusFromString(q.value(6).toString());
+            t.sortOrder = q.value(7).toInt();
+            t.lockedByUser = q.value(8).toInt() != 0;
+            out->append(t);
+        }
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::listTasksByDate(qint64 planId, const QDate &date,
+                                          QList<domain::DailyTask> *out)
+{
+    if (out) out->clear();
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
+                        estimated_minutes, status, sort_order, locked_by_user
+                 FROM daily_tasks
+                 WHERE plan_id = ? AND date = ?
+                 ORDER BY sort_order ASC)");
+    q.addBindValue(planId);
+    q.addBindValue(date.toString(Qt::ISODate));
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("list tasks by date failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (out)
+    {
+        while (q.next())
+        {
+            domain::DailyTask t;
+            t.id = q.value(0).toLongLong();
+            t.planId = q.value(1).toLongLong();
+            t.date = QDate::fromString(q.value(2).toString(), Qt::ISODate);
+            t.taskType = taskTypeFromString(q.value(3).toString());
+            t.knowledgeId = q.value(4).toLongLong();
+            t.estimatedMinutes = q.value(5).toInt();
+            t.status = taskStatusFromString(q.value(6).toString());
+            t.sortOrder = q.value(7).toInt();
+            t.lockedByUser = q.value(8).toInt() != 0;
+            out->append(t);
+        }
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::updateTaskStatus(qint64 taskId, domain::TaskStatus status)
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(UPDATE daily_tasks SET status = ? WHERE id = ?)");
+    q.addBindValue(taskStatusToString(status));
+    q.addBindValue(taskId);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("update task status failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (q.numRowsAffected() == 0)
+    {
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("task %1 not found").arg(taskId));
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::countByStatus(qint64 planId, domain::TaskStatus status,
+                                        int *out)
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(SELECT COUNT(*) FROM daily_tasks WHERE plan_id = ? AND status = ?)");
+    q.addBindValue(planId);
+    q.addBindValue(taskStatusToString(status));
+    if (!q.exec() || !q.next())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("count tasks failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (out) *out = q.value(0).toInt();
+    return AppError::ok();
+}
+
+AppError PlanRepository::deleteIncompleteTasks(qint64 planId)
+{
+    DbTransaction tx(m_db.connection());
+    QSqlQuery q(m_db.connection());
+
+    // 删除 pending / in_progress / skipped；保留 completed
+    q.prepare(R"(DELETE FROM daily_tasks
+                 WHERE plan_id = ? AND status != 'completed')");
+    q.addBindValue(planId);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("delete incomplete tasks failed: %1")
+                            .arg(q.lastError().text()));
+    }
+
+    // 解锁 locked_by_user（完成任务不受影响）
+    q.prepare(R"(UPDATE daily_tasks SET locked_by_user = 0
+                 WHERE plan_id = ? AND locked_by_user = 1)");
+    q.addBindValue(planId);
+    q.exec();
+
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("delete incomplete tasks commit failed"));
+    }
+    return AppError::ok();
+}
+
+// ---- 辅助查询 ----
+
+AppError PlanRepository::listConfirmedKnowledge(
+    qint64 subjectId, QList<domain::KnowledgeNode> *out)
+{
+    if (out) out->clear();
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(SELECT id, subject_id, parent_id, name, description, content,
+                        difficulty, estimated_minutes, importance, review_status,
+                        keywords, algorithm, algorithm_version, score, confidence,
+                        source_type, sort_order, merged_into_id, created_at, updated_at
+                 FROM knowledge_points
+                 WHERE subject_id = ?
+                   AND review_status = 'confirmed'
+                   AND merged_into_id IS NULL
+                 ORDER BY importance DESC, score DESC, sort_order ASC)");
+    q.addBindValue(subjectId);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("list confirmed knowledge failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (out)
+    {
+        while (q.next())
+        {
+            domain::KnowledgeNode k;
+            k.id = q.value(0).toLongLong();
+            k.subjectId = q.value(1).toLongLong();
+            k.parentId = q.value(2).toLongLong();
+            k.name = q.value(3).toString();
+            k.description = q.value(4).toString();
+            k.content = q.value(5).toString();
+            k.difficulty = q.value(6).toInt();
+            k.estimatedMinutes = q.value(7).toInt();
+            k.importance = q.value(8).toInt();
+            k.reviewStatus = knowledgeReviewStatusFromString(q.value(9).toString());
+            k.keywords = q.value(10).toString()
+                             .split(',', Qt::SkipEmptyParts);
+            k.algorithm = q.value(11).toString();
+            k.algorithmVersion = q.value(12).toString();
+            k.score = q.value(13).toDouble();
+            k.confidence = q.value(14).toDouble();
+            k.sourceType = q.value(15).toString();
+            k.sortOrder = q.value(16).toInt();
+            k.mergedIntoId = q.value(17).toLongLong();
+            k.createdAt = q.value(18).toString();
+            k.updatedAt = q.value(19).toString();
+            out->append(k);
+        }
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::countConfirmedKnowledge(qint64 subjectId, int *out)
+{
+    QSqlQuery q(m_db.connection());
+    q.prepare(R"(SELECT COUNT(*) FROM knowledge_points
+                 WHERE subject_id = ?
+                   AND review_status = 'confirmed'
+                   AND merged_into_id IS NULL)");
+    q.addBindValue(subjectId);
+    if (!q.exec() || !q.next())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("count confirmed knowledge failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (out) *out = q.value(0).toInt();
+    return AppError::ok();
+}
+
+} // namespace infra
+} // namespace kf

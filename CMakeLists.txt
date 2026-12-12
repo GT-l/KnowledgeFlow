@@ -38,6 +38,7 @@ add_library(kf_core STATIC
     src/Domain/StudyPlan.cpp
     src/Domain/StudySession.h
     src/Domain/Question.h
+    src/Domain/Stats.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -57,6 +58,8 @@ add_library(kf_core STATIC
     src/Application/LearningService.cpp
     src/Application/QuizService.h
     src/Application/QuizService.cpp
+    src/Application/StatsService.h
+    src/Application/StatsService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -263,3 +266,13 @@ add_executable(kf_quiz_tests
 target_link_libraries(kf_quiz_tests PRIVATE kf_core Qt6::Test)
 
 add_test(NAME kf_quiz COMMAND kf_quiz_tests)
+
+# ---------------------------------------------------------------
+# kf_stats_tests：A12 错题本与学习统计
+# ---------------------------------------------------------------
+add_executable(kf_stats_tests
+    src/tests/test_stats.cpp
+)
+target_link_libraries(kf_stats_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_stats COMMAND kf_stats_tests)

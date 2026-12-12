@@ -37,6 +37,7 @@ add_library(kf_core STATIC
     src/Domain/StudyPlan.h
     src/Domain/StudyPlan.cpp
     src/Domain/StudySession.h
+    src/Domain/Question.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -54,6 +55,8 @@ add_library(kf_core STATIC
     src/Application/StudyPlanService.cpp
     src/Application/LearningService.h
     src/Application/LearningService.cpp
+    src/Application/QuizService.h
+    src/Application/QuizService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -94,6 +97,8 @@ add_library(kf_core STATIC
     src/Infrastructure/PlanRepository.cpp
     src/Infrastructure/StudyRecordRepository.h
     src/Infrastructure/StudyRecordRepository.cpp
+    src/Infrastructure/QuestionRepository.h
+    src/Infrastructure/QuestionRepository.cpp
 )
 target_include_directories(kf_core PUBLIC src)
 find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
@@ -248,3 +253,13 @@ add_executable(kf_learning_tests
 target_link_libraries(kf_learning_tests PRIVATE kf_core Qt6::Test)
 
 add_test(NAME kf_learning COMMAND kf_learning_tests)
+
+# ---------------------------------------------------------------
+# kf_quiz_tests：A11 题库与随堂测试
+# ---------------------------------------------------------------
+add_executable(kf_quiz_tests
+    src/tests/test_quiz.cpp
+)
+target_link_libraries(kf_quiz_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_quiz COMMAND kf_quiz_tests)

@@ -1,0 +1,54 @@
+#pragma once
+
+#include "Domain/AppError.h"
+#include "Domain/Question.h"
+#include "Infrastructure/Database.h"
+#include "Infrastructure/QuestionRepository.h"
+
+namespace kf
+{
+namespace application
+{
+
+/**
+ * @brief A11 题库与随堂测试用例编排。
+ */
+class QuizService
+{
+public:
+    explicit QuizService(infra::Database &db);
+
+    // ---- 题库管理 ----
+    domain::AppError createQuestion(const domain::Question &q, qint64 *outId);
+    domain::AppError findQuestion(qint64 id, domain::Question *out);
+    domain::AppError updateQuestion(qint64 id, const domain::Question &q);
+    domain::AppError deleteQuestion(qint64 id);
+    domain::AppError listBySubject(qint64 subjectId, QList<domain::Question> *out);
+
+    // ---- 组卷 ----
+    /// 随机抽取 verified 题目组卷，返回 sessionId + 题目列表。
+    domain::AppError composeQuiz(qint64 subjectId, int questionCount,
+                                 QString *outSessionId,
+                                 QList<domain::Question> *outQuestions);
+
+    // ---- 答题 ----
+    /// 提交一题答案（内部评分：对比 answerData JSON）。
+    domain::AppError submitAnswer(const QString &sessionId, qint64 questionId,
+                                   const QString &userAnswer,
+                                   int durationSeconds,
+                                   domain::QuestionRecord *outRecord);
+
+    /// 获取 session 完整答题情况。
+    domain::AppError getSession(const QString &sessionId,
+                                 domain::QuizSession *out);
+
+private:
+    /// 简化评分：字符串直接比较（Single/TrueFalse/FillBlank）。
+    /// Multiple 用 JSON 数组比较。
+    bool checkAnswer(const domain::Question &q, const QString &userAnswer);
+
+    infra::QuestionRepository m_repo;
+};
+
+} // namespace application
+} // namespace kf

@@ -81,4 +81,5 @@ CI 报告上传为 `test-results-<os>-<arch>` artifact，保留可追溯证据�
 - 基线：`32168fc`（A08 验收通过后）+ 本轮 QA 改动。
 - 发现并修复：祖先合并进后代形成父子环（P0）；`LanguageDetector` 16 位码点与 `0x20000` 比较的恒假判断（P1，2 条编译告警）。
 - 验证：修复前 `kf_knowledge::mergeIntoDescendantRejected` 实测失败；修复后 `bash scripts/run_tests.sh` → 8/8 套件、98 项 Qt Test 用例全过、0 warning。
+- 门禁首次实战：CI run `48954485543` 的 macOS Intel/arm64 车道 success，Windows 车道在 0-warning 步骤失败——`AppError.h:72` 的 `QStringLiteral()` 空参在 MSVC 下触发 C4003（clang 不报）。修复为 `QString()` 后重跑门禁。
 - 报告：`build/test-results/`（本地）；CI 三车道结果以 Actions run 为准，不把本地结果冒充跨平台结果。

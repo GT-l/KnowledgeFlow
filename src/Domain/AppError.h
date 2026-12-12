@@ -69,7 +69,7 @@ public:
         case ErrorCode::ParseError:       return QStringLiteral("资料内容无法解析");
         case ErrorCode::UserCancelled:    return QStringLiteral("操作已取消");
         case ErrorCode::FileSystemError:  return QStringLiteral("本地文件读写失败");
-        case ErrorCode::LlmUnavailable:   return QStringLiteral(); // 静默回落，不给用户添堵
+        case ErrorCode::LlmUnavailable:   return QString(); // 静默回落，不给用户添堵
         }
         return QStringLiteral("发生未知错误");
     }

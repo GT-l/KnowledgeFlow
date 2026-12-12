@@ -421,13 +421,13 @@
 - 状态：**本地门禁通过**（CI 三车道结果待回填）
 - 实际交付：代码审查报告 `docs/CODE_REVIEW_2026-12-12.md`、测试规范 `docs/TEST_AUTOMATION.md`、唯一门禁脚本 `scripts/run_tests.sh`；README 主页更新到 A08 实际状态；CI 改为全分支 push / PR / 手动触发 + 测试报告上传
 - 新增文件：`docs/CODE_REVIEW_2026-12-12.md`、`docs/TEST_AUTOMATION.md`、`scripts/run_tests.sh`
-- 修改文件：`src/Application/KnowledgeService.cpp`（合并环拒绝）、`src/Infrastructure/LanguageDetector.cpp`（完整 Unicode 码点 + UTF-16 代理对）、`src/tests/test_knowledge.cpp`、`src/tests/test_nlp.cpp`、`.github/workflows/ci.yml`、`README.md`、`PROJECT_PLAN.md`
+- 修改文件：`src/Application/KnowledgeService.cpp`（合并环拒绝）、`src/Infrastructure/LanguageDetector.cpp`（完整 Unicode 码点 + UTF-16 代理对）、`src/Domain/AppError.h`（MSVC C4003 修复）、`src/tests/test_knowledge.cpp`、`src/tests/test_nlp.cpp`、`.github/workflows/ci.yml`、`README.md`、`PROJECT_PLAN.md`
 - 数据库迁移：无
 - 接口变化：无（仅行为修正）
-- 变更原因（D31）：主页与实现脱节；CI 未覆盖所有分支；无 0-warning 硬门禁与测试报告；发现合并成环缺陷
+- 变更原因（D31）：主页与实现脱节；CI 未覆盖所有分支；无 0-warning 硬门禁与测试报告；发现合并成环缺陷；新门禁首次 CI 在 Windows 抓出 `QStringLiteral()` 空参 C4003
 - 构建命令与结果：`bash scripts/run_tests.sh` → CMake configure + Ninja build 成功，0 warning
 - 测试命令与结果：`bash scripts/run_tests.sh` → **8/8 套件、98 项 Qt Test 用例全过、0 failed**，报告 `build/test-results/`；缺陷证据：`kf_knowledge::mergeIntoDescendantRejected` 修复前失败（`merge(parent, child).code()==0`），修复后通过
-- 未完成项：本轮 CI run id / 三车道结果回填；A09–A12 端到端测试（功能未实现）；Windows 真机验收（D1）
+- 未完成项：修复 C4003 后的 CI 三车道结果回填（首次 run `48954485543`：macOS 双车道 success、Windows 因 0-warning 门禁失败并阻断打包，门禁有效）；A09–A12 端到端测试（功能未实现）；Windows 真机验收（D1）
 - 已知风险：macOS arm64 runner 容量问题按 D30 保留不阻断车道；静态分析/覆盖率工具未接入，已如实写入测试文档
 - 是否允许进入下一批次：**否**（A09 仍需用户明确指令；本轮是跨批次 QA，不替代批次验收）
 - 用户确认情况：用户指令「根据项目中的文档检查代码，并更新 github 项目主页，同时按照正常的大厂测试流程对该项目做完整的自动化测试，写到文档中，每次项目完成一次大修改就执行一次测试」

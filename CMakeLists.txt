@@ -276,3 +276,13 @@ add_executable(kf_stats_tests
 target_link_libraries(kf_stats_tests PRIVATE kf_core Qt6::Test)
 
 add_test(NAME kf_stats COMMAND kf_stats_tests)
+
+# ---------------------------------------------------------------
+# kf_integration_tests：A13 阶段一端到端集成
+# ---------------------------------------------------------------
+add_executable(kf_integration_tests
+    src/tests/test_integration.cpp
+)
+target_link_libraries(kf_integration_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_integration COMMAND kf_integration_tests)

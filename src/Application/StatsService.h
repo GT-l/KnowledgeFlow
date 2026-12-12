@@ -33,9 +33,6 @@ public:
 
 private:
     infra::Database &m_db;
-    infra::PlanRepository m_planRepo;
-    infra::QuestionRepository m_questionRepo;
-    infra::StudyRecordRepository m_recordRepo;
 };
 
 } // namespace application

@@ -8,8 +8,7 @@ namespace kf
 namespace application
 {
 
-StatsService::StatsService(infra::Database &db)
-    : m_db(db), m_planRepo(db), m_questionRepo(db), m_recordRepo(db)
+StatsService::StatsService(infra::Database &db) : m_db(db)
 {
 }
 

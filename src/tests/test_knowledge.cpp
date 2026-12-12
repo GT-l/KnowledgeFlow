@@ -34,6 +34,7 @@ private slots:
     void confirmProtectsFromAlgorithmRerun();
     void editPersistsAndProtectsUserResult();
     void mergeCombinesEvidenceAndMarksSource();
+    void mergeIntoDescendantRejected();
     void archiveIsProtectedAndHiddenFromTree();
     void parentChildClassificationPersists();
     void selfAndCycleParentRejected();
@@ -262,6 +263,36 @@ void TestKnowledge::mergeCombinesEvidenceAndMarksSource()
         if (n.id == source)
             hidden = false;
     QVERIFY(hidden); // 已合并节点不出现在树中
+}
+
+void TestKnowledge::mergeIntoDescendantRejected()
+{
+    const qint64 subject = newSubject(QStringLiteral("合并环检测主题"));
+    const qint64 parent =
+        insertCandidate(subject, QStringLiteral("合并父节点"), {}, QStringLiteral("根"));
+    const qint64 child =
+        insertCandidate(subject, QStringLiteral("合并子节点"), {}, QStringLiteral("子"));
+    const qint64 grandChild =
+        insertCandidate(subject, QStringLiteral("合并孙节点"), {}, QStringLiteral("孙"));
+    QVERIFY(parent > 0 && child > 0 && grandChild > 0);
+    QVERIFY(m_service->setParent(child, parent).isOk());
+    QVERIFY(m_service->setParent(grandChild, child).isOk());
+
+    // 把祖先合并进后代会令 child.parent_id 指向自己，知识树成环；必须拒绝且数据不变。
+    QCOMPARE(m_service->merge(parent, child).code(), domain::ErrorCode::InvalidArgument);
+    QCOMPARE(m_service->merge(parent, grandChild).code(), domain::ErrorCode::InvalidArgument);
+
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(child, &node).isOk());
+    QCOMPARE(node.parentId, parent);
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Candidate);
+    QVERIFY(m_service->find(grandChild, &node).isOk());
+    QCOMPARE(node.parentId, child);
+    QVERIFY(m_service->find(parent, &node).isOk());
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Candidate);
+
+    // 反方向合法：把子节点合并进祖先，不应被误伤。
+    QVERIFY(m_service->merge(child, parent).isOk());
 }
 
 void TestKnowledge::archiveIsProtectedAndHiddenFromTree()

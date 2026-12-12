@@ -5,10 +5,17 @@ name: CI
 # CI 不替代跨平台 UI 验收 —— 文件对话框 / DPI / 退出清理在 A13 人工验证。
 
 on:
+  # QA 门禁：任何分支的每次 push、每个 PR、以及手动触发都跑全量回归。
+  # 大修改后的完整测试由 CI 强制执行，不依赖人记得手跑。
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: kf-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -49,23 +56,23 @@ jobs:
         if: matrix.os == 'windows-latest'
         uses: ilammy/msvc-dev-cmd@v1
 
-      - name: Configure (CMake + Ninja)
+      # 完整回归门禁：configure + build + 0-warning + CTest + 报告落盘。
+      # 任一环节失败，后续打包/Release 全部阻断。
+      - name: Full regression gate
         shell: bash
         run: |
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
             export CC=cl CXX=cl
           fi
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+          bash scripts/run_tests.sh
 
-      - name: Build
-        shell: bash
-        run: cmake --build build --parallel
-
-      - name: Tests (CTest)
-        shell: bash
-        run: ctest --test-dir build --output-on-failure --timeout 120
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.os }}-${{ matrix.arch }}
+          path: build/test-results/
+          if-no-files-found: warn
 
       # ---- macOS 打包（D18 ③）----
       - name: Package macOS (DMG)

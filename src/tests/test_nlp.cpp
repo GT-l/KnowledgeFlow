@@ -244,6 +244,13 @@ void TestNlp::languageDetectionWorks()
              domain::NlpLanguage::Mixed);
     QCOMPARE(infra::LanguageDetector::detect(QStringLiteral("123 !!!")),
              domain::NlpLanguage::Unknown);
+
+    // CJK 扩展 B 在 UTF-16 中是代理对，必须按完整码点计数（不是两个"非汉字"）。
+    const char32_t extB[] = {U'\U00020000'};
+    const QString extBText = QString::fromUcs4(extB, 1);
+    QCOMPARE(extBText.size(), 2);
+    QCOMPARE(infra::LanguageDetector::cjkCount(extBText), 1);
+    QCOMPARE(infra::LanguageDetector::detect(extBText), domain::NlpLanguage::Chinese);
 }
 
 void TestNlp::tokenOffsetsPointBackToSource()

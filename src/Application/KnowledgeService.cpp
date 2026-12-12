@@ -86,6 +86,39 @@ domain::AppError KnowledgeService::archive(qint64 id)
 
 domain::AppError KnowledgeService::merge(qint64 sourceId, qint64 targetId)
 {
+    domain::KnowledgeNode source;
+    domain::KnowledgeNode target;
+    const domain::AppError sourceFound = m_repo.findNode(sourceId, &source);
+    if (!sourceFound.isOk())
+        return sourceFound;
+    const domain::AppError targetFound = m_repo.findNode(targetId, &target);
+    if (!targetFound.isOk())
+        return targetFound;
+    if (source.subjectId != target.subjectId)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("cross-subject merge is not allowed"));
+
+    // 合并会把 source 的子节点改挂到 target。若 target 本身在 source 的子树下，
+    // 这一步会把 target.parent_id 指向自己（或让 target 挂在即将隐藏的节点下），
+    // 形成环/孤儿子树。祖先合并进后代一律拒绝；后代合并进祖先是合法的。
+    QSet<qint64> visited;
+    qint64 current = target.parentId;
+    while (current > 0)
+    {
+        if (current == sourceId)
+            return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                    QStringLiteral("cannot merge an ancestor into its descendant"));
+        if (visited.contains(current))
+            return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                    QStringLiteral("existing parent cycle detected"));
+        visited.insert(current);
+        domain::KnowledgeNode parent;
+        const domain::AppError err = m_repo.findNode(current, &parent);
+        if (!err.isOk())
+            return err;
+        current = parent.parentId;
+    }
+
     return m_repo.merge(sourceId, targetId);
 }
 

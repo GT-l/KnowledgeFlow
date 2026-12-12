@@ -5,9 +5,11 @@ namespace kf
 namespace infra
 {
 
-bool LanguageDetector::isCjkChar(QChar ch)
+namespace
 {
-    const ushort u = ch.unicode();
+
+bool isCjkCodePoint(uint u)
+{
     // CJK 统一表意文字（基本区 + 扩展 A + 兼容区）
     if (u >= 0x4E00 && u <= 0x9FFF)
         return true;
@@ -15,18 +17,34 @@ bool LanguageDetector::isCjkChar(QChar ch)
         return true;
     if (u >= 0xF900 && u <= 0xFAFF)
         return true;
-    // 扩展 B 及以上（代理对，high surrogate 区间）
-    if (u >= 0x20000 && u <= 0x2A6DF)
+    // 扩展 B 及以上：UTF-16 中表现为代理对，用完整码点判断。
+    if (u >= 0x20000 && u <= 0x2FA1F)
         return true;
     return false;
+}
+
+} // namespace
+
+bool LanguageDetector::isCjkChar(QChar ch)
+{
+    return isCjkCodePoint(ch.unicode());
 }
 
 int LanguageDetector::cjkCount(const QString &text)
 {
     int count = 0;
-    for (const QChar ch : text)
+    for (int i = 0; i < text.size(); ++i)
     {
-        if (isCjkChar(ch))
+        const QChar ch = text.at(i);
+        if (ch.isHighSurrogate() && i + 1 < text.size() && text.at(i + 1).isLowSurrogate())
+        {
+            const uint codePoint = QChar::surrogateToUcs4(ch, text.at(i + 1));
+            if (isCjkCodePoint(codePoint))
+                ++count;
+            ++i; // 代理对只算一个字符
+            continue;
+        }
+        if (isCjkCodePoint(ch.unicode()))
             ++count;
     }
     return count;

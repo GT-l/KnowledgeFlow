@@ -117,14 +117,14 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段一完成** 🎉
-- 当前批次：**阶段一已验收**（A01-A12 全部完成，v0.3.0 已发版）
-- 当前批次状态：**v0.3.0 tag 已推送**（main 分支，等待 CI release workflow 产出 artifact）
-- 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07、A08、A09、A10、A11、A12
+- 当前批次：**A13 端到端集成验收已通过**（commit `61c8db5`）
+- 当前批次状态：**5 用例全过**（完整学习闭环 + 重启恢复 + 并发防重）
+- 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07、A08、A09、A10、A11、A12、**A13**
 - 当前阻塞项：无
-- 最近一次构建结果：**本地成功**（2026-12-13，Qt 6.9.3/macOS arm64，0 error，12/12 测试套件全过）
-- 最近一次测试结果：本地 `ctest --test-dir build` → **12/12 套件全过**（smoke/db/ui/subjects/acquisition/parsing/nlp/knowledge/plan/learning/quiz/stats）
-- 发版能力：**v0.3.0 tag 已推送**（tag v0.3.0 commit 4c23fa0）；release workflow 自动触发（macOS arm64 + x64 + Windows x64）
-- 最近更新日期：2026-12-13（阶段一 A01-A12 全部完成，tag v0.3.0 已推送）
+- 最近一次构建结果：**本地成功**（2026-12-13，Qt 6.9.3/macOS arm64，0 error，13/13 测试套件全过）
+- 最近一次测试结果：本地 `ctest --test-dir build` → **13/13 套件全过**（smoke/db/ui/subjects/acquisition/parsing/nlp/knowledge/plan/learning/quiz/stats + kf_integration）
+- 发版能力：**v0.3.0 tag 已推送**（tag v0.3.0 commit 4c23fa0，含 A01-A12 全部核心代码）；A13 commit `61c8db5` 已 push main
+- 最近更新日期：2026-12-13（阶段一 A01-A13 全部完成，v0.3.0 已发版）
 
 ### 当前批次详细记录
 

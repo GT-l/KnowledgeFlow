@@ -116,15 +116,15 @@
 
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
-- 当前阶段：阶段一
-- 当前批次：**A12 错题与基础统计**（未开始，紧接 A10）
-- 当前批次状态：**本地准备开始**
-- 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07、A08、A09、A10、A11
+- 当前阶段：**阶段一完成** 🎉
+- 当前批次：**阶段一已验收**（A01-A12 全部完成，v0.3.0 已发版）
+- 当前批次状态：**v0.3.0 tag 已推送**（main 分支，等待 CI release workflow 产出 artifact）
+- 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07、A08、A09、A10、A11、A12
 - 当前阻塞项：无
-- 最近一次构建结果：**本地成功**（2026-12-13，Qt 6.9.3/macOS arm64，0 error，11/11 测试套件全过（kf_quiz 8 用例））
-- 最近一次测试结果：本地 `ctest --test-dir build` → **10/10 套件全过**（kf_plan 11 用例 + kf_learning 10 用例；CI 待推送后回填）
-- 发版能力：v0.2.0 已发布；阶段一全部完成（A13）后统一发 v0.3.0
-- 最近更新日期：2026-12-13（A11 核心开发完成，Domain/Infrastructure/Application + 10 测试用例本地全过）
+- 最近一次构建结果：**本地成功**（2026-12-13，Qt 6.9.3/macOS arm64，0 error，12/12 测试套件全过）
+- 最近一次测试结果：本地 `ctest --test-dir build` → **12/12 套件全过**（smoke/db/ui/subjects/acquisition/parsing/nlp/knowledge/plan/learning/quiz/stats）
+- 发版能力：**v0.3.0 tag 已推送**（tag v0.3.0 commit 4c23fa0）；release workflow 自动触发（macOS arm64 + x64 + Windows x64）
+- 最近更新日期：2026-12-13（阶段一 A01-A12 全部完成，tag v0.3.0 已推送）
 
 ### 当前批次详细记录
 

@@ -117,10 +117,10 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二（B00 已完成，B01 待指令）**
-- 当前批次：**B00 阶段二数据与算法评估**（验收通过，本地门禁）
+- 当前批次：**B00 阶段二数据与算法评估**（验收通过）
 - 当前批次状态：**评估基线与数据审计器已交付**，B01 未开始
 - 已通过批次：A00–A13、**B00**
-- 当前阻塞项：无（B00 的 CI 三车道结果待本轮 push 后回填）
+- 当前阻塞项：无（B00 CI run `49061655460` 三车道全 success）
 - 最近一次构建结果：**本地成功**（2026-12-13，Qt 6.9.3/macOS arm64，0 warning）
 - 最近一次测试结果：本地 `bash scripts/run_tests.sh` → **14/14 套件全过**（含新增 `kf_evaluation` 7 项；计数口径见 `docs/TEST_AUTOMATION.md` §2）
 - 发版能力：**v0.3.0 已发布**（tag commit `4c23fa0`）；A13 与 B00 只 push 未发版
@@ -130,12 +130,12 @@
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | B00 阶段二数据与算法评估（本地验收通过） |
+| 批次 | B00 阶段二数据与算法评估（验收通过） |
 | 前置 | 阶段一 A01–A13 全部验收通过，v0.3.0 已发版 |
 | 已完成 | ① `Domain/Evaluation.h/.cpp`（混淆矩阵与 P/R/F1）；② `Infrastructure/EvaluationMetrics.h/.cpp`（术语 + 证据跨度 ≥80% 重叠匹配）；③ `Infrastructure/DataQualityAudit.h/.cpp`（schema、13 表行数、12 类孤儿、重名、无证据知识点只读审计）；④ `Database::latestSchemaVersion()` 单源；⑤ `kf_evaluation` 测试套件 7 项；⑥ 文档 `docs/B00_DATA_ALGORITHM_EVALUATION.md`；⑦ 修复 A13 遗留 `StatsService::markResolved` 无调用点空实现导致的 `-Wunused-parameter`，删除死桩 |
 | 未完成 | B00 未发版；本机用户库是 schema v1 空库，真实数据质量结论需在业务数据环境补做 |
 | 断点 | 无。B01 知识点去重与相似度待用户指令后开始 |
-| 验证状态 | 本地 `bash scripts/run_tests.sh` 14/14 套件全过、0 warning；`kf_plan` 与 `kf_database` 各连续 5 次单跑稳定；`kf_evaluation` 基线 `tp=5 fp=19 fn=8 P=0.2083 R=0.3846 F1=0.2703`；CI run `49061136323` 的 macOS Intel 车道抓出时间戳毫秒差导致 `kf_database::restartPersistsData` 随机失败，修复后重跑待回填 |
+| 验证状态 | 本地 `bash scripts/run_tests.sh` 14/14 套件全过、0 warning；`kf_plan` 与 `kf_database` 各连续 5 次单跑稳定；`kf_evaluation` 基线 `tp=5 fp=19 fn=8 P=0.2083 R=0.3846 F1=0.2703`；CI run `49061136323` 的 Intel 车道抓出时间戳毫秒差，修复后 run `49061655460` 三车道全 success |
 
 **用户确认记录（2026-12-09）**
 
@@ -166,7 +166,7 @@
 
 | D32 | （2026-12-12 用户指令「总结整理本地项目中的测试文件与测试计划去重优化，然后更新远端仓库」）① 盘点 8 个测试源文件与 8 份 `FINAL_ACCEPTANCE_TEST_*` 文档：无重复测试源文件，5 组语义相近用例因层级/入口不同保留，真实重复只有 `test_nlp` 与 `test_parsing` 的 `newSubject()` SQL；② 抽出 `src/tests/TestSupport.h::insertSubjectRaw()` 共享 helper，两个测试文件保留薄封装；③ 六份重复文档（MATRIX/GAPS/DATA/EXECUTION/PROGRESS/REPORT_TEMPLATE）内容并入唯一 `docs/FINAL_ACCEPTANCE_TEST_PLAN.md` v1.1，原件移入 `~/.Trash/KnowledgeFlow-docs-dedupe-20261212/` 备份；④ 套件计数只在 `TEST_AUTOMATION.md` 维护，`PROJECT_PLAN.md` §5 与 QA 记录改为引用；⑤ `scripts/run_tests.sh` 拒绝仓库外 BUILD_DIR（G-ENG-04 契约），G-PLT-05 已关闭。原因=本地测试计划文档多处口径重复、fixture SQL 重复；影响=2 个测试文件、测试工具头、门禁脚本、4 份文档；验证=全量门禁与 CI 待本轮回填 |
 
-| D33 | （2026-12-13 用户指令「先检查最新的代码和文档充分理解后开始 B 计划」）① 先核对远端/本地最新状态：阶段一 A01–A13 已完成、v0.3.0 已发版、14 个测试文件；发现 §4 批次表 A11–A13 状态陈旧且与 §5 冲突，已修正；② 跑基线门禁发现 `StatsService::markResolved` 无调用点空实现触发 `-Wunused-parameter`，删除死桩（不新增功能）；③ 按批次纪律只启动 B00：新增指标/数据审计/评估套件与文档，**不改动 A07 算法**；④ README、TEST_AUTOMATION 同步到 0.3.0/14 套件。原因=阶段二入口需要可对照的评估基线；影响=Domain/Infrastructure 新增 6 个文件、1 个测试套件、4 份文档、1 处死桩删除、1 处计划测试悬空引用修复与 1 处主题时间戳竞态修复；验证=本地 14/14 套件全过、0 warning，`kf_plan`/`kf_database` 各连续 5 次稳定；CI run `49061136323` 的 Intel 车道曾抓出毫秒差缺陷，修复后重跑待回填；B01 仍未开始 |
+| D33 | （2026-12-13 用户指令「先检查最新的代码和文档充分理解后开始 B 计划」）① 先核对远端/本地最新状态：阶段一 A01–A13 已完成、v0.3.0 已发版、14 个测试文件；发现 §4 批次表 A11–A13 状态陈旧且与 §5 冲突，已修正；② 跑基线门禁发现 `StatsService::markResolved` 无调用点空实现触发 `-Wunused-parameter`，删除死桩（不新增功能）；③ 按批次纪律只启动 B00：新增指标/数据审计/评估套件与文档，**不改动 A07 算法**；④ README、TEST_AUTOMATION 同步到 0.3.0/14 套件。原因=阶段二入口需要可对照的评估基线；影响=Domain/Infrastructure 新增 6 个文件、1 个测试套件、4 份文档、1 处死桩删除、1 处计划测试悬空引用修复与 1 处主题时间戳竞态修复；验证=本地 14/14 套件全过、0 warning，`kf_plan`/`kf_database` 各连续 5 次稳定；CI run `49061136323` 的 Intel 车道曾抓出毫秒差缺陷，修复后 run `49061655460` 三车道全 success；B01 仍未开始 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -422,7 +422,7 @@
 ### [B00] 阶段二数据与算法评估
 
 - 完成日期：2026-12-13
-- 状态：**本地验收通过**（CI 三车道待回填）
+- 状态：**验收通过**（CI run `49061655460` 三车道全 success）
 - 实际交付：只读数据质量审计器、术语评估指标（术语 + 证据跨度 ≥80%）、固定样本 `b00-terms-v1`、`kf_evaluation` 测试套件、评估基线文档
 - 新增文件：`src/Domain/Evaluation.h/.cpp`、`src/Infrastructure/EvaluationMetrics.h/.cpp`、`src/Infrastructure/DataQualityAudit.h/.cpp`、`src/tests/test_evaluation.cpp`、`docs/B00_DATA_ALGORITHM_EVALUATION.md`
 - 修改文件：`CMakeLists.txt`、`src/Infrastructure/Database.h/.cpp`（`latestSchemaVersion()` 单源）、`src/Application/StatsService.h/.cpp`（删除无调用点死桩）、`src/tests/test_plan.cpp`（重启用例先释放服务再重开 DB，修复偶发 SIGSEGV）、`src/Infrastructure/SubjectRepository.cpp`（新建主题时 created_at/updated_at 用同一时刻，修复 CI x64 随机失败）、`README.md`、`docs/TEST_AUTOMATION.md`、`PROJECT_PLAN.md`
@@ -431,7 +431,7 @@
 - 变更原因（D33）：阶段二入口需要可复现的数据质量与算法基线；A13 基线门禁暴露死桩告警
 - 构建命令与结果：`bash scripts/run_tests.sh` → CMake/Ninja 成功，0 warning
 - 测试命令与结果：`bash scripts/run_tests.sh` → 14/14 套件全过；`kf_evaluation` 7 项；基线 `tp=5 fp=19 fn=8 precision=0.2083 recall=0.3846 f1=0.2703`（详见评估文档）
-- 未完成项：真实业务数据审计（本机库是 schema v1 空库）；CI 三车道结果回填；B01 未开始
+- 未完成项：真实业务数据审计（本机库是 schema v1 空库）；B01 未开始
 - 已知风险：基线 F1 偏低，属 A07 已记录边界；B01/B02 必须同口径对照，禁止改标签凑数
 - 是否允许进入下一批次：**待用户指令**（B01 知识点去重与相似度）
 - 用户确认情况：用户指令「开始 B 计划 / 先检查最新代码和文档充分理解后开始」

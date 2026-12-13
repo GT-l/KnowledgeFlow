@@ -114,7 +114,7 @@ B00 baseline: tp=5 fp=19 fn=8 precision=0.2083 recall=0.3846 f1=0.2703
 5. `auditDetectsOrphanRows`：注入孤儿必须被检出。
 6. `initTestCase` + Qt 隐式 init/cleanup。
 
-全量门禁：`bash scripts/run_tests.sh`（本轮提交后由 CI 三车道复验，结果回填 `PROJECT_PLAN.md`）。
+全量门禁：`bash scripts/run_tests.sh` 本地 14/14 通过；CI run `49061655460` 三车道全 success（首次 run `49061136323` 的 Intel 车道抓出主题时间戳毫秒差，已修复）。
 
 ---
 

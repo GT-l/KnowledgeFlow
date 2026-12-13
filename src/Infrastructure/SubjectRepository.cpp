@@ -86,11 +86,14 @@ AppError SubjectRepository::create(const QString &name, const QString &keyword,
     q.prepare(QStringLiteral(
         "INSERT INTO subjects (name, keyword, description, status, created_at, updated_at) "
         "VALUES (?, ?, ?, 'active', ?, ?)"));
+    // 新建时 created_at / updated_at 必须是同一时刻：两次调用 nowIsoUtc()
+    // 在快机器上可能相差 1ms，导致"重启后时间戳一致"的断言随机失败。
+    const QString now = Database::nowIsoUtc();
     q.addBindValue(nz(name));
     q.addBindValue(nz(keyword));
     q.addBindValue(nz(description));
-    q.addBindValue(Database::nowIsoUtc());
-    q.addBindValue(Database::nowIsoUtc());
+    q.addBindValue(now);
+    q.addBindValue(now);
     if (!q.exec())
     {
         if (q.lastError().nativeErrorCode() == QLatin1String("19") ||

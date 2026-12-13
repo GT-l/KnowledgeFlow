@@ -81,4 +81,4 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 
 - **2026-12-12（QA 门禁建设）**：修复合并环、`LanguageDetector` 恒假比较、MSVC C4003；CI run `48954485543` 抓出 C4003 并阻断，修复后 `48955020537` 三车道全 success。
 - **2026-12-13（A13 基线）**：阶段一 13/13 套件通过；发现 `StatsService::markResolved` 无调用点空实现导致 `-Wunused-parameter`，删除死桩后 13/13 全绿。
-- **2026-12-13（B00）**：新增 `kf_evaluation` 7 项；基线 `tp=5 fp=19 fn=8 P=0.2083 R=0.3846 F1=0.2703`；全量门禁首次跑出 `kf_plan::invalidInputRejected` 偶发 SIGSEGV，根因是 `planSurvivesRestart` 重开 DB 后未重建持有旧引用的服务，修复后连续 5 次单跑 12/12 稳定；详见 `docs/B00_DATA_ALGORITHM_EVALUATION.md`。
+- **2026-12-13（B00）**：新增 `kf_evaluation` 7 项；基线 `tp=5 fp=19 fn=8 P=0.2083 R=0.3846 F1=0.2703`。本地全量门禁跑出 `kf_plan` 偶发 SIGSEGV（重启用例未重建服务引用），CI run `49061136323` 的 Intel 车道又抓出 `SubjectRepository::create` 两次取时间导致 `created_at`/`updated_at` 相差 1ms 的随机失败。两处均已修复，`kf_plan`/`kf_database` 各连续 5 次单跑稳定；详见 `docs/B00_DATA_ALGORITHM_EVALUATION.md`。

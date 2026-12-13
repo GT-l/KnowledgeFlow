@@ -25,9 +25,6 @@ public:
     domain::AppError wrongQuestions(qint64 subjectId,
                                      QList<domain::WrongQuestion> *out);
 
-    /// 标记错题已解决。
-    domain::AppError markResolved(qint64 subjectId, qint64 questionId);
-
     /// 生成学习统计摘要。
     domain::AppError summary(qint64 subjectId, domain::StatsSummary *out);
 

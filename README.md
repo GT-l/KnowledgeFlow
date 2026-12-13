@@ -3,8 +3,8 @@
 **不依赖生成式 AI 的本地知识学习软件。** 输入学习主题，软件通过网络资料采集、传统 NLP、规则引擎和可解释算法整理知识体系，生成学习计划、学习内容与测试，并根据学习表现安排复习。核心判定全部由可追溯、可离线复现的算法完成——生成式模型仅作为**默认关闭**的可选增强，拔掉也能用。
 
 - 技术栈：C++17 / Qt 6.9.3 / Qt Widgets / CMake / SQLite
-- 已发布版本：**v0.2.0**（发版时必须与 `CMakeLists.txt` 的 `project(KnowledgeFlow VERSION ...)` 同步修改）
-- 当前 `main`：含 A06–A08 实现，**尚未发新版本**（版本号仍为 0.2.0）
+- 已发布版本：**v0.3.0**（与 `CMakeLists.txt` 的 `project(KnowledgeFlow VERSION ...)` 一致）
+- 当前 `main`：阶段一 A01–A13 全部完成，已进入阶段二 B00 评估基线（B 系列尚未发版）
 - 下载：[Releases 最新版本](https://github.com/GT-l/KnowledgeFlow/releases/latest)
 - 给 AI 开发者看的仓库说明：[`README_FIRST.md`](README_FIRST.md)（本项目开发流程与批次纪律）
 - 测试：[`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)（门禁执行）、[`docs/FINAL_ACCEPTANCE_TEST_PLAN.md`](docs/FINAL_ACCEPTANCE_TEST_PLAN.md)（验收计划与缺口）、[`docs/FINAL_ACCEPTANCE_TEST_CASES.md`](docs/FINAL_ACCEPTANCE_TEST_CASES.md)（用例库）；代码审查：[`docs/CODE_REVIEW_2026-12-12.md`](docs/CODE_REVIEW_2026-12-12.md)
@@ -36,18 +36,15 @@
 
 ## 2. 当前交付状态
 
-**已发布的 v0.2.0**：主窗口与主题管理（新建、编辑、暂停/恢复、归档、删除，删除前显示真实影响计数并二次确认）、本地 SQLite 存储（schema v1，13 张表）、资料采集底层管线（A05，Wikimedia/Wikipedia 公开 API、超时/取消/重试/去重，仅库级与测试覆盖）、按天滚动日志。
+**已发布的 v0.3.0**：阶段一完整学习闭环——主题管理、资料采集与解析底层管线、NLP 候选知识点、知识树人工整理、学习计划（A09）、每日学习与记录（A10）、题库与随堂测试（A11）、错题本与统计（A12）、按天滚动日志、SQLite 版本化迁移（当前 schema v3）。
 
-**`main` 分支新增但尚未发版（A06–A08，仍是 0.2.0 版本号）：**
+**`main` 分支新增但尚未发版：**
 
-- 网页解析与内容清洗（A06）：规则式正文抽取、段落/标题结构与字符偏移、SHA-256 内容哈希、失败保留真实原因
-- 基础 NLP 与候选知识点（A07）：中英文规则分词、停用词、TF-IDF/TextRank/混合抽取、证据定位与置信度；数据库迁移至 schema v2
-- 知识点人工整理与知识树（A08）：候选确认/编辑/合并/归档、父子分类、同级排序、来源查看，左树右详情的真实 UI；数据库迁移至 schema v3
-- 自动化门禁：8 个 CTest 套件、Qt Test 用例、0 编译告警检查、JUnit 报告；任何 push / PR 强制跑全量回归（见 [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)）
+- A13 端到端集成测试：完整闭环 + 重启恢复 + 并发防重，5 用例
+- B00 数据与算法评估：只读数据质量审计器、固定评估样本与指标基线（A07 算法未改动），详见 [`docs/B00_DATA_ALGORITHM_EVALUATION.md`](docs/B00_DATA_ALGORITHM_EVALUATION.md)
+- 自动化门禁：14 个 CTest 套件、0 编译告警硬门禁、JUnit 报告；任何 push / PR 强制全量回归（见 [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)）
 
-**仍未实现（页面明确显示「开发中」占位，无假数据）：**
-
-资料采集与解析的界面入口（当前由 API/测试驱动）→ 学习计划（A09）→ 每日学习（A10）→ 题库测试（A11）→ 错题统计（A12）→ 双平台集成验收（A13）。
+**仍未实现（阶段二起）：** 知识点去重聚类、知识关系与 DAG、SM-2 复习引擎、掌握度模型、自适应计划、学习状态识别。
 
 ---
 
@@ -67,10 +64,10 @@
 
 ## 4. 已知限制（如实标注）
 
-- `main` 可用范围为「主题管理 + 底层采集/解析/提取管线 + 知识树人工整理」；采集、解析、提取尚未接入界面，学习计划/每日学习/题库/错题仍未实现。
+- 采集、解析、提取仍是库级管线，未接入「一键采集」界面；用户可通过 API/测试驱动，知识树页面展示已落库的真实数据。
 - 采集目前只覆盖 Wikipedia 公开搜索 API 与文本类页面；非 UTF-8、403/404/429/5xx、空正文会明确失败，不绕过登录墙或访问限制。
-- 规则式 HTML 解析与自研分词在冷门领域可能边界不准；算法输出一律标记为候选，用户确认后才转为已确认，不冒充确定事实。
-- Windows 包由 CI 产出，**尚未在真机上验证**；Windows 侧 UI 行为（DPI、文件对话框、退出清理）计划在 A13 批次人工验证。
+- 规则式 HTML 解析与自研分词在冷门领域边界不准；B00 实测基线 F1=0.2703（见评估文档），算法输出一律标记为候选，用户确认后才转为已确认。
+- Windows 包由 CI 产出，**尚未真机验证**；DPI、文件对话框、退出清理仍需人工验收，不能用 CI 编译通过代替。
 - macOS 包未签名未公证（见 §1.1 的 Gatekeeper 处理方式）。
 - 卸载：删除应用本体 + 删除 §3 数据目录即完全清除。
 

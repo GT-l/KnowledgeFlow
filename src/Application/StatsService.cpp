@@ -43,13 +43,6 @@ domain::AppError StatsService::wrongQuestions(qint64 subjectId,
     return domain::AppError::ok();
 }
 
-domain::AppError StatsService::markResolved(qint64 subjectId, qint64 questionId)
-{
-    // 简单实现：在 memory 中标记 — 不持久化 resolved 状态
-    // 完整实现需要 wrong_questions 表
-    return domain::AppError::ok();
-}
-
 domain::AppError StatsService::summary(qint64 subjectId, domain::StatsSummary *out)
 {
     if (out) *out = domain::StatsSummary();

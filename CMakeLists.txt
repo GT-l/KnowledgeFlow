@@ -39,6 +39,8 @@ add_library(kf_core STATIC
     src/Domain/StudySession.h
     src/Domain/Question.h
     src/Domain/Stats.h
+    src/Domain/Evaluation.h
+    src/Domain/Evaluation.cpp
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -64,6 +66,10 @@ add_library(kf_core STATIC
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
     src/Infrastructure/Database.cpp
+    src/Infrastructure/DataQualityAudit.h
+    src/Infrastructure/DataQualityAudit.cpp
+    src/Infrastructure/EvaluationMetrics.h
+    src/Infrastructure/EvaluationMetrics.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -286,3 +292,13 @@ add_executable(kf_integration_tests
 target_link_libraries(kf_integration_tests PRIVATE kf_core Qt6::Test)
 
 add_test(NAME kf_integration COMMAND kf_integration_tests)
+
+# ---------------------------------------------------------------
+# kf_evaluation_tests：B00 数据与算法评估基线
+# ---------------------------------------------------------------
+add_executable(kf_evaluation_tests
+    src/tests/test_evaluation.cpp
+)
+target_link_libraries(kf_evaluation_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_evaluation COMMAND kf_evaluation_tests)

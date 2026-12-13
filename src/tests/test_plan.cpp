@@ -365,11 +365,20 @@ void TestPlan::planSurvivesRestart()
     const qint64 planId = result.planId;
     const int origTaskCount = result.tasks.size();
 
-    // 模拟重启：关闭并重新打开数据库
+    // 模拟重启：先释放所有持有旧 Database 引用的服务，再关闭并重开数据库。
+    // 否则后续用例会通过悬空引用访问已销毁的连接（实测偶发 SIGSEGV）。
+    m_service.reset();
+    m_knowledge.reset();
+    m_subjects.reset();
+    m_knowledgeRepo.reset();
     m_db->close();
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/plan-test.db")).isOk(),
              "reopen test database must succeed");
+    m_subjects = std::make_unique<application::SubjectService>(*m_db);
+    m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);
+    m_service = std::make_unique<application::StudyPlanService>(*m_db);
+    m_knowledgeRepo = std::make_unique<infra::KnowledgeRepository>(*m_db);
 
     auto newService = std::make_unique<application::StudyPlanService>(*m_db);
     domain::StudyPlan plan;

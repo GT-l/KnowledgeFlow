@@ -220,7 +220,7 @@ const char *const kMigrationV3[] = {
     R"(CREATE INDEX idx_kp_order ON knowledge_points(subject_id, parent_id, sort_order))",
 };
 
-constexpr int kLatestSchemaVersion = 3;
+constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {

@@ -74,15 +74,15 @@
 | A08 | 知识点人工整理与知识树 | 候选确认、编辑、合并、分类、树结构和来源查看 | A02、A07 | 验收通过 |
 | A09 | 学习计划生成 V1 | 学习周期、每日时长、每日上限、任务估时、容量检查、任务分配 | A08 | 验收通过 |
 | A10 | 每日学习与学习记录 | 今日任务、知识详情、开始/完成、耗时和状态持久化 | A09 | 验收通过 |
-| A11 | 题库与随堂测试 V1 | 经过审核的题目模板、单选/多选/判断/填空、作答记录和解析 | A08、A10 | 本地开发完成 |
-| A12 | 错题与基础统计 | 错题本、重复练习、正确率、学习时长、进度统计 | A11 | 未开始 |
-| A13 | 阶段一集成与验收 | 端到端测试、异常测试、数据迁移测试、双平台构建和问题修复 | A00-A12 | 未开始 |
+| A11 | 题库与随堂测试 V1 | 经过审核的题目模板、单选/多选/判断/填空、作答记录和解析 | A08、A10 | 验收通过 |
+| A12 | 错题与基础统计 | 错题本、重复练习、正确率、学习时长、进度统计 | A11 | 验收通过 |
+| A13 | 阶段一集成与验收 | 端到端测试、异常测试、数据迁移测试、双平台构建和问题修复 | A00-A12 | 验收通过 |
 
 ### 阶段二：智能知识体系与自适应学习
 
 | 批次 | 名称 | 主要工作 | 依赖 | 状态 |
 |---|---|---|---|---|
-| B00 | 阶段二数据与算法评估 | 检查阶段一数据质量，建立算法评估样本和指标 | 阶段一验收 | 未开始 |
+| B00 | 阶段二数据与算法评估 | 检查阶段一数据质量，建立算法评估样本和指标 | 阶段一验收 | 验收通过 |
 | B01 | 知识点去重与相似度 | 术语归一、相似度、重复候选、人工合并工作流 | B00 | 未开始 |
 | B02 | 自动分类与聚类 | 文档向量、TF-IDF、聚类、分类置信度、人工确认 | B01 | 未开始 |
 | B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | 未开始 |
@@ -116,26 +116,26 @@
 
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
-- 当前阶段：**阶段一完成** 🎉
-- 当前批次：**A13 端到端集成验收已通过**（commit `61c8db5`）
-- 当前批次状态：**5 用例全过**（完整学习闭环 + 重启恢复 + 并发防重）
-- 已通过批次：A00、A01、A02、A03、A04、A05、A06、A07、A08、A09、A10、A11、A12、**A13**
-- 当前阻塞项：无
-- 最近一次构建结果：**本地成功**（2026-12-13，Qt 6.9.3/macOS arm64，0 error，13/13 测试套件全过）
-- 最近一次测试结果：本地 `ctest --test-dir build` → **13/13 套件全过**（smoke/db/ui/subjects/acquisition/parsing/nlp/knowledge/plan/learning/quiz/stats + kf_integration）
-- 发版能力：**v0.3.0 tag 已推送**（tag v0.3.0 commit 4c23fa0，含 A01-A12 全部核心代码）；A13 commit `61c8db5` 已 push main
-- 最近更新日期：2026-12-13（阶段一 A01-A13 全部完成，v0.3.0 已发版）
+- 当前阶段：**阶段二（B00 已完成，B01 待指令）**
+- 当前批次：**B00 阶段二数据与算法评估**（验收通过，本地门禁）
+- 当前批次状态：**评估基线与数据审计器已交付**，B01 未开始
+- 已通过批次：A00–A13、**B00**
+- 当前阻塞项：无（B00 的 CI 三车道结果待本轮 push 后回填）
+- 最近一次构建结果：**本地成功**（2026-12-13，Qt 6.9.3/macOS arm64，0 warning）
+- 最近一次测试结果：本地 `bash scripts/run_tests.sh` → **14/14 套件全过**（含新增 `kf_evaluation` 7 项；计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 发版能力：**v0.3.0 已发布**（tag commit `4c23fa0`）；A13 与 B00 只 push 未发版
+- 最近更新日期：2026-12-13（B00 评估基线完成，修复 A13 遗留死桩告警）
 
 ### 当前批次详细记录
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | A08 知识点人工整理与知识树（已验收通过） |
-| 前置 | A07 已验收通过（CI run `48799806527` 双平台全绿） |
-| 已完成 | ① Domain `Knowledge.h`（状态枚举/节点/证据值对象）；② 数据库迁移 v3（`sort_order` / `merged_into_id` / 索引）；③ `KnowledgeRepository` 扩展（列表/详情/人工新建/编辑/确认/归档/合并/父子/同级排序/证据联查）；④ `KnowledgeService`（名称唯一、环检测、跨主题拒绝、排序边界）；⑤ `KnowledgePage` 真实知识树 UI（左树右详情、来源证据、全部按钮真实行为）；⑥ `MainWindow`/`main.cpp` 接线替换占位页；⑦ `kf_knowledge` 15 用例 + database/ui 测试同步更新；⑧ CI 门禁改挂 Intel 池并保留 arm64 车道（D30） |
-| 未完成 | A08 未发版（按用户指令只 push 不发包） |
-| 断点 | 无。A09 学习计划生成 V1 待用户指令后开始 |
-| 验证状态 | **已验收**：本地 8/8 套件全过（`kf_knowledge` 15/15）；CI run `48816537307` 三车道（macOS Intel x64 / macOS arm64 / Windows x64）Build + CTest + 打包全 success，产出 `KnowledgeFlow-macos-15-intel-x64`、`KnowledgeFlow-macos-latest-arm64`、`KnowledgeFlow-windows-latest-x64` 三个 artifact |
+| 批次 | B00 阶段二数据与算法评估（本地验收通过） |
+| 前置 | 阶段一 A01–A13 全部验收通过，v0.3.0 已发版 |
+| 已完成 | ① `Domain/Evaluation.h/.cpp`（混淆矩阵与 P/R/F1）；② `Infrastructure/EvaluationMetrics.h/.cpp`（术语 + 证据跨度 ≥80% 重叠匹配）；③ `Infrastructure/DataQualityAudit.h/.cpp`（schema、13 表行数、12 类孤儿、重名、无证据知识点只读审计）；④ `Database::latestSchemaVersion()` 单源；⑤ `kf_evaluation` 测试套件 7 项；⑥ 文档 `docs/B00_DATA_ALGORITHM_EVALUATION.md`；⑦ 修复 A13 遗留 `StatsService::markResolved` 无调用点空实现导致的 `-Wunused-parameter`，删除死桩 |
+| 未完成 | B00 未发版；本机用户库是 schema v1 空库，真实数据质量结论需在业务数据环境补做 |
+| 断点 | 无。B01 知识点去重与相似度待用户指令后开始 |
+| 验证状态 | 本地 `bash scripts/run_tests.sh` 14/14 套件全过、0 warning；`kf_plan` 连续 5 次单跑 12/12 稳定；`kf_evaluation` 基线 `tp=5 fp=19 fn=8 P=0.2083 R=0.3846 F1=0.2703`；CI 三车道待本轮 push 后回填 |
 
 **用户确认记录（2026-12-09）**
 
@@ -165,6 +165,8 @@
 | D31 | （2026-12-12 用户指令「根据文档检查代码、更新主页、建立大厂测试流程，每次大修改后跑测试」）① 按 PRD/ARCH/ENGINEERING_RULES/ACCEPTANCE_TESTS 审查 A00–A08 代码，产出 `docs/CODE_REVIEW_2026-12-12.md`；② 修复 P0「祖先合并进后代形成父子环」（`KnowledgeService::merge` 祖先链拒绝，回归用例先失败后通过）、P1「LanguageDetector 16 位码点与 `0x20000` 恒假比较导致 2 条编译告警」（改完整码点 + UTF-16 代理对，补扩展 B 汉字用例）与 P1「MSVC 下 `QStringLiteral()` 空参 C4003」（改 `QString()`）；③ 新增唯一门禁脚本 `scripts/run_tests.sh`（configure → build → 0-warning → CTest → JUnit/日志），CI 改为所有分支 push + PR + `workflow_dispatch` 触发并上传测试报告，测试规范落 `docs/TEST_AUTOMATION.md`；④ 重写 README 主页至 A08 实际状态。原因=主页与实现脱节、无强制全量回归；影响=Application/Infrastructure/Domain 三处缺陷修复、2 个测试文件、CI 与文档；验证=本地 8/8 套件、98 项 Qt Test 用例全过、0 warning；CI run `48954485543` 首次在 Windows 抓出 C4003 并阻断，修复后 run `48955020537` 三车道全 success；A09 仍未开始 |
 
 | D32 | （2026-12-12 用户指令「总结整理本地项目中的测试文件与测试计划去重优化，然后更新远端仓库」）① 盘点 8 个测试源文件与 8 份 `FINAL_ACCEPTANCE_TEST_*` 文档：无重复测试源文件，5 组语义相近用例因层级/入口不同保留，真实重复只有 `test_nlp` 与 `test_parsing` 的 `newSubject()` SQL；② 抽出 `src/tests/TestSupport.h::insertSubjectRaw()` 共享 helper，两个测试文件保留薄封装；③ 六份重复文档（MATRIX/GAPS/DATA/EXECUTION/PROGRESS/REPORT_TEMPLATE）内容并入唯一 `docs/FINAL_ACCEPTANCE_TEST_PLAN.md` v1.1，原件移入 `~/.Trash/KnowledgeFlow-docs-dedupe-20261212/` 备份；④ 套件计数只在 `TEST_AUTOMATION.md` 维护，`PROJECT_PLAN.md` §5 与 QA 记录改为引用；⑤ `scripts/run_tests.sh` 拒绝仓库外 BUILD_DIR（G-ENG-04 契约），G-PLT-05 已关闭。原因=本地测试计划文档多处口径重复、fixture SQL 重复；影响=2 个测试文件、测试工具头、门禁脚本、4 份文档；验证=全量门禁与 CI 待本轮回填 |
+
+| D33 | （2026-12-13 用户指令「先检查最新的代码和文档充分理解后开始 B 计划」）① 先核对远端/本地最新状态：阶段一 A01–A13 已完成、v0.3.0 已发版、14 个测试文件；发现 §4 批次表 A11–A13 状态陈旧且与 §5 冲突，已修正；② 跑基线门禁发现 `StatsService::markResolved` 无调用点空实现触发 `-Wunused-parameter`，删除死桩（不新增功能）；③ 按批次纪律只启动 B00：新增指标/数据审计/评估套件与文档，**不改动 A07 算法**；④ README、TEST_AUTOMATION 同步到 0.3.0/14 套件。原因=阶段二入口需要可对照的评估基线；影响=Domain/Infrastructure 新增 6 个文件、1 个测试套件、4 份文档、1 处死桩删除与 1 处计划测试悬空引用修复；验证=本地 14/14 套件全过、0 warning，`kf_plan` 连续 5 次稳定，CI 待回填；B01 仍未开始 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -416,6 +418,23 @@
 - 已知风险：① 树视图隐藏 merged 节点但不物理删除，后续 B 批次需评估是否需要回溯视图；② 合并仅迁移证据/关系/子节点并保留目标名称内容，不生成"系统整理文本"摘要；③ Windows 真机 DPI/键盘交互仍按 D1 归 A13 人工验收
 - 是否允许进入下一批次：**是**（双平台门禁已全绿；下一批次 A09 学习计划生成 V1，按批次纪律待用户指令）
 - 用户确认情况：用户指令「判定重复的可删除 / macos runner 怎么了？继续跑 / 验证通过推送」
+
+### [B00] 阶段二数据与算法评估
+
+- 完成日期：2026-12-13
+- 状态：**本地验收通过**（CI 三车道待回填）
+- 实际交付：只读数据质量审计器、术语评估指标（术语 + 证据跨度 ≥80%）、固定样本 `b00-terms-v1`、`kf_evaluation` 测试套件、评估基线文档
+- 新增文件：`src/Domain/Evaluation.h/.cpp`、`src/Infrastructure/EvaluationMetrics.h/.cpp`、`src/Infrastructure/DataQualityAudit.h/.cpp`、`src/tests/test_evaluation.cpp`、`docs/B00_DATA_ALGORITHM_EVALUATION.md`
+- 修改文件：`CMakeLists.txt`、`src/Infrastructure/Database.h/.cpp`（`latestSchemaVersion()` 单源）、`src/Application/StatsService.h/.cpp`（删除无调用点死桩）、`src/tests/test_plan.cpp`（重启用例先释放服务再重开 DB，修复偶发 SIGSEGV）、`README.md`、`docs/TEST_AUTOMATION.md`、`PROJECT_PLAN.md`
+- 数据库迁移：无
+- 接口变化：新增 Domain/Infrastructure 纯评估类；`Database::latestSchemaVersion()` 静态常量；`StatsService::markResolved` 移除（无调用点）
+- 变更原因（D33）：阶段二入口需要可复现的数据质量与算法基线；A13 基线门禁暴露死桩告警
+- 构建命令与结果：`bash scripts/run_tests.sh` → CMake/Ninja 成功，0 warning
+- 测试命令与结果：`bash scripts/run_tests.sh` → 14/14 套件全过；`kf_evaluation` 7 项；基线 `tp=5 fp=19 fn=8 precision=0.2083 recall=0.3846 f1=0.2703`（详见评估文档）
+- 未完成项：真实业务数据审计（本机库是 schema v1 空库）；CI 三车道结果回填；B01 未开始
+- 已知风险：基线 F1 偏低，属 A07 已记录边界；B01/B02 必须同口径对照，禁止改标签凑数
+- 是否允许进入下一批次：**待用户指令**（B01 知识点去重与相似度）
+- 用户确认情况：用户指令「开始 B 计划 / 先检查最新代码和文档充分理解后开始」
 
 ### [QA-2026-12-12] 文档对照审查 + 全量测试门禁（跨批次质量工作）
 

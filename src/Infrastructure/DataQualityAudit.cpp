@@ -1,0 +1,164 @@
+#include "DataQualityAudit.h"
+
+#include <QSqlQuery>
+#include <QString>
+
+#include "Infrastructure/Database.h"
+
+namespace kf
+{
+namespace infra
+{
+
+namespace
+{
+
+int scalarCount(const QSqlDatabase &db, const QString &sql, bool *ok)
+{
+    QSqlQuery q(db);
+    if (!q.exec(sql) || !q.next())
+    {
+        if (ok) *ok = false;
+        return 0;
+    }
+    if (ok) *ok = true;
+    return q.value(0).toInt();
+}
+
+void countTable(const QSqlDatabase &db, const QString &table, DataQualityReport *out, bool *ok)
+{
+    out->rowCounts.insert(table,
+                          scalarCount(db, QStringLiteral("SELECT COUNT(*) FROM ") + table, ok));
+}
+
+void countOrphan(const QSqlDatabase &db, const QString &key, const QString &sql,
+                 DataQualityReport *out, bool *ok)
+{
+    out->orphanCounts.insert(key, scalarCount(db, sql, ok));
+}
+
+} // namespace
+
+domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
+{
+    if (!out)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("data quality audit requires output report"));
+    *out = DataQualityReport();
+    if (!db.isOpen())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("database is not open"));
+
+    out->schemaVersion = db.schemaVersion();
+    const QSqlDatabase connection = db.connection();
+    bool ok = true;
+
+    for (const QString &table : {QStringLiteral("subjects"), QStringLiteral("resources"),
+                                 QStringLiteral("resource_segments"),
+                                 QStringLiteral("knowledge_points"),
+                                 QStringLiteral("knowledge_sources"),
+                                 QStringLiteral("knowledge_relations"),
+                                 QStringLiteral("study_plans"), QStringLiteral("daily_tasks"),
+                                 QStringLiteral("questions"), QStringLiteral("question_records"),
+                                 QStringLiteral("study_records"), QStringLiteral("review_records"),
+                                 QStringLiteral("user_settings")})
+    {
+        countTable(connection, table, out, &ok);
+    }
+
+    countOrphan(connection, QStringLiteral("resources.subject"),
+                QStringLiteral("SELECT COUNT(*) FROM resources r "
+                               "LEFT JOIN subjects s ON s.id=r.subject_id "
+                               "WHERE s.id IS NULL"), out, &ok);
+    countOrphan(connection, QStringLiteral("segments.resource"),
+                QStringLiteral("SELECT COUNT(*) FROM resource_segments sg "
+                               "LEFT JOIN resources r ON r.id=sg.resource_id "
+                               "WHERE r.id IS NULL"), out, &ok);
+    countOrphan(connection, QStringLiteral("knowledge.subject"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_points k "
+                               "LEFT JOIN subjects s ON s.id=k.subject_id "
+                               "WHERE s.id IS NULL"), out, &ok);
+    countOrphan(connection, QStringLiteral("knowledge.parent"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_points k "
+                               "WHERE k.parent_id IS NOT NULL AND k.parent_id<>0 "
+                               "AND k.parent_id NOT IN (SELECT id FROM knowledge_points)"),
+                out, &ok);
+    countOrphan(connection, QStringLiteral("evidence.knowledge"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_sources ks "
+                               "LEFT JOIN knowledge_points k ON k.id=ks.knowledge_id "
+                               "WHERE k.id IS NULL"), out, &ok);
+    countOrphan(connection, QStringLiteral("evidence.resource"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_sources ks "
+                               "WHERE ks.resource_id>0 AND ks.resource_id "
+                               "NOT IN (SELECT id FROM resources)"), out, &ok);
+    countOrphan(connection, QStringLiteral("relations.source"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_relations kr "
+                               "WHERE kr.source_knowledge_id NOT IN "
+                               "(SELECT id FROM knowledge_points)"), out, &ok);
+    countOrphan(connection, QStringLiteral("relations.target"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_relations kr "
+                               "WHERE kr.target_knowledge_id NOT IN "
+                               "(SELECT id FROM knowledge_points)"), out, &ok);
+    countOrphan(connection, QStringLiteral("tasks.plan"),
+                QStringLiteral("SELECT COUNT(*) FROM daily_tasks t "
+                               "WHERE t.plan_id NOT IN (SELECT id FROM study_plans)"), out, &ok);
+    countOrphan(connection, QStringLiteral("questions.subject"),
+                QStringLiteral("SELECT COUNT(*) FROM questions q "
+                               "WHERE q.subject_id NOT IN (SELECT id FROM subjects)"), out, &ok);
+    countOrphan(connection, QStringLiteral("records.question"),
+                QStringLiteral("SELECT COUNT(*) FROM question_records qr "
+                               "WHERE qr.question_id NOT IN (SELECT id FROM questions)"), out, &ok);
+    countOrphan(connection, QStringLiteral("study.knowledge"),
+                QStringLiteral("SELECT COUNT(*) FROM study_records sr "
+                               "WHERE sr.knowledge_id NOT IN "
+                               "(SELECT id FROM knowledge_points)"), out, &ok);
+    countOrphan(connection, QStringLiteral("review.knowledge"),
+                QStringLiteral("SELECT COUNT(*) FROM review_records rr "
+                               "WHERE rr.knowledge_id NOT IN "
+                               "(SELECT id FROM knowledge_points)"), out, &ok);
+
+    out->pointsWithoutEvidence = scalarCount(
+        connection,
+        QStringLiteral("SELECT COUNT(*) FROM knowledge_points k WHERE NOT EXISTS "
+                       "(SELECT 1 FROM knowledge_sources ks WHERE ks.knowledge_id=k.id)"),
+        &ok);
+    out->duplicateSubjectNames = scalarCount(
+        connection,
+        QStringLiteral("SELECT COUNT(*) FROM (SELECT name FROM subjects "
+                       "GROUP BY name HAVING COUNT(*)>1)"), &ok);
+    out->duplicateKnowledgeNames = scalarCount(
+        connection,
+        QStringLiteral("SELECT COUNT(*) FROM (SELECT subject_id,name FROM knowledge_points "
+                       "GROUP BY subject_id,name HAVING COUNT(*)>1)"), &ok);
+    out->emptyResources = scalarCount(
+        connection,
+        QStringLiteral("SELECT COUNT(*) FROM resources WHERE TRIM(COALESCE(content,''))=''"),
+        &ok);
+
+    if (!ok)
+    {
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("data quality audit query failed"));
+    }
+
+    if (out->schemaVersion != Database::latestSchemaVersion())
+        out->issues.append(QStringLiteral("schema version %1 != %2")
+                               .arg(out->schemaVersion)
+                               .arg(Database::latestSchemaVersion()));
+    for (auto it = out->orphanCounts.constBegin(); it != out->orphanCounts.constEnd(); ++it)
+    {
+        if (it.value() > 0)
+            out->issues.append(QStringLiteral("orphan %1=%2").arg(it.key()).arg(it.value()));
+    }
+    if (out->duplicateSubjectNames > 0)
+        out->issues.append(QStringLiteral("duplicate subject names=%1")
+                               .arg(out->duplicateSubjectNames));
+    if (out->duplicateKnowledgeNames > 0)
+        out->issues.append(QStringLiteral("duplicate knowledge names=%1")
+                               .arg(out->duplicateKnowledgeNames));
+
+    return domain::AppError::ok();
+}
+
+} // namespace infra
+} // namespace kf

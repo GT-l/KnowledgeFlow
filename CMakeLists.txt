@@ -492,3 +492,13 @@ add_executable(kf_analysis_tests
 target_link_libraries(kf_analysis_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 
 add_test(NAME kf_analysis COMMAND kf_analysis_tests)
+
+# ---------------------------------------------------------------
+# kf_integration_phase2_tests：B11 阶段二整阶段集成（全链路 / 级联 / 隔离 / 重开）
+# ---------------------------------------------------------------
+add_executable(kf_integration_phase2_tests
+    src/tests/test_integration_phase2.cpp
+)
+target_link_libraries(kf_integration_phase2_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_integration_phase2 COMMAND kf_integration_phase2_tests)

@@ -120,7 +120,7 @@
 
 | 批次 | 名称 | 覆盖发现 | 依赖 | 状态 |
 |---|---|---|---|---|
-| FIX-01 | P0 语义与契约整改 | F-01 F-02 F-03 F-04 F-05 F-06 F-43 | 审查报告 | 待验收（本地 15/15、0 warning；CI 待回填） |
+| FIX-01 | P0 语义与契约整改 | F-01 F-02 F-03 F-04 F-05 F-06 F-43 | 审查报告 | **验收通过**（本地 15/15、0 warning；CI run `49198847336` 三车道全 success） |
 | FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | 未开始 |
 | FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | 未开始 |
 | FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | 未开始 |
@@ -132,24 +132,24 @@
 
 - 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
 - 当前批次：**FIX-01 P0 语义与契约整改**（F-01 F-02 F-03 F-04 F-05 F-06 F-43）
-- 当前批次状态：**待验收**（本地 15/15 套件、0 warning、186 项用例全过；CI 三车道结果待回填）
+- 当前批次状态：**验收通过**（本地 15/15 套件、0 warning、186 项用例全过；CI run `49198847336` 三车道 Build + CTest + 打包全 success）
 - 已通过批次：A00–A13、**B00**、**B01**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:\KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁）
 - 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 12.34s；FIX-01 后 186 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
 - 发版能力：**v0.3.0 已发布**（tag commit `4c23fa0`）；A13/B00/B01 只 push 未发版（本轮按用户指令不做发版）
-- 最近更新日期：2026-12-14（FIX-01 实现完成：本地门禁 15/15、0 warning、186 项用例；schema 升到 v5；CI 待回填）
+- 最近更新日期：2026-12-14（**FIX-01 验收通过**：本地 15/15、0 warning、186 项用例；CI run `49198847336` 三车道全 success；schema 升到 v5；下一批 FIX-02）
 
 ### 当前批次详细记录
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | FIX-01 P0 语义与契约整改（待验收） |
+| 批次 | FIX-01 P0 语义与契约整改（验收通过） |
 | 前置 | B01 已验收（CI run `49188063642` 三车道全 success）；阶段一 A01–A13 完成，v0.3.0 已发版 |
 | 已完成 | ① F-01/F-43：`Domain/Question.h` 新增 `VerificationStatus` 枚举与 toString/fromString/normalize（单一词表来源），仓储空状态落 `draft`，Service 校验非法值；② F-02：`QuizService::checkAnswer` 改为 JSON 契约评分（Single/Multiple/TrueFalse/FillBlank），数据损坏 → ParseError、用户作答非法 → InvalidArgument，不再退化为判错；③ F-03：`LearningService::abandonTask` 拒绝已完成任务、错误码不再吞、状态与记录同事务；④ F-04：schema v5（study_plans 用户设置 + knowledge_points 审核痕迹）、regenerate 排除已完成知识点、skippedCount 非负、extendedDays 用 ceil、用户配置读回；⑤ F-05：`edit()` 拒绝 archived、`updateNode()` 不再改写 review_status/source_type；⑥ F-06：`confirm()` 不再写 confidence=1，改为 reviewed_at/reviewed_by，界面分两行显示；⑦ 新增 23 项回归用例（163 → 186） |
-| 未完成 | 本地门禁已全绿，**CI 三车道结果待回填**；FIX-02~FIX-05 未开始；B01 未发版（按用户指令只 push 不发包） |
-| 断点 | 无。CI 全绿后进入 FIX-02（F-07 F-08 F-09 F-10 F-12） |
-| 验证状态 | 本地 `BUILD_DIR=build-fix01 bash scripts/run_tests.sh` → **15/15 套件全过、0 warning**（Total Test time 12.34s；186 项 Qt Test 用例：quiz 24 / knowledge 19 / plan 16 / database 15 / learning 14 / dedup 10 / 其余不变）；schema 版本 4→5（`kf_database::v4DatabaseIsUpgradedToV5`、`v5ColumnsCarryPlanSettingsAndReviewMarks` 覆盖）；CI 三车道待回填 |
+| 未完成 | FIX-02~FIX-05 未开始；B02 及之后未开始；本轮只 push 不发包（按用户指令） |
+| 断点 | 无。下一批 FIX-02（F-07 F-08 F-09 F-10 F-12） |
+| 验证状态 | 本地 `BUILD_DIR=build-fix01 bash scripts/run_tests.sh` → **15/15 套件全过、0 warning**（Total Test time 12.34s；186 项 Qt Test 用例：quiz 24 / knowledge 19 / plan 16 / database 15 / learning 14 / dedup 10 / 其余不变）；schema 版本 4→5（`kf_database::v4DatabaseIsUpgradedToV5`、`v5ColumnsCarryPlanSettingsAndReviewMarks` 覆盖）；CI run `49198847336` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）Build + CTest + 打包全 success |
 
 **用户确认记录（2026-12-09）**
 
@@ -537,7 +537,7 @@
 ### [FIX-01] P0 语义与契约整改（F-01 F-02 F-03 F-04 F-05 F-06 F-43）
 
 - 完成日期：2026-12-14
-- 状态：**待验收**（本地 15/15 套件全过、0 warning、186 项用例；CI 三车道待回填）
+- 状态：**验收通过**（本地 15/15 套件全过、0 warning、186 项用例；CI run `49198847336` 三车道全 success）
 - 实际交付：
   - **F-01 + F-43（审核状态词表三处不一致）**：`src/Domain/Question.h` 新增 `enum class VerificationStatus{Draft,PendingReview,Verified,Disabled}` 与 `verificationStatusToString/fromString/Normalize/Label`（非法值返回 false，**不静默回落**）；`QuestionRepository::createQuestion/updateQuestion` 空状态落 `draft`（不再默认 `verified`），非法词表值 → `InvalidArgument`；`QuizService::createQuestion` 校验「空→draft、仅显式 verified 才保留」；schema CHECK 词表与 Domain 注释统一为 `draft/pending_review/verified/disabled`。
   - **F-02（JSON 答案契约被纯文本比较）**：`QuizService::checkAnswer` 改为按 JSON 解析评分（Single 下标 / Multiple 下标集合 / TrueFalse 布尔 / FillBlank 规范化文本）；**题目数据不可解析 → `ParseError`**，**用户作答格式非法（下标越界/非数字/非布尔）→ `InvalidArgument`**，一律不退化为「判错」、不落记录；作答格式写入 Domain 契约注释；`test_quiz` / `test_integration` / `test_stats` 题目数据全量迁 JSON。
@@ -551,9 +551,9 @@
 - 接口变化：`QuizService::checkAnswer` 签名改为 `AppError checkAnswer(const Question&, const QString&, bool*)`；新增 `domain::VerificationStatus` 与转换函数；`StudyPlanService` 结果结构新增 `preservedCompletedCount`；`domain::KnowledgeNode` 新增 `reviewedAt/reviewedBy`
 - 构建命令与结果：`cd K:/KnowledgeFlow && PATH=/c/msys64/ucrt64/bin:$PATH BUILD_DIR=build-fix01 bash scripts/run_tests.sh` → 配置/构建成功，**0 warning**（warnings.txt 0 字节）
 - 测试命令与结果：同一脚本内 `ctest --output-on-failure` → **15/15 套件全过、0 failed**（Total Test time 12.34s）；Qt Test 明细 **186 项**（原 163，+23）：quiz 24 / knowledge 19 / plan 16 / database 15 / learning 14 / dedup 10，其余不变
-- 未完成项：CI 三车道结果未回填；FIX-02~FIX-05 未开始；B02 及之后批次未开始
+- 未完成项：FIX-02~FIX-05 未开始；B02 及之后批次未开始；本轮只 push 不发包
 - 已知风险：① 本地 Qt 为 **6.9.1**（CI 为 6.9.3），小版本差异未覆盖；② F-05 的取舍——编辑候选时 `KnowledgeService::edit()` 会**显式**调用一次 `confirm()`（状态迁移统一走显式确认动作），若要求「编辑永不改变状态」需同步调整既有断言；③ 题目答案 JSON 契约变更后，**任何按纯文本写 answerData 的外部调用方都会拿到 ParseError**（这是有意的显式失败，不是回归）；④ 本批未覆盖 F-11~F-43 中的事务、错误吞掉与性能类问题
-- 是否允许进入下一批次：**否**（按 D37 纪律，CI 三车道未全绿前不进入 FIX-02）
+- 是否允许进入下一批次：**是**（CI run `49198847336` 三车道全 success，按 D37 进入 FIX-02）
 - 用户确认情况：**D37**（2026-12-14 用户指令「根据优化建议修改，同时推进项目到 C 阶段结束，每一个小阶段结束都要推送到 GitHub 的 CI 做编译，以及集成测试…」）
 
 ## 8. 进入下一批次的规则

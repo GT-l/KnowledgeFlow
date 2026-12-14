@@ -371,7 +371,7 @@
 | PLAT-010 DMG 安装 / Gatekeeper / 应用目录运行 | P1 | mac | 待补测 |
 | PLAT-011 文件访问权限 / Retina / 深色模式 | P1 | mac | 待补测 |
 | PLAT-012 退出清理 / 应用升级 / 数据目录权限 | P1 | mac | 待补测 |
-| PLAT-013 三车道 CI 编译 + CTest | P0 | 全部 | 部分（B01 验收 run 49188063642 全 success；FIX-01 待回填） |
+| PLAT-013 三车道 CI 编译 + CTest | P0 | 全部 | 部分（FIX-01 验收 run 49198847336 三车道全 success；B01 run 49188063642 亦全 success） |
 
 ## 19. 性能与稳定性（PERF）
 

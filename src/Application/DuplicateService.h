@@ -37,7 +37,6 @@ public:
     domain::AppError accept(qint64 candidateId, qint64 *mergedIntoId = nullptr);
 
 private:
-    infra::Database &m_db;
     infra::KnowledgeRepository m_knowledgeRepo;
     infra::DuplicateRepository m_duplicates;
     KnowledgeService m_knowledge;

@@ -8,8 +8,7 @@ namespace application
 {
 
 DuplicateService::DuplicateService(infra::Database &db)
-    : m_db(db)
-    , m_knowledgeRepo(db)
+    : m_knowledgeRepo(db)
     , m_duplicates(db)
     , m_knowledge(db)
 {

@@ -179,10 +179,10 @@
 | 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
 |---|---|---|---|---|---|---|
 | DEDUP-001 完全相同知识点 | P1 | L2 | 判为重复候选 | 已覆盖 | kf_dedup::detectorFindsExactAndNearDuplicates |
-| DEDUP-002 仅大小写不同 | P2 | L2 | 归一后等价 | 已覆盖 | kf_dedup::normalizationFoldsCaseWidthAndAliases |
-| DEDUP-003 中英文术语差异 / 同义词 | P2 | L2 | 归一折叠别名 | 部分 | kf_dedup::normalizationFoldsCaseWidthAndAliases |
-| DEDUP-004 近似表达与相似度阈值边界 | P1 | L2 | 阈值与上限生效 | 已覆盖 | kf_dedup::detectorRespectsThresholdAndCaps / similarityIsSymmetricAndBounded |
-| DEDUP-005 不同含义但关键词相同 | P1 | L2 | 不得判为重复 | 部分 | kf_dedup::detectorRespectsThresholdAndCaps（仅差符号反例待 FIX-02 F-07 补齐） |
+| DEDUP-002 仅大小写不同 | P2 | L2 | 归一后等价 | 已覆盖 | kf_dedup::normalizationFoldsCaseWidthAndAliases / symbolBearingTermsAreNotCollapsed |
+| DEDUP-003 中英文术语差异 / 同义词 | P2 | L2 | 归一折叠别名 | 已覆盖 | kf_dedup::normalizationFoldsCaseWidthAndAliases / symbolAliasPairIsStillSimilar（并发→多线程） |
+| DEDUP-004 近似表达与相似度阈值边界 | P1 | L2 | 阈值与上限生效 | 已覆盖 | kf_dedup::detectorRespectsThresholdAndCaps / similarityIsSymmetricAndBounded / symbolBearingTermsAreNotCollapsed |
+| DEDUP-005 不同含义但关键词相同 | P1 | L2 | 不得判为重复 | 已覆盖 | kf_dedup::symbolBearingTermsAreNotCollapsed（C++/C、C#/C、F#/F、.NET/NET、互斥锁/数据竞争 均低于阈值） |
 | DEDUP-006 多候选冲突 | P1 | L2 | 限流生效 | 部分 | kf_dedup::detectorRespectsThresholdAndCaps（双向限流待 FIX-04 F-20） |
 | DEDUP-007 自动分类置信度 / 用户纠正 | P1 | L2 | — | 待实现 | B02 |
 | DEDUP-008 包含 / 前置 / 后续 / 对比 / 应用关系 | P1 | L2 | — | 待实现 | B03 |
@@ -191,7 +191,7 @@
 | DEDUP-011 DAG 拓扑排序 | P0 | L2 | — | 待实现 | B04 |
 | DEDUP-012 孤立节点 / 多依赖路径 | P2 | L2 | — | 待实现 | B04 |
 | DEDUP-013 节点删除后关系清理 | P1 | L2 | 无悬空引用 | 部分 | kf_knowledge::mergeCombinesEvidenceAndMarksSource |
-| DEDUP-014 真实知识数据中的关系正确性 | P0 | L2 | 与 B00 基线对照 | 部分 | kf_dedup::b00SampleReportsBaselineComparison |
+| DEDUP-014 真实知识数据中的关系正确性 | P0 | L2 | 与 B00 基线对照 | 已覆盖 | kf_dedup::b00SampleReportsBaselineComparison（FIX-02 后：基线 F1=0.2703 未变；去重对照 4/18/9 → F1=0.2286） |
 
 ## 8. 学习计划生成（PLAN）— A09 已实现（UI 仍为占位页）；FIX-01 补用户配置持久化
 
@@ -428,8 +428,8 @@
 
 | 状态 | 数量 | 说明 |
 |---|---:|---|
-| 已覆盖 | 106 | 有真实断言，且在 FIX-01 整改后的当前提交实测通过 |
-| 部分 | 39 | 功能已实现但验收子项不全（如组卷确定性、B06/B07 未交付） |
+| 已覆盖 | 109 | 有真实断言，且在 FIX-02 整改后的当前提交实测通过 |
+| 部分 | 36 | 功能已实现但验收子项不全（如组卷确定性、B06/B07 未交付） |
 | 待补测 | 95 | 功能已实现、无自动化测试（含带括号说明的行） |
 | 待实现 | 63 | 对应批次未交付（B02–B12、C00–C10 及 E2E 剩余旅程） |
 | N/A | 2 | LLM 模块、E2E-009 等当前无实现且不引入 |

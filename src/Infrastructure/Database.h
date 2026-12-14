@@ -2,6 +2,7 @@
 
 #include <QSqlDatabase>
 #include <QString>
+#include <QStringList>
 #include "Domain/AppError.h"
 
 class QSqlQuery;
@@ -20,7 +21,9 @@ using domain::ErrorCode;
  * 设计约定（ARCHITECTURE §7 + ENGINEERING_RULES §3）：
  *  - 使用具名连接（非默认连接），禁止裸 QSqlDatabase::database() 拿默认连接。
  *  - 线程归属规则：A02 仅主线程使用；A05 起后台任务必须用各自线程的连接
- *    （届时增加 acquireForCurrentThread()），不跨线程共享同一连接。
+ *    （acquireForCurrentThread()），不跨线程共享同一连接。
+ *  - FIX-02 F-08：连接名带数据库实例标识（每次 open 递增），换库必然换名；
+ *    close() 注销本实例的全部线程私有连接，线程也可显式调用 releaseThreadConnection()。
  *  - 迁移使用 PRAGMA user_version 单调递增；程序遇到比自身新的库版本时报错退出，
  *    不静默降级。迁移在事务内执行，失败即回滚并向上返回错误。
  *  - 打开时统一设置 foreign_keys=ON、journal_mode=WAL、busy_timeout。
@@ -51,6 +54,14 @@ public:
     /// 禁止跨线程共享 connection()；本方法按需创建并缓存线程局部连接。
     QSqlDatabase acquireForCurrentThread() const;
 
+    /// FIX-02 F-08：线程退出前显式释放「当前线程」的私有连接。
+    /// close() 会注销本实例的全部线程私有连接；线程自己先退出时调用本方法更及时，
+    /// 避免 Windows 上已关闭的连接继续占用 -wal/-shm 文件。
+    void releaseThreadConnection();
+
+    /// FIX-02 F-08：本实例的线程私有连接名（诊断/测试用；close() 后应为空）。
+    QStringList threadConnectionNames() const;
+
     /// 用户数据库默认位置：<dataDir>/knowledgeflow.db（测试用 override 根目录隔离）。
     static QString defaultDatabasePath();
 
@@ -60,7 +71,14 @@ public:
 private:
     AppError applyMigrations();
 
-    QString m_connectionName;
+    /// FIX-02 F-08：线程私有连接名（主连接名 + 实例 ID + 线程标识）。
+    QString threadConnectionName() const;
+    /// FIX-02 F-08：注销本实例的全部线程私有连接。
+    void releaseAllThreadConnections();
+
+    QString m_connectionName;  // 基础连接名（构造参数）
+    QString m_activeName;      // 实际 Qt 连接名（基础名 + 实例 ID）
+    quint64 m_instanceId = 0;  // 数据库实例标识：每次 open 递增，保证换库必然换名
     QString m_path;
     bool m_open = false;
 };

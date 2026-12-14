@@ -33,6 +33,8 @@ private slots:
     void v5ColumnsCarryPlanSettingsAndReviewMarks();
     void v1DatabaseIsUpgradedToV5();
     void v4DatabaseIsUpgradedToV5();
+    void threadConnectionIsReleasedOnCloseAndNotReusedAcrossDatabases();
+    void threadConnectionCanBeReleasedExplicitly();
 
 private:
     QString dbPath() { return m_dir.path() + QStringLiteral("/test-%1.db").arg(m_seq++); }
@@ -194,6 +196,86 @@ void TestDatabase::deleteCascadesChildren()
     QVERIFY(q.exec(QStringLiteral("SELECT count(*) FROM resources")));
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toInt(), 0); // 子表级联清理，无孤儿
+}
+
+void TestDatabase::threadConnectionIsReleasedOnCloseAndNotReusedAcrossDatabases()
+{
+    // FIX-02 F-08：close() 必须注销线程私有连接，连接名必须带数据库实例标识。
+    // 旧实现线程连接一旦建立就永不注销：close() → open 另一个库后，
+    // 线程私有连接仍指向旧库（读回旧数据），Windows 上还会占住 -wal/-shm 文件。
+    const QString pathA = dbPath();
+    const QString pathB = dbPath();
+    infra::Database db;
+
+    QVERIFY(db.open(pathA).isOk());
+    QStringList threadNames;
+    {
+        QSqlDatabase conn = db.acquireForCurrentThread();
+        QVERIFY(conn.isValid());
+        QVERIFY(conn.isOpen());
+        threadNames = db.threadConnectionNames();
+        QCOMPARE(threadNames.size(), 1);
+
+        QSqlQuery q(conn);
+        QVERIFY(q.prepare(QStringLiteral(
+            "INSERT INTO user_settings (key,value) VALUES ('f08','42')")));
+        QVERIFY2(q.exec(), qPrintable(q.lastError().text()));
+    } // 线程私有连接句柄出作用域（模拟线程结束）
+
+    db.close();
+    // close() 之后不得残留线程私有连接
+    QVERIFY(db.threadConnectionNames().isEmpty());
+    const QStringList remaining = QSqlDatabase::connectionNames();
+    for (const QString &name : threadNames)
+        QVERIFY2(!remaining.contains(name), qPrintable(name));
+
+    // 换库重开：线程私有连接必须指向新库，不能读回旧库的数据
+    QVERIFY(db.open(pathB).isOk());
+    QVERIFY(db.threadConnectionNames().isEmpty()); // 新实例还没有线程连接
+    {
+        QSqlDatabase conn = db.acquireForCurrentThread();
+        QVERIFY(conn.isValid());
+        QVERIFY(conn.isOpen());
+        const QStringList current = db.threadConnectionNames();
+        QCOMPARE(current.size(), 1);
+        QVERIFY2(current.first() != threadNames.first(), qPrintable(current.first()));
+
+        QSqlQuery q(conn);
+        QVERIFY(q.prepare(QStringLiteral(
+            "INSERT INTO user_settings (key,value) VALUES ('f08','99')")));
+        QVERIFY2(q.exec(), qPrintable(q.lastError().text()));
+        QVERIFY(q.prepare(QStringLiteral(
+            "SELECT value FROM user_settings WHERE key='f08'")));
+        QVERIFY(q.exec() && q.next());
+        QCOMPARE(q.value(0).toString(), QStringLiteral("99")); // 新库的新值，不是旧库的 42
+    }
+    db.close();
+    QVERIFY(db.threadConnectionNames().isEmpty());
+}
+
+void TestDatabase::threadConnectionCanBeReleasedExplicitly()
+{
+    // FIX-02 F-08：线程退出前可显式释放自己的私有连接（RAII 之外的显式入口）。
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    {
+        QSqlDatabase conn = db.acquireForCurrentThread();
+        QVERIFY(conn.isValid());
+        QVERIFY(conn.isOpen());
+    }
+    QCOMPARE(db.threadConnectionNames().size(), 1);
+
+    db.releaseThreadConnection();
+    QVERIFY(db.threadConnectionNames().isEmpty());
+
+    // 释放后可以重新获取一条新的线程连接
+    {
+        QSqlDatabase conn = db.acquireForCurrentThread();
+        QVERIFY(conn.isValid());
+        QVERIFY(conn.isOpen());
+    }
+    QCOMPARE(db.threadConnectionNames().size(), 1);
+    db.close();
 }
 
 void TestDatabase::newerSchemaVersionRejected()

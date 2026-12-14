@@ -106,7 +106,9 @@ QList<domain::TermScore> TextRankTermExtractor::extract(
         domain::TermScore score;
         score.term = term;
         score.textRank = scoresMap.value(term);
-        score.score = (maxScore > 0.0) ? score.textRank / maxScore : 0.0;
+        // FIX-02 F-12：额外暴露归一化分（原始 PR 值量级 1e-4，不能直接参与加权）。
+        score.textRankNormalized = (maxScore > 0.0) ? score.textRank / maxScore : 0.0;
+        score.score = score.textRankNormalized;
         score.termFrequency = tf;
         score.documentFrequency = df;
         score.algorithm = name();

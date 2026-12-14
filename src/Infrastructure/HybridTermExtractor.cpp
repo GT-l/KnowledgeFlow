@@ -19,7 +19,8 @@ QString HybridTermExtractor::name() const
 
 QString HybridTermExtractor::version() const
 {
-    return QStringLiteral("1.0.0");
+    // FIX-02 F-12：评分口径改为「归一化分加权 + 最终归一到 [0,1]」，语义变化 → 主版本升级。
+    return QStringLiteral("2.0.0");
 }
 
 QList<domain::TermScore> HybridTermExtractor::extract(
@@ -41,6 +42,7 @@ QList<domain::TermScore> HybridTermExtractor::extract(
             continue;
         }
         it->textRank = score.textRank;
+        it->textRankNormalized = score.textRankNormalized;
     }
 
     double weightTfidf = options.tfidfWeight;
@@ -71,12 +73,35 @@ QList<domain::TermScore> HybridTermExtractor::extract(
     for (auto it = merged.constBegin(); it != merged.constEnd(); ++it)
     {
         domain::TermScore score = it.value();
-        score.score = weightTfidf * score.tfidf + weightTextRank * score.textRank;
+        // FIX-02 F-12：用两个子提取器的**归一化分**加权。
+        // 旧实现取原始分：TF-IDF 量级 1~10、TextRank PR 值量级 1e-4，
+        // TextRank 项被淹没两个数量级，混合评分退化成纯 TF-IDF。
+        score.score = weightTfidf * score.tfidfNormalized
+                    + weightTextRank * score.textRankNormalized;
         score.algorithm = name();
         score.algorithmVersion = version();
-        if (score.score < options.minScore)
-            continue;
         scores.append(score);
+    }
+
+    // FIX-02 F-12：最终分数归一到 [0,1]（最高分 = 1），与 confidence 口径一致。
+    // 归一化是等比缩放，不改变排序。
+    double maxScore = 0.0;
+    for (const domain::TermScore &score : scores)
+        maxScore = qMax(maxScore, score.score);
+    if (maxScore > 0.0)
+    {
+        for (domain::TermScore &score : scores)
+            score.score = score.score / maxScore;
+    }
+
+    // minScore 过滤放在归一化之后：过滤口径与对外分数（0~1）一致。
+    if (options.minScore > 0.0)
+    {
+        QList<domain::TermScore> kept;
+        for (const domain::TermScore &score : scores)
+            if (score.score >= options.minScore)
+                kept.append(score);
+        scores = kept;
     }
 
     std::sort(scores.begin(), scores.end(),

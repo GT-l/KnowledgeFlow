@@ -35,6 +35,7 @@ private slots:
     void confirmProtectsFromAlgorithmRerun();
     void editPersistsAndProtectsUserResult();
     void mergeCombinesEvidenceAndMarksSource();
+    void mergeKeepsRelationConfidenceAndSource();
     void mergeIntoDescendantRejected();
     void archiveIsProtectedAndHiddenFromTree();
     void editArchivedRejectedKeepsArchivedStatus();
@@ -267,6 +268,56 @@ void TestKnowledge::mergeCombinesEvidenceAndMarksSource()
         if (n.id == source)
             hidden = false;
     QVERIFY(hidden); // 已合并节点不出现在树中
+}
+
+void TestKnowledge::mergeKeepsRelationConfidenceAndSource()
+{
+    // FIX-02 F-09：合并知识点时迁移关系必须保留原 confidence / source_type。
+    // 旧实现 SELECT 只取三列并硬编码 confidence=0 / source_type='user'，
+    // 算法推断关系的置信度与来源在合并后被静默清零且不可恢复。
+    const qint64 subject = newSubject(QStringLiteral("合并关系元数据主题"));
+    const qint64 source = insertCandidate(subject, QStringLiteral("关系来源知识点"), {},
+                                          QStringLiteral("来源证据"));
+    const qint64 target = insertCandidate(subject, QStringLiteral("关系目标知识点"), {},
+                                          QStringLiteral("目标证据"));
+    const qint64 other = insertCandidate(subject, QStringLiteral("关系第三方知识点"), {},
+                                         QStringLiteral("第三方证据"));
+    QVERIFY(source > 0 && target > 0 && other > 0);
+
+    QSqlQuery rel(m_db->connection());
+    rel.prepare(QStringLiteral(
+        "INSERT INTO knowledge_relations "
+        "(source_knowledge_id,target_knowledge_id,relation_type,confidence,source_type,review_status) "
+        "VALUES (:s,:t,'related_to',0.82,'auto','confirmed')"));
+    rel.bindValue(QStringLiteral(":s"), source);
+    rel.bindValue(QStringLiteral(":t"), other);
+    QVERIFY2(rel.exec(), qPrintable(rel.lastError().text()));
+
+    QVERIFY(m_service->merge(source, target).isOk());
+
+    // 关系必须迁到目标知识点，且 confidence / source_type 与合并前一致
+    QSqlQuery check(m_db->connection());
+    check.prepare(QStringLiteral(
+        "SELECT source_knowledge_id,target_knowledge_id,confidence,source_type,review_status "
+        "FROM knowledge_relations WHERE relation_type='related_to'"));
+    QVERIFY(check.exec());
+    QVERIFY(check.next());
+    QCOMPARE(check.value(0).toLongLong(), target);
+    QCOMPARE(check.value(1).toLongLong(), other);
+    QCOMPARE(check.value(2).toDouble(), 0.82);
+    QCOMPARE(check.value(3).toString(), QStringLiteral("auto"));
+    // 算法来源的关系迁为待复核，但置信度与来源不得丢失
+    QCOMPARE(check.value(4).toString(), QStringLiteral("pending"));
+    QVERIFY(!check.next()); // 关系行数守恒：迁移后仍然只有 1 行
+
+    // 来源节点上不得残留关系
+    QSqlQuery left(m_db->connection());
+    left.prepare(QStringLiteral(
+        "SELECT count(*) FROM knowledge_relations "
+        "WHERE source_knowledge_id=:s OR target_knowledge_id=:s"));
+    left.bindValue(QStringLiteral(":s"), source);
+    QVERIFY(left.exec() && left.next());
+    QCOMPARE(left.value(0).toInt(), 0);
 }
 
 void TestKnowledge::mergeIntoDescendantRejected()

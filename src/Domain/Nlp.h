@@ -106,8 +106,12 @@ struct TermScore
 {
     QString term;
     double score = 0.0;   // 混合评分（0~1，归一化后）
-    double tfidf = 0.0;   // 原始 TF-IDF 分数
-    double textRank = 0.0;// 原始 TextRank 分数
+    double tfidf = 0.0;   // 原始 TF-IDF 分数（量级 1~10）
+    double textRank = 0.0;// 原始 TextRank 分数（PR 值，量级 1e-4）
+    // FIX-02 F-12：两个子提取器额外暴露归一化分，混合层必须用归一化值加权，
+    // 否则 TextRank 项比 TF-IDF 项小 2~3 个数量级，混合评分退化为纯 TF-IDF。
+    double tfidfNormalized = 0.0;    // TF-IDF 归一化分（0~1）
+    double textRankNormalized = 0.0; // TextRank 归一化分（0~1）
     int termFrequency = 0;
     int documentFrequency = 0;
     QString algorithm;         // 算法名

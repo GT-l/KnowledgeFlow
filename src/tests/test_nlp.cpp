@@ -44,6 +44,7 @@ private slots:
     void tfidfRankingIsReproducible();
     void textRankRankingIsReproducible();
     void hybridRankingIsReproducible();
+    void hybridScoreIsNormalizedToUnitRange();
     void compoundDiscoveryFindsDomainTerm();
     void phraseGarbageIsRejected();
 
@@ -333,6 +334,68 @@ void TestNlp::hybridRankingIsReproducible()
     QVERIFY(terms.contains(QStringLiteral("mutex")));
     // 只出现一次的词按 minTermFrequency 被过滤
     QVERIFY(!terms.contains(QStringLiteral("线程")));
+}
+
+void TestNlp::hybridScoreIsNormalizedToUnitRange()
+{
+    // FIX-02 F-12：混合评分必须用两个子提取器的归一化分加权，
+    // 最终 score 归一到 [0,1]（最高分 = 1），与 confidence 同口径。
+    // 旧实现取原始分（TF-IDF 量级 1~10、TextRank PR 值量级 1e-4），
+    // TextRank 项被淹没两个数量级，且 0.6×2.4≈1.44 被原样写进 knowledge_points.score。
+    const QList<domain::TermDocument> corpus = makeCorpus();
+    domain::TermExtractionOptions options;
+    options.minTermFrequency = 2;
+
+    const domain::TermStatistics stats =
+        infra::TermCorpusBuilder::build(corpus, options, m_stopWords.get());
+    const QList<domain::TermScore> scores = m_extractor->extract(stats, options);
+    QVERIFY(!scores.isEmpty());
+
+    double maxScore = 0.0;
+    bool sawTextRank = false;
+    for (const domain::TermScore &score : scores)
+    {
+        QVERIFY(score.score >= 0.0);
+        QVERIFY(score.score <= 1.0);
+        QVERIFY(score.tfidfNormalized >= 0.0 && score.tfidfNormalized <= 1.0);
+        QVERIFY(score.textRankNormalized >= 0.0 && score.textRankNormalized <= 1.0);
+        if (score.textRankNormalized > 0.0)
+            sawTextRank = true;
+        maxScore = qMax(maxScore, score.score);
+    }
+    QCOMPARE(maxScore, 1.0);             // 混合最高分归一为 1
+    QCOMPARE(scores.first().score, 1.0); // 排序后首位即最高分
+    QVERIFY(sawTextRank);                // TextRank 项确实参与了计算
+    QCOMPARE(m_extractor->version(), QStringLiteral("2.0.0"));
+
+    // 落库层：score / confidence 口径一致（都落在 [0,1]）
+    const qint64 subjectId = newSubject(QStringLiteral("A07-NORMALIZE-%1").arg(++m_subjectSeq));
+    QVERIFY(subjectId > 0);
+    QVERIFY(insertCleanedResource(subjectId, QStringLiteral("互斥锁"),
+                                   QStringLiteral("https://example.test/n"),
+                                   {QStringLiteral("线程同步依赖互斥锁保护共享数据，避免数据竞争。"),
+                                    QStringLiteral("互斥锁通过锁定机制保护共享数据，避免数据竞争。")})
+            > 0);
+
+    application::BuildKnowledgeCandidatesUseCase useCase(
+        *m_tokenizer, *m_stopWords, *m_resourceRepo, *m_knowledgeRepo, *m_extractor);
+    application::BuildKnowledgeCandidatesUseCase::Options buildOptions;
+    buildOptions.extraction.minTermFrequency = 2;
+
+    domain::CandidateBuildResult result;
+    QVERIFY2(useCase.build(subjectId, buildOptions, domain::CancellationToken(), &result).isOk(),
+             qPrintable(result.errors.join(QLatin1Char(';'))));
+    QVERIFY(result.created > 0);
+
+    QSqlQuery q(m_db->connection());
+    q.prepare(QStringLiteral(
+        "SELECT COUNT(*), MAX(score), MAX(confidence) FROM knowledge_points "
+        "WHERE subject_id=:s AND source_type='auto'"));
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    QVERIFY(q.exec() && q.next());
+    QVERIFY(q.value(0).toInt() > 0);
+    QVERIFY2(q.value(1).toDouble() <= 1.0, "score 必须归一到 [0,1]");
+    QVERIFY(q.value(2).toDouble() <= 1.0);
 }
 
 void TestNlp::compoundDiscoveryFindsDomainTerm()

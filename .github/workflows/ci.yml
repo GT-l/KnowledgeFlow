@@ -12,6 +12,13 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      # FIX-02 F-10：arm64 车道未验证时默认不发版；
+      # 人工确认放行时勾选本项，Release 说明会标注「本次 arm64 产物未验证」。
+      force_release_without_arm64:
+        description: '人工确认：arm64 车道未验证时仍发版（Release 说明会标注「本次 arm64 产物未验证」）'
+        type: boolean
+        default: false
 
 concurrency:
   group: kf-ci-${{ github.workflow }}-${{ github.ref }}
@@ -27,6 +34,8 @@ jobs:
         # 「job was not acquired by Runner of type hosted」15 分钟后取消，0 步执行），
         # 属 GitHub 容量问题而非代码问题。门禁挂 Intel 池（macos-15-intel，x64）；
         # arm64 车道保留但不阻断（gate=false），容量恢复后自动变绿并补足 arm64 证据。
+        # FIX-02 F-10：gate=false 只豁免「排队取消」（0 步执行，属容量问题）；
+        # 编译 / 测试失败一律让本 job 失败，阻断整体 run 与自动发版。
         include:
           - os: macos-15-intel
             arch: x64
@@ -38,12 +47,17 @@ jobs:
             arch: x64
             gate: true
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.gate == false }}
+    # FIX-02 F-10：不再使用 job 级 continue-on-error。
+    # 旧实现 job 级豁免 + release 依赖 build，导致 arm64 编译失败照样发版、CI 页面全绿。
+    # 现在豁免下沉到步骤级：失败步骤不立刻中断 job，由末尾的校验步骤区分
+    # 「排队取消（0 步执行，容量豁免）」与「编译/测试失败（必须让 job 失败并阻断发版）」。
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Qt 6.9.3
+        id: qt_install
         uses: jurplel/install-qt-action@v4
+        continue-on-error: ${{ matrix.gate == false }}
         with:
           version: '6.9.3'
           archives: 'qtbase'
@@ -59,7 +73,9 @@ jobs:
       # 完整回归门禁：configure + build + 0-warning + CTest + 报告落盘。
       # 任一环节失败，后续打包/Release 全部阻断。
       - name: Full regression gate
+        id: regression
         shell: bash
+        continue-on-error: ${{ matrix.gate == false }}
         run: |
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
             export CC=cl CXX=cl
@@ -76,8 +92,10 @@ jobs:
 
       # ---- macOS 打包（D18 ③）----
       - name: Package macOS (DMG)
+        id: package_macos
         if: startsWith(matrix.os, 'macos')
         shell: bash
+        continue-on-error: ${{ matrix.gate == false }}
         run: |
           VERSION=$(sed -nE 's/^project\(KnowledgeFlow VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
           "$QT_ROOT_DIR/bin/macdeployqt" build/KnowledgeFlow.app -no-strip
@@ -88,8 +106,10 @@ jobs:
 
       # ---- Windows 打包（D18 ③；正式安装器随 C10，先发便携 zip）----
       - name: Package Windows (portable zip)
+        id: package_windows
         if: matrix.os == 'windows-latest'
         shell: bash
+        continue-on-error: ${{ matrix.gate == false }}
         run: |
           VERSION=$(sed -nE 's/^project\(KnowledgeFlow VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
           "$QT_ROOT_DIR/bin/windeployqt" --release --no-translations \
@@ -107,21 +127,105 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+      # FIX-02 F-10：arm64 车道结果判定（区分「排队取消」与「编译/测试失败」）。
+      #  - job 在排队阶段被取消时 0 步执行，本步骤同样不会执行 → 属 GitHub 容量问题，按 D30 豁免；
+      #  - 任何关键步骤失败（outcome=failure；continue-on-error 只改 conclusion 不改 outcome）
+      #    → 这里 exit 1 → arm64 job 失败 → 整体 run 失败 → release 不再自动发版。
+      - name: Verify arm64 lane outcome
+        if: always() && matrix.gate == false
+        shell: bash
+        env:
+          QT_OUTCOME: ${{ steps.qt_install.outcome }}
+          REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
+          PACKAGE_MACOS_OUTCOME: ${{ steps.package_macos.outcome }}
+          PACKAGE_WINDOWS_OUTCOME: ${{ steps.package_windows.outcome }}
+        run: |
+          failed=0
+          check() {
+            if [ "$2" = "failure" ]; then
+              echo "::error::arm64 车道步骤失败：$1（outcome=$2）"
+              failed=1
+            fi
+          }
+          check "Install Qt" "${QT_OUTCOME}"
+          check "Full regression gate" "${REGRESSION_OUTCOME}"
+          check "Package macOS" "${PACKAGE_MACOS_OUTCOME}"
+          check "Package Windows" "${PACKAGE_WINDOWS_OUTCOME}"
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::arm64 车道存在编译/测试失败（不是排队取消），必须阻断本次 run 与发版。"
+            exit 1
+          fi
+          echo "arm64 车道没有失败步骤（排队取消 / 跳过），按 D30 容量豁免处理。"
+
   release:
     # Pixora 模式：tag 触发 → 自动建 Release 附双平台包。tag 与版本号需一致（v0.1.0 ↔ 0.1.0）。
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build]  # 矩阵展开后两个平台构建+测试都通过才发版
+    # FIX-02 F-10：显式判定各车道结果，arm64 未验证不得自动发版。
+    # 用 always() 是为了让 build 车道被取消（排队容量）时仍能给出明确说明，
+    # 真正的发版判定全部在下面的步骤里显式完成，不再依赖 needs 的隐式成功条件。
+    if: always() && startsWith(github.ref, 'refs/tags/v')
+    needs: [build]
     runs-on: ubuntu-latest
     # 默认 GITHUB_TOKEN 为 contents:read，softprops/action-gh-release 无法建 Release（实测 403）。
+    # actions:read 用于读取本次 run 的各车道结论（判定 arm64 是否验证）。
     permissions:
       contents: write
+      actions: read
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Check build lane results
+        id: lanes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lane_conclusion() {
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" \
+              --jq "[.jobs[] | select(.name == \"$1\") | .conclusion] | .[0] // \"none\""
+          }
+          x64_macos="$(lane_conclusion 'macos-15-intel (x64)')"
+          arm64="$(lane_conclusion 'macos-latest (arm64)')"
+          x64_windows="$(lane_conclusion 'windows-latest (x64)')"
+          echo "x64_macos=${x64_macos}" >> "${GITHUB_OUTPUT}"
+          echo "arm64=${arm64}" >> "${GITHUB_OUTPUT}"
+          echo "x64_windows=${x64_windows}" >> "${GITHUB_OUTPUT}"
+          echo "build job result = ${{ needs.build.result }}"
+          echo "lanes: macos-x64=${x64_macos} arm64=${arm64} windows-x64=${x64_windows}"
+
+      - name: Download artifacts
+        if: steps.lanes.outputs.x64_macos == 'success' && steps.lanes.outputs.x64_windows == 'success'
+        uses: actions/download-artifact@v4
         with:
           merge-multiple: true
           path: dist
+
       - name: Create GitHub Release
+        id: publish
+        if: >-
+          steps.lanes.outputs.x64_macos == 'success'
+          && steps.lanes.outputs.x64_windows == 'success'
+          && (steps.lanes.outputs.arm64 == 'success' || inputs.force_release_without_arm64 == true)
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
           generate_release_notes: true
+          body: |
+            ## 产物验证状态
+
+            - macOS x64 / Windows x64：本次发版前已通过编译 + 0 warning + 全量回归门禁。
+            - arm64（macOS）：${{ steps.lanes.outputs.arm64 == 'success' && '本次 arm64 产物已验证（编译 + 回归全通过）。' || '**本次 arm64 产物未验证**（arm64 车道未成功；本次发版经人工确认放行）。' }}
+
+      - name: Block release because blocking lanes failed
+        if: >-
+          steps.lanes.outputs.x64_macos != 'success' || steps.lanes.outputs.x64_windows != 'success'
+        shell: bash
+        run: |
+          echo "::error::阻断车道未通过（macOS x64=${{ steps.lanes.outputs.x64_macos }}, Windows x64=${{ steps.lanes.outputs.x64_windows }}），不得发版。"
+          exit 1
+
+      - name: Skip release because arm64 lane is not verified
+        if: >-
+          steps.lanes.outputs.arm64 != 'success' && inputs.force_release_without_arm64 != true
+        shell: bash
+        run: |
+          echo "::warning::arm64 车道状态 = ${{ steps.lanes.outputs.arm64 }}：按 FIX-02 门禁要求，arm64 未验证时不得自动发版，已跳过 Release 创建。"
+          echo "如确需发版：用 workflow_dispatch 在对应 tag 上触发并勾选 force_release_without_arm64（Release 说明会标注「本次 arm64 产物未验证」）。"

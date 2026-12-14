@@ -13,6 +13,11 @@ namespace infra
 namespace
 {
 
+/// FIX-02 F-07：两侧符号记号不一致时的相似度折减系数。
+/// 取 0.5 的理由：记号（C++ / C# / .NET）是术语身份的一部分，
+/// 记号不同即不是同一个术语；折减后必然低于默认阈值 0.72（DedupOptions::suggestThreshold）。
+constexpr double kSymbolMismatchFactor = 0.5;
+
 QSet<QString> charBigrams(const QString &text)
 {
     QSet<QString> grams;
@@ -62,7 +67,7 @@ double jaccard(const QStringList &a, const QStringList &b)
 
 QString TextSimilarity::version()
 {
-    return QStringLiteral("b01-sim-v1");
+    return QStringLiteral("b01-sim-v2");
 }
 
 domain::SimilarityResult TextSimilarity::score(const QString &left, const QString &right,
@@ -102,6 +107,17 @@ domain::SimilarityResult TextSimilarity::score(const QString &left, const QStrin
     {
         result.score = tokensScore;
         result.reason = QStringLiteral("token-jaccard");
+    }
+
+    // FIX-02 F-07：带符号的技术记号（C++ / C# / .NET / A+B）是术语身份的一部分。
+    // 两侧记号集合不一致（如 C++ 与 C、C# 与 C、.NET 与 NET）说明指向不同技术实体，
+    // 相似度按系数折减，使其低于默认阈值 0.72，
+    // 不再生成满分「可能重复」建议，诱导用户合并语义不同的知识点。
+    if (TermNormalizer::symbolSignature(normLeft.normalized)
+        != TermNormalizer::symbolSignature(normRight.normalized))
+    {
+        result.score *= kSymbolMismatchFactor;
+        result.reason = QStringLiteral("symbol-mismatch");
     }
     return result;
 }

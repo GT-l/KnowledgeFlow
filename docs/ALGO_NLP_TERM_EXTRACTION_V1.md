@@ -1,6 +1,6 @@
 # 算法文档 · 基础 NLP 与候选知识点抽取（NLP Term Extraction v1）
 
-- 算法版本：`rule-tokenizer/1.0.0` + `hybrid-tfidf-textrank/1.0.0`
+- 算法版本：`rule-tokenizer/1.0.0` + `hybrid-tfidf-textrank/2.0.0`（FIX-02 起：混合分改用归一化子分并归一到 [0,1]）
 - 落地批次：**A07**（依赖 A06 清洗结果）
 - 模块归属：NLP（Infrastructure 实现 + Application 编排），不新增架构分层（ARCHITECTURE.md 不变）
 - 合规声明：**纯传统算法，离线可复现，不依赖 LLM**。LLM 不参与判定知识点是否存在。
@@ -118,14 +118,16 @@ d = 0.85，窗口 window = 5，迭代上限 100，收敛阈值 Σ|ΔPR| < 1e-6
 
 节点按术语字典序遍历，排序与迭代均为确定性。
 
-**混合**（`HybridTermExtractor/1.0.0`）：
+**混合**（`HybridTermExtractor/2.0.0`，FIX-02 修订）：
 
 ```
 score(t) = w₁ · tfidf_norm(t) + w₂ · textrank_norm(t)     默认 w₁ = 0.6, w₂ = 0.4
 ```
 
-当语料无法构造共现图（TextRank 结果为空）时**自动退化为纯 TF-IDF**（w₁=1, w₂=0），
-不伪造 TextRank 贡献。排序相同时按术语字典序，保证可重复。
+- `tfidf_norm` / `textrank_norm` 取自 `TermScore::tfidfNormalized` / `TermScore::textRankNormalized`（各子提取器内部算出的 **0~1 归一化分**）。
+- **1.0.0 的缺陷**：实现误取两路**原始分**（TF-IDF 原始分量级 ~1–10、TextRank 原始 PR 随语料规模在 ~1e-4~1.35 间），量纲不可比，w₁/w₂ 权重实际无意义；主导术语语料下还会算出 1.75 这类**越界分**。
+- **2.0.0 的口径**：加权后再按语料内最大值归一到 **[0,1]，最高分 = 1**；`minScore` 过滤移到归一化**之后**，与对外分同口径。
+- 当语料无法构造共现图（TextRank 结果为空）时**自动退化为纯 TF-IDF**（w₁=1, w₂=0），不伪造 TextRank 贡献。排序相同时按术语字典序，保证可重复。
 
 ### 3.6 候选生成与置信度（`BuildKnowledgeCandidatesUseCase`）
 
@@ -196,7 +198,7 @@ confidence = min(1, df/3) · min(1, 证据条数/2) · score
 
 ## 7. 单元测试样例（验收依据）
 
-`src/tests/test_nlp.cpp`（`kf_nlp` 套件，共 18 个用例）：
+`src/tests/test_nlp.cpp`（`kf_nlp` 套件，共 21 个用例）：
 
 | # | 用例 | 期望 |
 |---|---|---|
@@ -218,6 +220,9 @@ confidence = min(1, df/3) · min(1, 证据条数/2) · score
 | T16 | `cancelledRunProducesNothing` | 取消返回 `UserCancelled`，0 条落库 |
 | T17 | `candidatesSurviveRestart` | 重启数据库后候选与证据仍在 |
 | T18 | `sparseEvidenceYieldsLowConfidence` | 单文档单证据场景 confidence < 0.5 |
+| T19 | `hybridScoreIsNormalizedToUnitRange` | 混合分全部 ≤ 1、最高分 = 1、两个归一化字段 ∈ [0,1]、TextRank 确有参与、版本 = 2.0.0；落库后 `knowledge_points.score/confidence` 均 ≤ 1 |
+| T20 | `tfidfTermScoreCarriesNormalizedValue` | TF-IDF 子提取器输出归一化字段 ∈ [0,1] |
+| T21 | `textRankTermScoreCarriesNormalizedValue` | TextRank 子提取器输出归一化字段 ∈ [0,1] |
 
 ---
 

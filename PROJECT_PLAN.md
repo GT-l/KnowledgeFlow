@@ -121,7 +121,7 @@
 | 批次 | 名称 | 覆盖发现 | 依赖 | 状态 |
 |---|---|---|---|---|
 | FIX-01 | P0 语义与契约整改 | F-01 F-02 F-03 F-04 F-05 F-06 F-43 | 审查报告 | **验收通过**（本地 15/15、0 warning；CI run `49198847336` 三车道全 success） |
-| FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | 未开始 |
+| FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | 待验收（本地 15/15、0 warning、192 项用例；CI 待回填） |
 | FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | 未开始 |
 | FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | 未开始 |
 | FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | 未开始 |
@@ -131,14 +131,14 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
-- 当前批次：**FIX-01 P0 语义与契约整改**（F-01 F-02 F-03 F-04 F-05 F-06 F-43）
-- 当前批次状态：**验收通过**（本地 15/15 套件、0 warning、186 项用例全过；CI run `49198847336` 三车道 Build + CTest + 打包全 success）
-- 已通过批次：A00–A13、**B00**、**B01**
+- 当前批次：**FIX-02 P0 数据/算法/CI 门禁**（F-07 F-08 F-09 F-10 F-12）
+- 当前批次状态：**待验收**（本地 15/15 套件、0 warning、192 项用例全过；CI 三车道结果待回填）
+- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:\KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁）
-- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 12.34s；FIX-01 后 186 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 12.15s；FIX-02 后 192 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
 - 发版能力：**v0.3.0 已发布**（tag commit `4c23fa0`）；A13/B00/B01 只 push 未发版（本轮按用户指令不做发版）
-- 最近更新日期：2026-12-14（**FIX-01 验收通过**：本地 15/15、0 warning、186 项用例；CI run `49198847336` 三车道全 success；schema 升到 v5；下一批 FIX-02）
+- 最近更新日期：2026-12-14（**FIX-02 实现完成待 CI**：本地 15/15、0 warning、192 项用例；归一规则升 `b01-norm-v2`、混合评分升 `hybrid-tfidf-textrank/2.0.0`；CI 待回填）
 
 ### 当前批次详细记录
 
@@ -555,6 +555,28 @@
 - 已知风险：① 本地 Qt 为 **6.9.1**（CI 为 6.9.3），小版本差异未覆盖；② F-05 的取舍——编辑候选时 `KnowledgeService::edit()` 会**显式**调用一次 `confirm()`（状态迁移统一走显式确认动作），若要求「编辑永不改变状态」需同步调整既有断言；③ 题目答案 JSON 契约变更后，**任何按纯文本写 answerData 的外部调用方都会拿到 ParseError**（这是有意的显式失败，不是回归）；④ 本批未覆盖 F-11~F-43 中的事务、错误吞掉与性能类问题
 - 是否允许进入下一批次：**是**（CI run `49198847336` 三车道全 success，按 D37 进入 FIX-02）
 - 用户确认情况：**D37**（2026-12-14 用户指令「根据优化建议修改，同时推进项目到 C 阶段结束，每一个小阶段结束都要推送到 GitHub 的 CI 做编译，以及集成测试…」）
+
+### [FIX-02] P0 数据/算法/CI 门禁（F-07 F-08 F-09 F-10 F-12）
+
+- 完成日期：2026-12-14
+- 状态：**待验收**（本地 15/15 套件全过、0 warning、192 项用例；CI 待回填）
+- 实际交付：
+  - **F-07（术语归一折叠符号，C++ 与 C 判为完全重复）**：归一保留有语义符号 `+ # . /`（判定规则：符号必须「贴在词上」，`.` 还要求后接字母数字，故句末句号仍折叠）；相似度再兜一层**符号签名不一致 → ×0.5**（reason=`symbol-mismatch`，必然低于阈值 0.72）；别名表新增 `并发 → 多线程`（支持词元级命中）；版本升 `b01-norm-v2` / `b01-sim-v2` / `b01-dedup-v2`。实测：`C++ 多线程`/`C++ 并发`=1.0（alias-exact），`C++`/`C`、`C#`/`C`、`F#`/`F`、`互斥锁`/`数据竞争`=0.0，`.NET`/`NET`=0.4。
+  - **F-08（close() 不注销线程私有连接）**：连接名加**实例 ID**（原子自增，每次 open 必变）→ 换库必然换名；`close()` 先释放全部 `-t` 线程连接再关主连接；新增 `releaseThreadConnection()` / `threadConnectionNames()`。
+  - **F-09（merge 丢关系元数据）**：合并迁移补齐 `confidence/source_type/review_status`；算法来源迁 `pending`、人工来源保留原结论；**行数核对**（源侧必须清零、目标侧数量不符即 DatabaseError 并回滚）；目标已有同三元组时合并元数据（取更强的 confidence/source_type/review_status）。
+  - **F-10（CI arm64 非阻断可放出版本）**：删除 job 级 `continue-on-error`，豁免下沉到**步骤级**；新增 `Verify arm64 lane outcome` 步骤（`always()` 下读取各步骤 outcome，编译/测试 failure → `exit 1` 让整体 run 失败；排队取消时 0 步执行 → 属容量豁免）；release job 改为 `always()` + **显式判定三条车道结论**（阻断车道未过 → 阻断发版；arm64 未验证 → 跳过发版并写明），并提供 `workflow_dispatch` 的 `force_release_without_arm64` 人工放行开关（放行时 Release 标注「本次 arm64 产物未验证」）。YAML 经 PyYAML 解析 + 内嵌 bash `bash -n` 自检。
+  - **F-12（混合评分用原始分）**：`TermScore` 新增 `tfidfNormalized/textRankNormalized`（0~1），混合层改用归一化分加权并**按语料内最大值归一到 [0,1]（最高分=1）**，`minScore` 过滤移到归一化之后；版本 `hybrid-tfidf-textrank/1.0.0 → 2.0.0`。
+- 新增文件：无
+- 修改文件：`src/Domain/Nlp.h`、`src/Infrastructure/TermNormalizer.*`、`src/Infrastructure/TextSimilarity.*`、`src/Infrastructure/DuplicateDetector.*`、`src/Infrastructure/Database.*`、`src/Infrastructure/KnowledgeRepository.cpp`、`src/Infrastructure/TfidfTermExtractor.*`、`src/Infrastructure/TextRankTermExtractor.*`、`src/Infrastructure/HybridTermExtractor.*`、`.github/workflows/ci.yml`、`src/tests/test_dedup.cpp`、`src/tests/test_database.cpp`、`src/tests/test_knowledge.cpp`、`src/tests/test_nlp.cpp`、`docs/B01_DEDUP_SIMILARITY.md`、`docs/ALGO_NLP_TERM_EXTRACTION_V1.md`、`docs/B00_DATA_ALGORITHM_EVALUATION.md`、`docs/TEST_AUTOMATION.md`、`docs/FINAL_ACCEPTANCE_TEST_CASES.md`、`PROJECT_PLAN.md`
+- 数据库迁移：无（schema 仍为 v5）
+- 接口变化：`TermScore` 增 `tfidfNormalized/textRankNormalized`；`Database` 增 `releaseThreadConnection()/threadConnectionNames()`；连接名格式改为「基础名#实例ID」；CI 增 `workflow_dispatch` 输入 `force_release_without_arm64`
+- 构建命令与结果：`cd K:/KnowledgeFlow && PATH=/c/msys64/ucrt64/bin:$PATH QT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-fix02 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **15/15 套件全过、0 failed**（Total Test time 12.15s）；**192 项** Qt Test 用例（186 → 192，+6：dedup 12 / database 17 / knowledge 20 / nlp 21）
+- 指标复测：B00 基线 **F1=0.2703 未变**（候选集合未变，仅分数口径与排序改变）；B01 去重对照由 (3,19,10 / F1 0.1714) 变为 **(4,18,9 / F1 0.2286)**（抑制对象由中文「互斥锁」变为英文「mutex」）
+- 未完成项：CI 三车道结果未回填；FIX-03~FIX-05 未开始
+- 已知风险：① 符号保留集合仅 `+ # . /`，`-`/`@`/`~` 仍按纯标点折叠；② `TfidfTermExtractor::minScore` 仍与原始 tfidf 比较（与混合层口径不一致，改动会动 A07 算法故未动）；③ 旧用户库中已写入的 `knowledge_points.score > 1` 历史行**未做数据迁移回填**；④ F-12 原描述「TextRank 原始 PR ≈1e-4」在 B00 小样本实测为 **1.0~1.35**（真实缺陷是两路量纲不可比，越界 1.75 只在主导术语语料复现）——描述前提已在 `错误与优化建议.md` 标注修正；⑤ job 被取消时无法在 job 内区分「排队取消」与「步骤失败」，只能保证「取消≠失败、编译/测试失败=阻断」
+- 是否允许进入下一批次：**否**（按 D37 纪律，CI 三车道未全绿前不进入 FIX-03）
+- 用户确认情况：**D37**
 
 ## 8. 进入下一批次的规则
 

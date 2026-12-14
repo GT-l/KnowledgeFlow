@@ -21,21 +21,21 @@
 | CTest 名 | 目标 | QTest 输出项数（含 init/cleanup） | 主要验收映射 |
 |---|---|---:|---|
 | `kf_smoke` | `kf_tests` | 9 | A01 基础错误 / 路径 / 配置 |
-| `kf_database` | `kf_db_tests` | 15 | A02 迁移、外键、事务、级联、重启；FIX-01 v4→v5 迁移与新列语义 |
+| `kf_database` | `kf_db_tests` | 17 | A02 迁移、外键、事务、级联、重启；FIX-01 v4→v5 迁移与新列语义；FIX-02 线程连接跨库复用回归 |
 | `kf_ui` | `kf_ui_tests` | 7 | A03 导航、空状态、占位页诚实性 |
 | `kf_subjects` | `kf_subject_tests` | 11 | A04 主题 CRUD、重名、删除影响统计 |
 | `kf_acquisition` | `kf_acquisition_tests` | 11 | A05 HTTP 状态、超时、取消、重试、去重 |
 | `kf_parsing` | `kf_parsing_tests` | 11 | A06 正文抽取、清洗、哈希、去重 |
-| `kf_nlp` | `kf_nlp_tests` | 20 | A07 分词、停用词、可重复抽取、证据与置信度、代理对汉字 |
-| `kf_knowledge` | `kf_knowledge_tests` | 19 | A08 确认/编辑/合并/归档、父子与环检测、排序、证据；FIX-01 归档后编辑拒绝、人工确认不改置信度、界面分行显示 |
+| `kf_nlp` | `kf_nlp_tests` | 21 | A07 分词、停用词、可重复抽取、证据与置信度、代理对汉字；FIX-02 混合评分归一到 [0,1] |
+| `kf_knowledge` | `kf_knowledge_tests` | 20 | A08 确认/编辑/合并/归档、父子与环检测、排序、证据；FIX-01 归档后编辑拒绝、人工确认不改置信度、界面分行显示；FIX-02 合并保留关系置信度与来源 |
 | `kf_plan` | `kf_plan_tests` | 16 | A09 计划生成、容量检查、重排保护；FIX-01 用户配置持久化、不重复排课、计数非负 |
 | `kf_learning` | `kf_learning_tests` | 14 | A10 今日任务、开始/完成、耗时、重启；FIX-01 放弃任务状态机 |
 | `kf_quiz` | `kf_quiz_tests` | 24 | A11 题型、答案校验、审核状态、作答记录；FIX-01 JSON 评分契约（解析失败/越界必须报错）与审核状态词表 |
 | `kf_stats` | `kf_stats_tests` | 5 | A12 错题本、统计摘要、无样本处理 |
 | `kf_integration` | `kf_integration_tests` | 7 | A13 端到端闭环、重启恢复、并发防重 |
 | `kf_evaluation` | `kf_evaluation_tests` | 7 | B00 指标边界、基线复现、数据质量审计 |
-| `kf_dedup` | `kf_dedup_tests` | 10 | B01 术语归一、相似度、重复候选、人工审核与合并历史 |
-| **合计** | **15 套件** | **186** | **15/15 passed，0 failed，0 warning**（FIX-01 后实测，2026-12-14） |
+| `kf_dedup` | `kf_dedup_tests` | 12 | B01 术语归一、相似度、重复候选、人工审核与合并历史；FIX-02 符号术语不得折叠 + 别名对仍判相似 |
+| **合计** | **15 套件** | **192** | **15/15 passed，0 failed，0 warning**（FIX-02 后实测，2026-12-14） |
 
 口径：按 Qt Test `Totals:` 原始输出统计；数字随批次滚动更新，历史口径不再复述。
 

@@ -24,6 +24,53 @@ QVariant nonNullText(const QString &text)
     return QVariant(text.isEmpty() ? QStringLiteral("") : text);
 }
 
+/// 统计与某知识点相关的关系行数（合并前后核对用；查询失败返回 -1）。
+int countRelations(QSqlDatabase db, qint64 nodeId)
+{
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT count(*) FROM knowledge_relations "
+            "WHERE source_knowledge_id=:n OR target_knowledge_id=:n")))
+        return -1;
+    q.bindValue(QStringLiteral(":n"), nodeId);
+    if (!q.exec() || !q.next())
+        return -1;
+    return q.value(0).toInt();
+}
+
+/// 来源标记优先级：人工 > 规则 > 算法（关系冲突合并时保留更强的来源）。
+int sourceTypePriority(const QString &sourceType)
+{
+    if (sourceType == QLatin1String("user"))
+        return 3;
+    if (sourceType == QLatin1String("rule"))
+        return 2;
+    if (sourceType == QLatin1String("auto"))
+        return 1;
+    return 0;
+}
+
+/// 审核状态优先级：已确认 > 待复核 > 已排除。
+int reviewStatusPriority(const QString &status)
+{
+    if (status == QLatin1String("confirmed"))
+        return 3;
+    if (status == QLatin1String("pending"))
+        return 2;
+    if (status == QLatin1String("rejected"))
+        return 1;
+    return 0;
+}
+
+/// FIX-02 F-09：关系迁到目标后的审核状态。
+/// 算法来源（auto / rule）迁为 pending 待复核；人工来源保持原审核结论。
+QString migratedReviewStatus(const QString &sourceType, const QString &reviewStatus)
+{
+    if (sourceType == QLatin1String("user"))
+        return reviewStatus.isEmpty() ? QStringLiteral("pending") : reviewStatus;
+    return QStringLiteral("pending");
+}
+
 } // namespace
 
 KnowledgeRepository::KnowledgeRepository(Database &db)
@@ -662,10 +709,23 @@ AppError KnowledgeRepository::merge(qint64 sourceId, qint64 targetId)
         return sqlError(QStringLiteral("reparent children"), q.lastError());
 
     // 3) 关系迁到目标；先收集，避免与既有 (t,x,type) 三元组撞唯一索引，也不产生自环。
-    QList<QPair<qint64, QString>> outgoing; // targetId, relationType
-    QList<QPair<qint64, QString>> incoming;
+    //    FIX-02 F-09：连同 confidence / source_type / review_status 一起迁移——
+    //    算法推断出来的关系元数据不能在合并时被静默清零（旧实现硬编码 confidence=0、
+    //    source_type='user'、review_status='pending'，置信度与来源不可恢复）。
+    struct MigratedRelation
+    {
+        qint64 otherId = 0;    // 关系的另一端（迁移后与 target 组成三元组）
+        bool outgoing = false; // true = 来源是起点，false = 来源是终点
+        QString relationType;
+        double confidence = 0.0;
+        QString sourceType;
+        QString reviewStatus;
+    };
+    QList<MigratedRelation> relations;
+    int droppedWithTarget = 0; // 源与目标之间的关系：迁移后成自环，丢弃
     if (!q.prepare(QStringLiteral(
-            "SELECT source_knowledge_id,target_knowledge_id,relation_type "
+            "SELECT source_knowledge_id,target_knowledge_id,relation_type,"
+            "confidence,source_type,review_status "
             "FROM knowledge_relations WHERE source_knowledge_id=:s OR target_knowledge_id=:s")))
         return sqlError(QStringLiteral("prepare select merge relations"), q.lastError());
     q.bindValue(QStringLiteral(":s"), sourceId);
@@ -675,14 +735,28 @@ AppError KnowledgeRepository::merge(qint64 sourceId, qint64 targetId)
     {
         const qint64 src = q.value(0).toLongLong();
         const qint64 dst = q.value(1).toLongLong();
-        const QString type = q.value(2).toString();
         if (src == sourceId && dst == sourceId)
             continue; // 自环：丢弃，不能迁移
-        if (src == sourceId && dst != targetId)
-            outgoing.append(qMakePair(dst, type));
-        if (dst == sourceId && src != targetId)
-            incoming.append(qMakePair(src, type));
+        if ((src == sourceId && dst == targetId) || (dst == sourceId && src == targetId))
+        {
+            ++droppedWithTarget; // 源↔目标：迁移后成自环，丢弃
+            continue;
+        }
+        MigratedRelation rel;
+        rel.outgoing = (src == sourceId);
+        rel.otherId = rel.outgoing ? dst : src;
+        rel.relationType = q.value(2).toString();
+        rel.confidence = q.value(3).toDouble();
+        rel.sourceType = q.value(4).toString();
+        rel.reviewStatus = q.value(5).toString();
+        relations.append(rel);
     }
+
+    const int sourceRelationsBefore = countRelations(db, sourceId);
+    const int targetRelationsBefore = countRelations(db, targetId);
+    if (sourceRelationsBefore < 0 || targetRelationsBefore < 0)
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("cannot count relations before merge"));
 
     if (!q.prepare(QStringLiteral(
             "DELETE FROM knowledge_relations WHERE source_knowledge_id=:s "
@@ -692,31 +766,77 @@ AppError KnowledgeRepository::merge(qint64 sourceId, qint64 targetId)
     if (!q.exec())
         return sqlError(QStringLiteral("delete old relations"), q.lastError());
 
-    for (const QPair<qint64, QString> &rel : outgoing)
+    int inserted = 0;
+    for (const MigratedRelation &rel : relations)
     {
+        const qint64 newSource = rel.outgoing ? targetId : rel.otherId;
+        const qint64 newTarget = rel.outgoing ? rel.otherId : targetId;
+        const QString newReview = migratedReviewStatus(rel.sourceType, rel.reviewStatus);
+
+        // 目标上已有同一三元组：合并元数据（不丢行，也不撞唯一索引）。
+        QSqlQuery existing(db);
+        if (!existing.prepare(QStringLiteral(
+                "SELECT id,confidence,source_type,review_status FROM knowledge_relations "
+                "WHERE source_knowledge_id=:s AND target_knowledge_id=:t AND relation_type=:rt")))
+            return sqlError(QStringLiteral("prepare select existing relation"), existing.lastError());
+        existing.bindValue(QStringLiteral(":s"), newSource);
+        existing.bindValue(QStringLiteral(":t"), newTarget);
+        existing.bindValue(QStringLiteral(":rt"), nonNullText(rel.relationType));
+        if (!existing.exec())
+            return sqlError(QStringLiteral("select existing relation"), existing.lastError());
+        if (existing.next())
+        {
+            const double oldConfidence = existing.value(1).toDouble();
+            const QString oldSourceType = existing.value(2).toString();
+            const QString oldReview = existing.value(3).toString();
+            const QString mergedSourceType =
+                sourceTypePriority(oldSourceType) >= sourceTypePriority(rel.sourceType)
+                    ? oldSourceType : rel.sourceType;
+            const QString mergedReview =
+                reviewStatusPriority(oldReview) >= reviewStatusPriority(newReview)
+                    ? oldReview : newReview;
+            if (!q.prepare(QStringLiteral(
+                    "UPDATE knowledge_relations SET confidence=:c,source_type=:st,"
+                    "review_status=:rv WHERE id=:id")))
+                return sqlError(QStringLiteral("prepare update merged relation"), q.lastError());
+            q.bindValue(QStringLiteral(":c"), qMax(oldConfidence, rel.confidence));
+            q.bindValue(QStringLiteral(":st"), mergedSourceType);
+            q.bindValue(QStringLiteral(":rv"), mergedReview);
+            q.bindValue(QStringLiteral(":id"), existing.value(0).toLongLong());
+            if (!q.exec())
+                return sqlError(QStringLiteral("update merged relation"), q.lastError());
+            continue;
+        }
+
         if (!q.prepare(QStringLiteral(
-                "INSERT OR IGNORE INTO knowledge_relations "
+                "INSERT INTO knowledge_relations "
                 "(source_knowledge_id,target_knowledge_id,relation_type,confidence,"
-                "source_type,review_status) VALUES (:s,:t,:rt,0,'user','pending')")))
-            return sqlError(QStringLiteral("prepare insert outgoing relation"), q.lastError());
-        q.bindValue(QStringLiteral(":s"), targetId);
-        q.bindValue(QStringLiteral(":t"), rel.first);
-        q.bindValue(QStringLiteral(":rt"), nonNullText(rel.second));
+                "source_type,review_status) VALUES (:s,:t,:rt,:c,:st,:rv)")))
+            return sqlError(QStringLiteral("prepare insert migrated relation"), q.lastError());
+        q.bindValue(QStringLiteral(":s"), newSource);
+        q.bindValue(QStringLiteral(":t"), newTarget);
+        q.bindValue(QStringLiteral(":rt"), nonNullText(rel.relationType));
+        q.bindValue(QStringLiteral(":c"), rel.confidence);
+        q.bindValue(QStringLiteral(":st"), rel.sourceType);
+        q.bindValue(QStringLiteral(":rv"), newReview);
         if (!q.exec())
-            return sqlError(QStringLiteral("insert outgoing relation"), q.lastError());
+            return sqlError(QStringLiteral("insert migrated relation"), q.lastError());
+        ++inserted;
     }
-    for (const QPair<qint64, QString> &rel : incoming)
+
+    // 迁移前后行数核对：来源侧必须清零，目标侧必须恰好增加 inserted 行；
+    // 数量不符直接报错回滚，不静默继续（FIX-02 F-09）。
+    const int sourceRelationsAfter = countRelations(db, sourceId);
+    const int targetRelationsAfter = countRelations(db, targetId);
+    const int expectedTarget = targetRelationsBefore - droppedWithTarget + inserted;
+    if (sourceRelationsAfter != 0 || targetRelationsAfter != expectedTarget)
     {
-        if (!q.prepare(QStringLiteral(
-                "INSERT OR IGNORE INTO knowledge_relations "
-                "(source_knowledge_id,target_knowledge_id,relation_type,confidence,"
-                "source_type,review_status) VALUES (:s,:t,:rt,0,'user','pending')")))
-            return sqlError(QStringLiteral("prepare insert incoming relation"), q.lastError());
-        q.bindValue(QStringLiteral(":s"), rel.first);
-        q.bindValue(QStringLiteral(":t"), targetId);
-        q.bindValue(QStringLiteral(":rt"), nonNullText(rel.second));
-        if (!q.exec())
-            return sqlError(QStringLiteral("insert incoming relation"), q.lastError());
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("relation migration count mismatch: source %1->%2, "
+                                       "target %3->%4 (expected %5)")
+                            .arg(sourceRelationsBefore).arg(sourceRelationsAfter)
+                            .arg(targetRelationsBefore).arg(targetRelationsAfter)
+                            .arg(expectedTarget));
     }
 
     // 4) 关键词并集，保留目标名称/内容（用户确认结果优先）。

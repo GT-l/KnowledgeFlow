@@ -78,7 +78,11 @@ QList<domain::TermScore> TfidfTermExtractor::extract(
     if (maxScore > 0.0)
     {
         for (domain::TermScore &score : scores)
-            score.score = score.tfidf / maxScore;
+        {
+            // FIX-02 F-12：额外暴露归一化分，混合层必须用它加权（原始分量级 1~10）。
+            score.tfidfNormalized = score.tfidf / maxScore;
+            score.score = score.tfidfNormalized;
+        }
     }
 
     std::sort(scores.begin(), scores.end(),

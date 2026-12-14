@@ -40,6 +40,8 @@ private slots:
     void detectedCandidatesArePersisted();
     void rejectedPairIsNotSuggestedAgain();
     void acceptMergesAndKeepsHistory();
+    void symbolBearingTermsAreNotCollapsed();
+    void symbolAliasPairIsStillSimilar();
     void b00SampleReportsBaselineComparison();
 
 private:
@@ -304,6 +306,86 @@ void TestDedup::acceptMergesAndKeepsHistory()
     QList<domain::DuplicateCandidate> afterMerge;
     QVERIFY(m_duplicates->detect(subject, domain::DedupOptions(), &afterMerge).isOk());
     QVERIFY(afterMerge.isEmpty());
+}
+
+void TestDedup::symbolBearingTermsAreNotCollapsed()
+{
+    // FIX-02 F-07：有语义的符号（+ # . /）必须保留在归一结果里。
+    // 旧实现把所有非字母数字折叠为空格，「C++」与「C」归一化成同一个键，
+    // 相似度直接给 1.00（normalized-exact），越过 suggestThreshold 生成满分「可能重复」。
+    QCOMPARE(infra::TermNormalizer::normalize(QStringLiteral("C++")).normalized,
+             QStringLiteral("c++"));
+    QCOMPARE(infra::TermNormalizer::normalize(QStringLiteral("C#")).normalized,
+             QStringLiteral("c#"));
+    QCOMPARE(infra::TermNormalizer::normalize(QStringLiteral("F#")).normalized,
+             QStringLiteral("f#"));
+    QCOMPARE(infra::TermNormalizer::normalize(QStringLiteral(".NET")).normalized,
+             QStringLiteral(".net"));
+    QCOMPARE(infra::TermNormalizer::normalize(QStringLiteral("C")).normalized,
+             QStringLiteral("c"));
+    QCOMPARE(infra::TermNormalizer::normalize(QStringLiteral("C++ 多线程")).normalized,
+             QStringLiteral("c++ 多线程"));
+    // 句末句号是纯标点，仍必须折叠掉
+    QCOMPARE(infra::TermNormalizer::normalize(QStringLiteral("线程同步."), false).normalized,
+             QStringLiteral("线程同步"));
+    QCOMPARE(infra::TermNormalizer::version(), QStringLiteral("b01-norm-v2"));
+
+    const double threshold = domain::DedupOptions().suggestThreshold;
+    const struct Pair { const char *left; const char *right; } negatives[] = {
+        {"C++", "C"},
+        {"C#", "C"},
+        {"F#", "F"},
+        {".NET", "NET"},
+        {"互斥锁", "数据竞争"},
+    };
+    for (const Pair &item : negatives)
+    {
+        const QString left = QString::fromUtf8(item.left);
+        const QString right = QString::fromUtf8(item.right);
+        const domain::SimilarityResult sim = infra::TextSimilarity::score(left, right);
+        QVERIFY2(sim.score < threshold,
+                 qPrintable(QStringLiteral("%1 vs %2 scored %3 (threshold %4)")
+                                .arg(left, right).arg(sim.score).arg(threshold)));
+        QVERIFY(sim.reason != QStringLiteral("normalized-exact"));
+        QVERIFY(sim.reason != QStringLiteral("alias-exact"));
+    }
+
+    // 检测器层面：同主题下的「C++」与「C」不得产生重复候选
+    const qint64 subject = newSubject(QStringLiteral("dedup-symbol-%1").arg(++m_seq));
+    QVERIFY(subject > 0);
+    QVERIFY(addKnowledge(subject, QStringLiteral("C++"), {}) > 0);
+    QVERIFY(addKnowledge(subject, QStringLiteral("C"), {}) > 0);
+
+    QList<domain::KnowledgeNode> nodes;
+    QVERIFY(m_repo->listNodes(subject, &nodes).isOk());
+    QCOMPARE(nodes.size(), 2);
+    QVERIFY(infra::DuplicateDetector::detect(nodes, domain::DedupOptions()).isEmpty());
+}
+
+void TestDedup::symbolAliasPairIsStillSimilar()
+{
+    // 正例：「C++ 多线程」与「C++ 并发」是同一术语对（别名）。
+    // 修复符号折叠后仍必须被判为相似并进入人工审核队列，不得被误判成两个知识点。
+    const domain::SimilarityResult sim = infra::TextSimilarity::score(
+        QStringLiteral("C++ 多线程"), QStringLiteral("C++ 并发"));
+    QCOMPARE(sim.score, 1.0);
+    QCOMPARE(sim.reason, QStringLiteral("alias-exact"));
+    QVERIFY(sim.score >= domain::DedupOptions().suggestThreshold);
+
+    const qint64 subject = newSubject(QStringLiteral("dedup-symbol-alias-%1").arg(++m_seq));
+    QVERIFY(subject > 0);
+    QVERIFY(addKnowledge(subject, QStringLiteral("C++ 多线程"), {}) > 0);
+    QVERIFY(addKnowledge(subject, QStringLiteral("C++ 并发"), {}) > 0);
+
+    QList<domain::KnowledgeNode> nodes;
+    QVERIFY(m_repo->listNodes(subject, &nodes).isOk());
+    QCOMPARE(nodes.size(), 2);
+    const QList<domain::DuplicateCandidate> found =
+        infra::DuplicateDetector::detect(nodes, domain::DedupOptions());
+    QCOMPARE(found.size(), 1);
+    QCOMPARE(found.first().score, 1.0);
+    QCOMPARE(found.first().status, domain::DuplicateStatus::Suggested);
+    QCOMPARE(found.first().algorithmVersion, infra::DuplicateDetector::version());
 }
 
 void TestDedup::b00SampleReportsBaselineComparison()

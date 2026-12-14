@@ -10,6 +10,8 @@
 #include <QSqlQuery>
 #include <QThread>
 
+#include <atomic>
+
 namespace kf
 {
 namespace infra
@@ -17,6 +19,15 @@ namespace infra
 
 namespace
 {
+
+/// FIX-02 F-08：全局自增实例 ID。
+/// 每次 open() 取一个新值并写进连接名：换库 / 重开必然换名，
+/// 线程私有连接不可能命中上一次打开留下的旧库连接。
+quint64 nextInstanceId()
+{
+    static std::atomic<quint64> counter{0};
+    return counter.fetch_add(1) + 1;
+}
 
 // ---- v1 初始迁移（ARCHITECTURE §6 具体化）----
 // 约定：外键全部显式 ON DELETE 行为；CHECK 约束承载枚举合法性；常用查询建索引。
@@ -324,12 +335,19 @@ AppError Database::open(const QString &filePath)
         return AppError(ErrorCode::FileSystemError,
                         QStringLiteral("cannot create data dir: %1").arg(info.absolutePath()));
 
-    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
+    // FIX-02 F-08：每次打开分配新的实例 ID，连接名随之唯一化。
+    // 换库 / 重开必然换名，线程私有连接不可能命中上一次打开留下的旧库连接。
+    m_instanceId = nextInstanceId();
+    m_activeName = m_connectionName + QStringLiteral("#%1").arg(m_instanceId);
+
+    QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_activeName);
     db.setDatabaseName(filePath);
     if (!db.open())
     {
         const QString detail = db.lastError().text();
-        QSqlDatabase::removeDatabase(m_connectionName);
+        QSqlDatabase::removeDatabase(m_activeName);
+        m_activeName.clear();
+        m_instanceId = 0;
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("sqlite open failed: %1").arg(detail));
     }
@@ -353,16 +371,24 @@ AppError Database::open(const QString &filePath)
 
 void Database::close()
 {
+    // FIX-02 F-08：先注销本实例的全部线程私有连接。
+    // 旧实现只在「打开失败 / 主连接关闭」时注销，线程连接一旦建立就永不注销：
+    // close() 后再 open 另一个库时，线程私有连接仍指向旧库（读到旧数据），
+    // Windows 上还会占住 -wal/-shm 文件导致库文件删不掉。
+    releaseAllThreadConnections();
+
     if (!m_open)
         return;
     {
-        QSqlDatabase db = QSqlDatabase::database(m_connectionName, false);
+        QSqlDatabase db = QSqlDatabase::database(m_activeName, false);
         if (db.isValid() && db.isOpen())
             db.close();
     }
-    QSqlDatabase::removeDatabase(m_connectionName);
+    QSqlDatabase::removeDatabase(m_activeName);
     m_open = false;
     m_path.clear();
+    // m_activeName / m_instanceId 保留：诊断与 threadConnectionNames() 仍能指向本次实例；
+    // 下次 open() 会分配新的实例 ID，连接名随之更新（换库必然换名）。
 }
 
 bool Database::isOpen() const
@@ -374,14 +400,16 @@ int Database::schemaVersion() const
 {
     if (!m_open)
         return -1;
-    QSqlQuery q(QSqlDatabase::database(m_connectionName));
+    QSqlQuery q(QSqlDatabase::database(m_activeName));
     q.exec(QStringLiteral("PRAGMA user_version"));
     return q.next() ? q.value(0).toInt() : -1;
 }
 
 QSqlDatabase Database::connection() const
 {
-    return QSqlDatabase::database(m_connectionName);
+    if (!m_open || m_activeName.isEmpty())
+        return QSqlDatabase();
+    return QSqlDatabase::database(m_activeName);
 }
 
 QSqlDatabase Database::acquireForCurrentThread() const
@@ -389,9 +417,7 @@ QSqlDatabase Database::acquireForCurrentThread() const
     if (!m_open)
         return QSqlDatabase();
 
-    const QString name = m_connectionName + QStringLiteral("-t%1")
-                             .arg(QString::number(
-                                 reinterpret_cast<quintptr>(QThread::currentThread()), 16));
+    const QString name = threadConnectionName();
     if (QSqlDatabase::contains(name))
         return QSqlDatabase::database(name);
 
@@ -410,9 +436,68 @@ QSqlDatabase Database::acquireForCurrentThread() const
     return db;
 }
 
+// ---- FIX-02 F-08：线程私有连接的命名与注销 ----
+
+QString Database::threadConnectionName() const
+{
+    // 连接名 = 主连接名（含实例 ID）+ 线程标识：
+    // 换库必然换名（实例 ID 变），同库不同线程各持一份连接。
+    return m_activeName + QStringLiteral("-t%1")
+        .arg(QString::number(reinterpret_cast<quintptr>(QThread::currentThread()), 16));
+}
+
+void Database::releaseAllThreadConnections()
+{
+    if (m_activeName.isEmpty())
+        return;
+    const QString prefix = m_activeName + QStringLiteral("-t");
+    const QStringList names = QSqlDatabase::connectionNames();
+    for (const QString &name : names)
+    {
+        if (!name.startsWith(prefix))
+            continue;
+        {
+            QSqlDatabase db = QSqlDatabase::database(name, false);
+            if (db.isValid() && db.isOpen())
+                db.close();
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+}
+
+void Database::releaseThreadConnection()
+{
+    if (m_activeName.isEmpty())
+        return;
+    const QString name = threadConnectionName();
+    if (!QSqlDatabase::contains(name))
+        return;
+    {
+        QSqlDatabase db = QSqlDatabase::database(name, false);
+        if (db.isValid() && db.isOpen())
+            db.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+}
+
+QStringList Database::threadConnectionNames() const
+{
+    QStringList out;
+    if (m_activeName.isEmpty())
+        return out;
+    const QString prefix = m_activeName + QStringLiteral("-t");
+    const QStringList names = QSqlDatabase::connectionNames();
+    for (const QString &name : names)
+    {
+        if (name.startsWith(prefix))
+            out.append(name);
+    }
+    return out;
+}
+
 AppError Database::applyMigrations()
 {
-    QSqlDatabase db = QSqlDatabase::database(m_connectionName);
+    QSqlDatabase db = QSqlDatabase::database(m_activeName);
 
     QSqlQuery versionQ(db);
     if (!versionQ.exec(QStringLiteral("PRAGMA user_version")) || !versionQ.next())

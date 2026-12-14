@@ -34,7 +34,7 @@ QString comparableText(const domain::KnowledgeNode &node)
 
 QString DuplicateDetector::version()
 {
-    return QStringLiteral("b01-dedup-v1");
+    return QStringLiteral("b01-dedup-v2");
 }
 
 QString DuplicateDetector::algorithm()

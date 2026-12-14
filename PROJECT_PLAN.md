@@ -122,7 +122,7 @@
 |---|---|---|---|---|
 | FIX-01 | P0 语义与契约整改 | F-01 F-02 F-03 F-04 F-05 F-06 F-43 | 审查报告 | **验收通过**（本地 15/15、0 warning；CI run `49198847336` 三车道全 success） |
 | FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | **验收通过**（本地 15/15、0 warning、192 项用例；CI run `49202455431` 三车道全 success） |
-| FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | **本地门禁通过、待 CI**（本地 15/15、0 warning、196 项用例；schema v6；commit 待回填，CI 待回填） |
+| FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | **验收通过**（本地 15/15、0 warning、196 项用例；CI run `49208104114` 三车道全 success） |
 | FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | 未开始 |
 | FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | 未开始 |
 
@@ -131,14 +131,14 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
-- 当前批次：**FIX-03 事务边界与错误处理**（F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19）
-- 当前批次状态：**本地门禁通过、待 CI**（本地 15/15 套件、0 warning、196 项用例全过；schema v6；CI 待回填，**CI 三车道全绿前不推进 FIX-04**）
-- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**
-- 当前阻塞项：CI run 待回填（本地门禁已通过）
+- 当前批次：**FIX-04 功能正确性与 UI 一致性**（F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31）
+- 当前批次状态：**未开始**（FIX-03 已验收通过，下一批 FIX-04 尚未动手）
+- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**
+- 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:\KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-f03`）
 - 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 11.86s；FIX-03 后 196 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
 - 发版能力：**v0.3.0 已发布**（tag commit `4c23fa0`）；A13/B00/B01 只 push 未发版（本轮按用户指令不做发版）
-- 最近更新日期：2026-12-14（**FIX-03 本地门禁通过、待 CI**：本地 15/15、0 warning、196 项用例；schema v5→v6（resources 唯一索引 + 历史重复清理）；accept 四步单事务、DbTransaction 保留原始错误、四仓储线程连接、统计错误不吞；CI 待回填；下一批 FIX-04）
+- 最近更新日期：2026-12-14（**FIX-03 验收通过**：本地 15/15、0 warning、196 项用例；CI run `49208104114` 三车道全 success；schema v5→v6（resources 唯一索引 + 历史重复清理）；accept 四步单事务、DbTransaction 保留原始错误、四仓储线程连接、统计错误不吞；下一批 FIX-04）
 
 ### 当前批次详细记录
 
@@ -582,7 +582,7 @@
 ### [FIX-03] 事务边界与错误处理（F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19）
 
 - 完成日期：2026-12-14
-- 状态：**本地门禁通过、待 CI**（本地 15/15 套件全过、0 warning、196 项用例；schema v6；commit/CI 待回填）
+- 状态：**验收通过**（本地 15/15 套件全过、0 warning、196 项用例；CI run `49208104114` 三车道 Build + CTest + 打包全 success；schema v6）
 - 实际交付：
   - **F-11（BEGIN IMMEDIATE 失败被静默吞）**：`DbTransaction` 构造/COMMIT 失败保留 SQLite 原始错误（`errorText()/beginError()`）；未成功 BEGIN 时 commit 返回失败且带原因；`runMigration` 在 execAll 前后断言事务 active；所有改用点以 `tx.errorText()` 构造 DatabaseError，不再上报空 QSqlError。
   - **F-13（accept 四步跨 4 事务）**：`KnowledgeRepository::mergeInTransaction` / `KnowledgeService::mergeInTransaction`（含环检测）/ `DuplicateRepository::{setReview,markMerged,resolveAfterMerge}InTransaction`——由 `DuplicateService::accept` 用**同一线程连接开一个 DbTransaction** 把「合并 + 审核 + 历史回填」四步纳入单事务；任一步失败整体回滚，候选回到 suggested 可再 accept（状态可收敛）。
@@ -598,9 +598,10 @@
 - 接口变化：`DbTransaction` 增 `errorText()/beginError()`；`KnowledgeRepository`/`KnowledgeService` 增 `mergeInTransaction`；`DuplicateRepository` 增三个 `…InTransaction`；`ResourceRepository` 增 `insertDedup`；`Database::latestSchemaVersion()` 5→6
 - 构建命令与结果：`cd K:/KnowledgeFlow && PATH=/c/msys64/ucrt64/bin:$PATH QT_ROOT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-f03 bash scripts/run_tests.sh` → 成功，**0 warning**
 - 测试命令与结果：同一脚本 → **15/15 套件全过、0 failed**（Total Test time 11.86s）；**196 项** Qt Test 用例（192 → 196，+4：quiz 26 / dedup 13 / acquisition 12；database 迁移幂等修复后 v1→v6、v4→v6 降级重放用例恢复通过）
-- 未完成项：commit + push + CI 回填未做；FIX-04/FIX-05 未开始；本轮只 push 不发包
+- 未完成项：FIX-04/FIX-05 未开始；本轮只 push 不发包
+- commit 记录：实现 `018e6cb`；CI run `49208104114`（2026-12-14 03:50 UTC 触发，三车道全 success）
 - 已知风险：① F-18 任务书要求「三处 UPDATE 命中 0 行报 NotFound」，`resolveAfterMerge` 是批量悬挂建议清理、0 行属正常 no-op，未强加 NotFound（否则正常 accept 会误报），已在 report 说明；② v6 迁移会**物理删除**历史重复资料行（保留最小 id），级联清理其 resource_segments 与 knowledge_sources 引用——上线前需备份；③ `StatsService`/`SubjectService` 仍直接写 SQL（分层问题属 FIX-05 F-34 范畴，本批未动）。
-- 是否允许进入下一批次：**否**（CI run 待回填；三车道全绿后按 D37 进入 FIX-04）
+- 是否允许进入下一批次：**是**（CI run `49208104114` 三车道全 success，按 D37 进入 FIX-04）
 - 用户确认情况：**D37**
 
 ## 8. 进入下一批次的规则

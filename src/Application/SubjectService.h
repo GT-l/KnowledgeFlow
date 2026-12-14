@@ -53,7 +53,6 @@ private:
     domain::AppError validate(const QString &name, qint64 excludeId);
 
     infra::SubjectRepository m_repo;
-    infra::Database &m_db;
 };
 
 } // namespace application

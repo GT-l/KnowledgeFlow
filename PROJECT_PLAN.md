@@ -124,20 +124,20 @@
 | FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | **验收通过**（本地 15/15、0 warning、192 项用例；CI run `49202455431` 三车道全 success） |
 | FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | **验收通过**（本地 15/15、0 warning、196 项用例；CI run `49208104114` 三车道全 success） |
 | FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | **验收通过**（本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`；CI run `49216821367` 三车道全 success） |
-| FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | 未开始 |
+| FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | **本地门禁通过，待 CI**（15/15、0 warning、214 项用例；run `49225730108` 进行中） |
 
 ## 5. 当前项目状态（每次必须更新）
 
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
-- 当前批次：**FIX-04 功能正确性与 UI 一致性**（F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31）
-- 当前批次状态：**验收通过**（本地 15/15 套件、0 warning、208 项用例全过；CI run `49216821367` 三车道 Build + CTest + 打包全 success）
-- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**
+- 当前批次：**FIX-05 性能、分层收口与契约词表**（F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42）
+- 当前批次状态：**本地门禁通过、等待 CI 三车道**（本地 15/15 套件、0 warning、214 项用例全过；CI run `49225730108` 进行中，结果回填后才算验收通过）
+- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**（FIX-05 待 CI 回填）
 - 当前阻塞项：无
-- 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix04`）
-- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 20.04s；FIX-04 后 208 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**FIX-04 验收通过**：本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`（双向限流）、组卷确定序 + 种子入 sessionId、查询失败不伪装 NotFound、PRAGMA 回读外键、候选与证据同事务、分词器保留扩展 B、UI 错误横幅 + 禁用 + 重试、列表项携带 id、搜索保留祖先、新建参数落库并清空表单、采集 Job 线程安全 + 有界析构；CI run `49216821367` 三车道全 success；下一批 FIX-05）
+- 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
+- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 7.47s；FIX-05 后 214 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近更新日期：2026-12-14（**FIX-05 本地门禁通过**：本地 15/15、0 warning、214 项用例；性能改造 = 候选构建单条 JOIN + 倒排索引、TextRank 预计算入边、复合词两趟扫描、HTTP 边读边限流、证据批量 IN；分层收口 = 统计全部下沉 Repository；正确性 = 建计划/写任务同事务 + 未完成任务原子替换、容量提示可执行、搜索防抖缓存、审计补重复表分布与孤儿检查；顺带修门禁脚本 PATH 顺序（F-44）；本地 4 个 GUI 套件曾因旧 libstdc++ 假失败；CI run `49225730108` 进行中；下一批 B02）
 
 ### 当前批次详细记录
 
@@ -188,6 +188,8 @@
 | D38 | （2026-12-14 本机构建环境）中文工作区路径触发 Qt moc 相对 include 失败，且工作区策略禁止在工作区外做递归写/删（`robocopy /MIR` 被拦截）→ 改用 `subst K: C:\Users\26959\WorkBuddy\开干吧` 把工作区映射成纯 ASCII 盘符，在 `K:\KnowledgeFlow` 下执行同一 `scripts/run_tests.sh` 门禁；构建目录按批次隔离（如 `build-fix01`）避免并发构建互相污染。原因=本地门禁是 CI 之前的必经环节；影响=本地路径写法变更，不涉及业务代码；验证=基线 15/15 套件全过、0 warning、14.98s |
 | D39 | （2026-12-14 FIX-03 迁移幂等）v6 唯一索引若用裸 `CREATE UNIQUE INDEX`，`test_database` 的「降级到 v1/v4 再升级」用例会因旧库残留索引而报 `index already exists`。决定迁移语句用 `CREATE UNIQUE INDEX IF NOT EXISTS`（对真实升级路径无副作用，对降级重放幂等）。原因=迁移必须可重放；影响=仅迁移 DDL；验证=v1→v6、v4→v6 降级重放用例恢复通过，全量 15/15、0 warning |
 | D40 | （2026-12-14 FIX-04 数据可用性与组卷契约）① 数据库打开失败时**不再**只弹一次模态框就传 nullptr 服务：改为常驻错误横幅（原因 + 重试）+ 禁用数据相关导航，页面拿到 nullptr 时必须渲染「读不到数据」错误态（`state=error` / `dataErrorState`），与空状态（`state=empty`）在控件、属性与文案三处可区分；重试成功后就地重建页面并恢复导航。② 组卷不再用 `ORDER BY RANDOM()`：仓储返回 `ORDER BY id` 确定序，应用层用固定种子洗牌，种子编入 `sessionId`（`<uuid>-s<seed>`），保证同一次考试可复现。原因=「读不到」与「没有」混淆会导致用户误判数据丢失，且不可复现的组卷无法申诉；影响=MainWindow/HomePage/SubjectsPage/KnowledgePage 与 QuizService/QuestionRepository 签名（新增可选 seed，旧调用不变）；验证=test_ui 新增 2 项、test_quiz 新增 1 项，本地 15/15、0 warning |
+
+| D41 | （2026-12-14 FIX-05 计划原子性与容量口径）① 计划生成改为「先算后排」：`StudyPlanService::computeTasks` 只做纯计算，落库由 `PlanRepository::createPlanWithTasks`（计划行 + 全部任务同事务）与 `replaceIncompleteTasks`（删未完成 + 写新任务同事务）承担，失败整体回滚，不留「active 但无任务」的空计划。② 容量提示口径：`dailyMinutesNeeded` 改为「本次全部新知识（已排 + 未排）总时长 ÷ 现有学习日 ÷ (1-reviewRatio)」并与当前设置取 max，`extendedDays = ceil(未安排数 ÷ 每日可承载任务数)`；旧实现只看未安排部分，会返回等于 `dailyMinutes` 的值，等于告诉用户「不用调整」。③ 门禁脚本强制把 Qt bin 置顶 `PATH`（F-44），避免 Windows 本地 GUI 套件假失败。原因=计划半成品与误导性容量提示都是用户可见错误结论；影响=Application/Infrastructure 共 11 个文件、1 个脚本、5 份文档；验证=本地 214 项用例、15/15 套件、0 warning，新增 6 项回归用例 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -632,6 +634,35 @@
 - commit 记录：实现 `0f27687`；CI run `49216821367`（2026-12-14 05:06 UTC 触发，windows-latest x64 / macos-15-intel x64 / macos-latest arm64 三车道全 success，release 按规则跳过）
 - 已知风险：① `KnowledgeService::create` 现在拒绝越界参数（difficulty>5 等），外部若依赖旧「静默写死 2/20/2」会被拒（有意收紧）；② 组卷仍按 `LIMIT` 取确定序前 N 题再洗牌，题库大于题量时选题集合固定、只有顺序随种子变化（本次只要求可复现，未改选题分布）；③ `AcquisitionJob` 析构最多阻塞 3s（网络无响应时），UI 关闭窗口可能感知到延迟；④ F-26 的错误横幅只覆盖「启动时数据库不可用」，运行中单次查询失败仍走各页面自身的错误提示。
 - 是否允许进入下一批次：**是**（CI run `49216821367` 三车道全 success，按 D37 进入 FIX-05）
+- 用户确认情况：**D37**
+
+### [FIX-05] 性能、分层收口与契约词表（F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42）
+
+- 完成日期：2026-12-14
+- 状态：**本地门禁通过，等待 CI 三车道**（15/15 套件、0 warning、214 项用例；CI run `49225730108`）
+- 实际交付：
+  - **F-32（候选构建 N+1 + 平方级共现）**：`ResourceRepository::listCleanedSegmentsBySubject` 单条 JOIN 一次取回主题全部片段并按 `resource_id` 归组；`BuildKnowledgeCandidatesUseCase` 新增 `termDocumentIndex`（术语→命中文档）倒排索引，关键词共现只遍历命中文档。
+  - **F-33（去重测试恒真断言）**：`b00SampleReportsBaselineComparison` 的两条恒真断言改为固定样本具体数值（baseline tp=5/fp=19/fn=8、`pairs=1`、fp 恰好减 1、tp 恰好减 1）；新增 `annotatedAliasPairsAreDetected`：5 个人工标注别名正例必须全部识别（Mutex/mutex、全角、互斥锁/mutex、C++ 多线程/C++ 并发、复习间隔/review interval），3 个反例（C++/C、互斥锁/数据竞争、复习间隔/复习引擎）必须不产生候选。
+  - **F-34（TextRank O(迭代×节点×边)）**：迭代前预计算 `outSum` 与入边邻接表 `incomingEdges`，单次迭代 O(E)。
+  - **F-35（复合词窗口全量驻留）**：`TermCorpusBuilder` 改两趟扫描（第一趟只累计 windowCount/windowDocuments，第二趟按需重建窗口文本），跨度去重改 `(term,start,length)` 键，删除全量 `CompoundWindow` 列表。
+  - **F-36（HTTP 先读满再比上限）**：`HttpFetcher` 在 `readyRead` 中边读边累计，超 `maxBytes` 立即 `abort()` 并返回 `OutOfCapacity`（错误文本带上限与实际字节数，与 timeout 区分）。
+  - **F-37（Application 手写 SQL）**：`StatsService` 全部委托仓储（`QuestionRepository::{countBySubject,answerStats,wrongQuestions}`、`StudyRecordRepository::totalCompletedSeconds`、`PlanRepository::countPlans`），`SubjectService::deletionImpact` 委托 `SubjectRepository::deletionImpact`；Application 层已无手写 SQL。
+  - **F-38（listCandidates 证据 N+1）**：改一次 `WHERE knowledge_id IN (:k0,:k1,…)` 批量查询 + `QHash<qint64,int> rowOf` 分组回填。
+  - **F-39（知识树每次按键全量查库重建）**：`KnowledgePage` 加 180ms 单次防抖 + `m_loadedNodes`/`m_treeItems` 缓存，`applyFilter()` 只重算可见性（不查库、不重建树）。
+  - **F-40（建计划与写任务无事务）**：`PlanRepository::createPlanWithTasks` / `replaceIncompleteTasks`（同连接单 `DbTransaction`）；`StudyPlanService` 拆出纯计算 `computeTasks` 后先算后写，失败整体回滚，不留「active 但无任务」的空计划。
+  - **F-41（容量提示不可用）**：`fillMetrics` 统一回填——`extendedDays = ceil(skipped / 每日可承载任务数)`、`dailyMinutesNeeded` 覆盖「已排 + 未排」全部新知识时长再按复习比例反推、`skippedCount` 取未安排队列大小。
+  - **F-42（审计缺重复表）**：表清单含 `knowledge_duplicates`（FIX-03 已补），本次新增 `duplicateStatusCounts` 四状态分布（无记录填 0）与 `duplicates.subject/source/target/mergedInto` 四个孤儿检查。
+  - **F-44（本批新发现，门禁可靠性）**：`scripts/run_tests.sh` 把 `$QT_DIR/bin` 强制置顶 `PATH`（`cygpath -u` 转 POSIX 形式、清除重复项），修复 Windows 上 GUI 套件因旧 `libstdc++` 先加载而 `0xc0000139` 假失败。
+- 新增文件：无
+- 修改文件：`src/Infrastructure/{PlanRepository,QuestionRepository,StudyRecordRepository,SubjectRepository,ResourceRepository,KnowledgeRepository}.{h,cpp}`、`src/Infrastructure/{HttpFetcher,TextRankTermExtractor,TermCorpusBuilder,DataQualityAudit}.{h?,cpp}`、`src/Application/{BuildKnowledgeCandidatesUseCase,StatsService,SubjectService,StudyPlanService}.{h,cpp}`、`src/Presentation/pages/KnowledgePage.{h,cpp}`、`scripts/run_tests.sh`、`src/tests/test_{plan,knowledge,dedup,nlp,acquisition,evaluation}.cpp`、`docs/TEST_AUTOMATION.md`、`ERROR`/`错误与优化建议.md`、`PROJECT_PLAN.md`、`README.md`
+- 数据库迁移：无（schema 仍为 v6）
+- 接口变化：`PlanRepository::{createPlanWithTasks,replaceIncompleteTasks}`；`ResourceRepository::listCleanedSegmentsBySubject`；`QuestionRepository::{countBySubject,answerStats,wrongQuestions}`；`StudyRecordRepository::totalCompletedSeconds`；`PlanRepository::countPlans`；`SubjectRepository::deletionImpact`；`BuildKnowledgeCandidatesUseCase::buildCandidate(..., termDocumentIndex, ...)`；`DataQualityReport::duplicateStatusCounts`；`StudyPlanService::computeTasks/fillMetrics`（私有）
+- 构建命令与结果：`cd K:/KnowledgeFlow && QT_ROOT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-fix05 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **15/15 套件全过、0 failed**（Total Test time 7.47s）；**214 项** Qt Test 用例（208 → 214，+6：plan 16→18、dedup 14→15、evaluation 7→8、nlp 22→23、acquisition 13→14）
+- 未完成项：F-45（跨线程 `QSqlDatabase` 运行时告警，已写入 `错误与优化建议.md` §8，计划在 B02 前置或 FIX-06 修复）；本轮只 push 不发包
+- commit 记录：实现 `b072456`；CI run `49225730108`（2026-12-14 06:16 UTC 触发）
+- 已知风险：① 计划生成现在先算后排，若 `createPlanWithTasks` 失败任务列表被整体丢弃（有意：不留半成品），界面需重新生成；② 知识树搜索有 180ms 防抖，自动化测试必须等结果落地（`QTRY_VERIFY_WITH_TIMEOUT`）；③ 审计新增四个孤儿查询，数据库异常大时审计耗时略增（单条 COUNT，可接受）；④ `dailyMinutesNeeded` 口径变化会让旧的「容量充足」判断文案更严格，属修正而非回归。
+- 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B02）
 - 用户确认情况：**D37**
 
 ## 8. 进入下一批次的规则

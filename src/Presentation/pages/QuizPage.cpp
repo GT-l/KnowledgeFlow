@@ -151,7 +151,7 @@ QWidget *QuizPage::makeControlBar()
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(8);
 
-    const auto addLabel = [this, bar, lay](const QString &text) {
+    const auto addLabel = [bar, lay](const QString &text) {
         auto *label = new QLabel(text, bar);
         label->setFont(Theme::fontSecondary());
         lay->addWidget(label);

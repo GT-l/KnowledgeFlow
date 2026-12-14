@@ -92,6 +92,8 @@ enum class ImportError
     TooLarge,              ///< 超过单文件上限
     UnsupportedFormat,     ///< 类型不支持（含伪装扩展名、二进制内容）
     EncodingUnsupported,   ///< 编码无法识别/解码失败
+    Encrypted,             ///< C02：PDF 加密（本项目不解密，明确拒绝）
+    NoTextLayer,           ///< C02：PDF 没有文本层（扫描件/纯图片），抽不出正文
     ParseFailed,           ///< 解析器报错或产出空正文
     Duplicate,             ///< 路径或内容重复
     Cancelled,             ///< 用户取消
@@ -108,6 +110,8 @@ inline QString importErrorToString(ImportError error)
     case ImportError::TooLarge:            return QStringLiteral("too_large");
     case ImportError::UnsupportedFormat:   return QStringLiteral("unsupported_format");
     case ImportError::EncodingUnsupported: return QStringLiteral("encoding_unsupported");
+    case ImportError::Encrypted:           return QStringLiteral("encrypted");
+    case ImportError::NoTextLayer:         return QStringLiteral("no_text_layer");
     case ImportError::ParseFailed:         return QStringLiteral("parse_failed");
     case ImportError::Duplicate:           return QStringLiteral("duplicate");
     case ImportError::Cancelled:           return QStringLiteral("cancelled");
@@ -123,6 +127,8 @@ inline ImportError importErrorFromString(const QString &text)
     if (text == QStringLiteral("too_large"))             return ImportError::TooLarge;
     if (text == QStringLiteral("unsupported_format"))    return ImportError::UnsupportedFormat;
     if (text == QStringLiteral("encoding_unsupported"))  return ImportError::EncodingUnsupported;
+    if (text == QStringLiteral("encrypted"))             return ImportError::Encrypted;
+    if (text == QStringLiteral("no_text_layer"))         return ImportError::NoTextLayer;
     if (text == QStringLiteral("parse_failed"))          return ImportError::ParseFailed;
     if (text == QStringLiteral("duplicate"))             return ImportError::Duplicate;
     if (text == QStringLiteral("cancelled"))             return ImportError::Cancelled;

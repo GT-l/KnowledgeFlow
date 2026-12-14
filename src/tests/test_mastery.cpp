@@ -67,7 +67,7 @@ void TestMastery::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-mastery-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/mastery-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 16);
+    QCOMPARE(m_db->schemaVersion(), 17);
     m_service = std::make_unique<application::MasteryService>(*m_db);
 }
 

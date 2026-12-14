@@ -385,8 +385,9 @@ AppError ResourceRepository::replaceSegments(qint64 resourceId,
     {
         if (!q.prepare(QStringLiteral(
                 "INSERT INTO resource_segments "
-                "(resource_id,segment_index,heading,content,start_offset,end_offset,page_number) "
-                "VALUES (:r,:i,:h,:c,:s,:e,NULL)")))
+                "(resource_id,segment_index,heading,content,start_offset,end_offset,"
+                "page_number,heading_level,section_path) "
+                "VALUES (:r,:i,:h,:c,:s,:e,:p,:hl,:sp)")))
             return sqlError(QStringLiteral("prepare insert segment"), q.lastError());
         q.bindValue(QStringLiteral(":r"), resourceId);
         q.bindValue(QStringLiteral(":i"), segment.index);
@@ -394,6 +395,11 @@ AppError ResourceRepository::replaceSegments(qint64 resourceId,
         q.bindValue(QStringLiteral(":c"), nonNullText(segment.text));
         q.bindValue(QStringLiteral(":s"), segment.startOffset);
         q.bindValue(QStringLiteral(":e"), segment.endOffset);
+        // 页码：无页码概念的格式（TXT/Markdown/HTML）写 NULL，不写 0 冒充第 0 页。
+        q.bindValue(QStringLiteral(":p"),
+                    segment.pageNo > 0 ? QVariant(segment.pageNo) : QVariant());
+        q.bindValue(QStringLiteral(":hl"), segment.headingLevel);
+        q.bindValue(QStringLiteral(":sp"), nonNullText(segment.sectionPath));
         if (!q.exec())
             return sqlError(QStringLiteral("insert segment"), q.lastError());
     }
@@ -438,8 +444,9 @@ AppError ResourceRepository::applyCleaned(qint64 id, const QString &title,
     {
         if (!q.prepare(QStringLiteral(
                 "INSERT INTO resource_segments "
-                "(resource_id,segment_index,heading,content,start_offset,end_offset,page_number) "
-                "VALUES (:r,:i,:h,:c,:s,:e,NULL)")))
+                "(resource_id,segment_index,heading,content,start_offset,end_offset,"
+                "page_number,heading_level,section_path) "
+                "VALUES (:r,:i,:h,:c,:s,:e,:p,:hl,:sp)")))
             return sqlError(QStringLiteral("prepare insert segment"), q.lastError());
         q.bindValue(QStringLiteral(":r"), id);
         q.bindValue(QStringLiteral(":i"), segment.index);
@@ -447,6 +454,11 @@ AppError ResourceRepository::applyCleaned(qint64 id, const QString &title,
         q.bindValue(QStringLiteral(":c"), nonNullText(segment.text));
         q.bindValue(QStringLiteral(":s"), segment.startOffset);
         q.bindValue(QStringLiteral(":e"), segment.endOffset);
+        // 页码：无页码概念的格式（TXT/Markdown/HTML）写 NULL，不写 0 冒充第 0 页。
+        q.bindValue(QStringLiteral(":p"),
+                    segment.pageNo > 0 ? QVariant(segment.pageNo) : QVariant());
+        q.bindValue(QStringLiteral(":hl"), segment.headingLevel);
+        q.bindValue(QStringLiteral(":sp"), nonNullText(segment.sectionPath));
         if (!q.exec())
             return sqlError(QStringLiteral("insert segment"), q.lastError());
     }
@@ -472,7 +484,7 @@ AppError ResourceRepository::listCleanedSegmentsBySubject(
     QSqlQuery q(db);
     if (!q.prepare(QStringLiteral(
             "SELECT s.id,s.resource_id,s.segment_index,s.heading,s.content,"
-            "s.start_offset,s.end_offset "
+            "s.start_offset,s.end_offset,s.page_number,s.heading_level,s.section_path "
             "FROM resource_segments s JOIN resources r ON s.resource_id = r.id "
             "WHERE r.subject_id=:s AND r.status='cleaned' "
             "ORDER BY s.resource_id, s.segment_index, s.id")))
@@ -495,6 +507,9 @@ AppError ResourceRepository::listCleanedSegmentsBySubject(
         segment.text = q.value(QStringLiteral("content")).toString();
         segment.startOffset = q.value(QStringLiteral("start_offset")).toInt();
         segment.endOffset = q.value(QStringLiteral("end_offset")).toInt();
+        segment.pageNo = q.value(QStringLiteral("page_number")).toInt();
+        segment.headingLevel = q.value(QStringLiteral("heading_level")).toInt();
+        segment.sectionPath = q.value(QStringLiteral("section_path")).toString();
         (*out)[segment.resourceId].append(segment);
     }
     return AppError::ok();
@@ -514,7 +529,8 @@ AppError ResourceRepository::listSegments(qint64 resourceId,
 
     QSqlQuery q(db);
     if (!q.prepare(QStringLiteral(
-            "SELECT id,resource_id,segment_index,heading,content,start_offset,end_offset "
+            "SELECT id,resource_id,segment_index,heading,content,start_offset,end_offset,"
+            "page_number,heading_level,section_path "
             "FROM resource_segments WHERE resource_id=:r ORDER BY segment_index,id")))
         return sqlError(QStringLiteral("prepare list segments"), q.lastError());
     q.bindValue(QStringLiteral(":r"), resourceId);
@@ -532,6 +548,9 @@ AppError ResourceRepository::listSegments(qint64 resourceId,
         segment.text = q.value(QStringLiteral("content")).toString();
         segment.startOffset = q.value(QStringLiteral("start_offset")).toInt();
         segment.endOffset = q.value(QStringLiteral("end_offset")).toInt();
+        segment.pageNo = q.value(QStringLiteral("page_number")).toInt();
+        segment.headingLevel = q.value(QStringLiteral("heading_level")).toInt();
+        segment.sectionPath = q.value(QStringLiteral("section_path")).toString();
         out->append(segment);
     }
     return AppError::ok();

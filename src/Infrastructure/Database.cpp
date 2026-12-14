@@ -599,6 +599,15 @@ const char *const kMigrationV16[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_import_state ON import_jobs(state))",
 };
 
+// ---- v17 迁移（C02）：片段的章节层级与章节路径 ----
+// 页码复用 v1 就存在的 resource_segments.page_number（此前一直写 NULL、从不读取）；
+// 章节层级与路径是 C02 新增：证据要能说清「在第几页、哪一节」，而不是只给一个偏移。
+// 两列都带默认值，旧数据升级后为 0 / 空串——没有章节信息就是没有，不编造。
+const char *const kMigrationV17[] = {
+    R"(ALTER TABLE resource_segments ADD COLUMN heading_level INTEGER NOT NULL DEFAULT 0)",
+    R"(ALTER TABLE resource_segments ADD COLUMN section_path TEXT NOT NULL DEFAULT '')",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1078,6 +1087,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 16;
+    }
+    if (current < 17)
+    {
+        const AppError err = runMigration(db, 17, kMigrationV17,
+                                          sizeof(kMigrationV17) / sizeof(kMigrationV17[0]));
+        if (!err.isOk())
+            return err;
+        current = 17;
     }
     return AppError::ok();
 }

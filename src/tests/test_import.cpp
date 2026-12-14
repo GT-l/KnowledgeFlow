@@ -66,7 +66,7 @@ void TestImport::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-import-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/import.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 16);
+    QCOMPARE(m_db->schemaVersion(), 17);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_import = std::make_unique<application::ImportService>(*m_db);
 }
@@ -101,7 +101,10 @@ void TestImport::detectsTextMarkdownHtmlByExtension()
     QCOMPARE(FileTypeDetector::detect(QStringLiteral("a.bin"), QByteArray("plain")).type,
              domain::ImportFileType::Unknown);
     QVERIFY(FileTypeDetector::isSupportedForImport(domain::ImportFileType::PlainText));
-    QVERIFY(!FileTypeDetector::isSupportedForImport(domain::ImportFileType::Pdf));
+    // C02 起 PDF 可导入（未加密 + 有文本层）；DOCX / EPUB 仍然必须明确拒绝。
+    QVERIFY(FileTypeDetector::isSupportedForImport(domain::ImportFileType::Pdf));
+    QVERIFY(!FileTypeDetector::isSupportedForImport(domain::ImportFileType::Docx));
+    QVERIFY(!FileTypeDetector::isSupportedForImport(domain::ImportFileType::Epub));
 }
 
 void TestImport::magicBeatsExtension()
@@ -124,6 +127,8 @@ void TestImport::magicBeatsExtension()
 
 void TestImport::disguisedPdfFailsWithUnsupportedFormat()
 {
+    // C02 起 PDF 走抽取链路：这里的内容只有文件头、没有任何对象，必须按「结构损坏」失败，
+    // 关键点是**绝不按 .txt 把二进制当文本导进知识库**。
     const qint64 subjectId = newSubject(QStringLiteral("C01 伪装扩展名"));
     QVERIFY(subjectId > 0);
     const QString path = writeFile(QStringLiteral("disguised.txt"), QByteArray("%PDF-1.7\nbinary"));
@@ -138,8 +143,7 @@ void TestImport::disguisedPdfFailsWithUnsupportedFormat()
     QVERIFY(m_import->find(jobId, &job).isOk());
     QCOMPARE(job.state, domain::ImportState::Failed);
     QCOMPARE(job.fileType, domain::ImportFileType::Pdf); // 按文件头，不按 .txt
-    QCOMPARE(job.errorCode, domain::ImportError::UnsupportedFormat);
-    QVERIFY(job.errorMessage.contains(QStringLiteral("不一致")));
+    QCOMPARE(job.errorCode, domain::ImportError::ParseFailed);
     QCOMPARE(job.resourceId, 0LL);
 }
 

@@ -162,6 +162,12 @@ add_library(kf_core STATIC
     src/Infrastructure/FileTypeDetector.cpp
     src/Infrastructure/PlainTextParser.h
     src/Infrastructure/PlainTextParser.cpp
+    src/Infrastructure/DeflateDecoder.h
+    src/Infrastructure/DeflateDecoder.cpp
+    src/Infrastructure/PdfTextExtractor.h
+    src/Infrastructure/PdfTextExtractor.cpp
+    src/Infrastructure/PdfDocumentParser.h
+    src/Infrastructure/PdfDocumentParser.cpp
     src/Infrastructure/ImportRepository.h
     src/Infrastructure/ImportRepository.cpp
     src/Infrastructure/Logger.h
@@ -556,3 +562,13 @@ add_executable(kf_import_tests
 target_link_libraries(kf_import_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_import COMMAND kf_import_tests)
+
+# ---------------------------------------------------------------
+# kf_import_formats_tests：C02 各格式的章节 / 段落 / 页码定位与来源追溯
+# ---------------------------------------------------------------
+add_executable(kf_import_formats_tests
+    src/tests/test_import_formats.cpp
+)
+target_link_libraries(kf_import_formats_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_import_formats COMMAND kf_import_formats_tests)

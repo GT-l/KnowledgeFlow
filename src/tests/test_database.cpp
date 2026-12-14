@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 16);
+    QCOMPARE(db.schemaVersion(), 17);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -394,6 +394,8 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
                  QStringLiteral("DROP TABLE knowledge_effort_estimates"),
                  QStringLiteral("DROP TABLE relation_evidence"),
                  QStringLiteral("DROP TABLE knowledge_classifications"),
+                 QStringLiteral("ALTER TABLE resource_segments DROP COLUMN section_path"),
+                 QStringLiteral("ALTER TABLE resource_segments DROP COLUMN heading_level"),
                  QStringLiteral("DROP TABLE knowledge_duplicates"),
                  QStringLiteral("DROP INDEX idx_kp_order"),
                  QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN reason"),
@@ -425,7 +427,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 16);
+    QCOMPARE(upgraded.schemaVersion(), 17);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -465,6 +467,16 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
         "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='import_jobs'")));
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toInt(), 1);
+
+    // C02：v17 迁移必须给片段表补上章节层级与章节路径（页码复用既有 page_number 列）。
+    QStringList segmentColumns;
+    QSqlQuery seg(upgraded.connection());
+    QVERIFY(seg.exec(QStringLiteral("SELECT name FROM pragma_table_info('resource_segments')")));
+    while (seg.next())
+        segmentColumns.append(seg.value(0).toString());
+    QVERIFY2(segmentColumns.contains(QStringLiteral("heading_level")), "heading_level");
+    QVERIFY2(segmentColumns.contains(QStringLiteral("section_path")), "section_path");
+    QVERIFY2(segmentColumns.contains(QStringLiteral("page_number")), "page_number");
 
     // C00：v15 迁移必须建出受控的跨主题引用表（默认关闭、显式记录理由）。
     QVERIFY(q.exec(QStringLiteral(
@@ -539,6 +551,8 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
                  QStringLiteral("DROP TABLE knowledge_effort_estimates"),
                  QStringLiteral("DROP TABLE relation_evidence"),
                  QStringLiteral("DROP TABLE knowledge_classifications"),
+                 QStringLiteral("ALTER TABLE resource_segments DROP COLUMN section_path"),
+                 QStringLiteral("ALTER TABLE resource_segments DROP COLUMN heading_level"),
                  QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN reason"),
                  QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN algorithm"),
                  QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN algorithm_version"),
@@ -558,7 +572,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 16);
+    QCOMPARE(upgraded.schemaVersion(), 17);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留
@@ -589,6 +603,15 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     QVERIFY(q.next());
     QVERIFY(q.value(0).toString().isEmpty());
     QVERIFY(q.value(1).toString().isEmpty());
+
+    // C02：v17 新列必须存在且带默认值（没有章节信息就是没有，不编造）。
+    QStringList segmentColumns;
+    QSqlQuery seg(upgraded.connection());
+    QVERIFY(seg.exec(QStringLiteral("SELECT name FROM pragma_table_info('resource_segments')")));
+    while (seg.next())
+        segmentColumns.append(seg.value(0).toString());
+    QVERIFY2(segmentColumns.contains(QStringLiteral("heading_level")), "heading_level");
+    QVERIFY2(segmentColumns.contains(QStringLiteral("section_path")), "section_path");
 }
 
 void TestDatabase::queryFailureIsNotReportedAsNotFound()

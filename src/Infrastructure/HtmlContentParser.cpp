@@ -102,7 +102,8 @@ QString hashOf(const QString &text)
 
 QString HtmlContentParser::name() const
 {
-    return QStringLiteral("HtmlContentParser-v1");
+    // v2：补 headingLevel / sectionPath（章节层级与来源追溯）。
+    return QStringLiteral("HtmlContentParser-v2");
 }
 
 domain::AppError HtmlContentParser::parse(const QString &html, domain::CleanDocument *out) const
@@ -141,6 +142,7 @@ domain::AppError HtmlContentParser::parse(const QString &html, domain::CleanDocu
     QRegularExpressionMatchIterator it = blockRe.globalMatch(source);
 
     QSet<QString> seen;
+    QList<QPair<int, QString>> headingStack; // C02：标题栈，生成 " > " 连接的章节路径
     while (it.hasNext())
     {
         const QRegularExpressionMatch match = it.next();
@@ -150,9 +152,27 @@ domain::AppError HtmlContentParser::parse(const QString &html, domain::CleanDocu
             continue;
         seen.insert(text);
 
+        const bool isHeading = tag.startsWith(QLatin1Char('h'));
+        int level = 0;
+        if (isHeading)
+        {
+            level = tag.size() >= 2 ? tag.at(1).digitValue() : 0;
+            while (!headingStack.isEmpty() && headingStack.last().first >= level)
+                headingStack.removeLast();
+            headingStack.append(qMakePair(level, text));
+        }
+        QStringList pathParts;
+        for (const auto &entry : headingStack)
+            pathParts.append(entry.second);
+
         domain::DocumentSegment segment;
         segment.index = out->segments.size();
-        segment.heading = tag.startsWith(QLatin1Char('h')) ? text : QString();
+        // heading 语义保持不变：只有标题段自带标题文本（既有测试与来源展示依赖这一点）；
+        // 章节上下文一律走 headingLevel / sectionPath。
+        segment.heading = isHeading ? text : QString();
+        segment.headingLevel = isHeading ? level
+                                         : (headingStack.isEmpty() ? 0 : headingStack.last().first);
+        segment.sectionPath = pathParts.join(QStringLiteral(" > "));
         segment.text = text;
         segment.startOffset = match.capturedStart(2);
         segment.endOffset = match.capturedEnd(2);

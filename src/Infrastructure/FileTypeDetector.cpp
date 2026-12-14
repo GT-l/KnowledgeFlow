@@ -99,10 +99,12 @@ DetectedFileType FileTypeDetector::detect(const QString &fileName, const QByteAr
 
 bool FileTypeDetector::isSupportedForImport(domain::ImportFileType type)
 {
-    // PDF / DOCX / EPUB 留给 C02/C03：现在必须明确报「不支持」，而不是悄悄当文本导。
+    // C02 起支持 PDF（未加密 + 有文本层）；DOCX / EPUB 留给 C03：
+    // 现在必须明确报「不支持」，而不是悄悄当文本导。
     return type == domain::ImportFileType::PlainText
            || type == domain::ImportFileType::Markdown
-           || type == domain::ImportFileType::Html;
+           || type == domain::ImportFileType::Html
+           || type == domain::ImportFileType::Pdf;
 }
 
 } // namespace infra

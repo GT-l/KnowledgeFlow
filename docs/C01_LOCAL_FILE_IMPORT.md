@@ -46,7 +46,9 @@
 
 理由：把 PDF 改名成 `.txt` 后按文本导入，会把二进制垃圾灌进知识库，而且失败发生在更晚、更难排查的环节。识别结果里 `extensionMismatch` 与 `reason` 都带人话解释，失败信息会写明「扩展名与文件头不一致，按文件头处理」。
 
-**当前可直接导入的类型只有 TXT / Markdown / HTML。** PDF / DOCX / EPUB 一律明确报「不支持的格式」并落库，绝不悄悄当文本导（PDF 归 C02，DOCX/EPUB 归 C03）。
+**C01 当时可直接导入的类型只有 TXT / Markdown / HTML**；PDF / DOCX / EPUB 一律明确报「不支持的格式」并落库，绝不悄悄当文本导。
+
+> **C02 起 PDF 已支持**（未加密 + 有文本层，零依赖抽取），见 `docs/C02_PDF_TEXT_MARKDOWN_HTML_IMPORT.md`；DOCX / EPUB 仍归 C03。
 
 ## 4. 失败原因分类（必须落库）
 

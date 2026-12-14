@@ -8,6 +8,8 @@
 #include "Application/SubjectGuard.h"
 #include "Infrastructure/FileTypeDetector.h"
 #include "Infrastructure/HtmlContentParser.h"
+#include "Infrastructure/PdfDocumentParser.h"
+#include "Infrastructure/PdfTextExtractor.h"
 #include "Infrastructure/PlainTextParser.h"
 
 namespace kf
@@ -120,6 +122,8 @@ domain::AppError ImportService::fail(domain::ImportJob &job, domain::ImportError
         return jobError(domain::ErrorCode::OutOfCapacity, message);
     case domain::ImportError::UnsupportedFormat:
     case domain::ImportError::EncodingUnsupported:
+    case domain::ImportError::Encrypted:
+    case domain::ImportError::NoTextLayer:
     case domain::ImportError::ParseFailed:
         return jobError(domain::ErrorCode::ParseError, message);
     case domain::ImportError::Duplicate:
@@ -187,13 +191,98 @@ domain::AppError ImportService::run(qint64 jobId, domain::ImportJob *out)
     }
 
     QString text;
-    const domain::AppError decoded = decodeBytes(bytes, &text);
-    if (!decoded.isOk())
-        return fail(job, domain::ImportError::EncodingUnsupported,
-                    QStringLiteral("编码不支持：%1（只接受 UTF-8 / 带 BOM 的 UTF-16）")
-                        .arg(decoded.message()));
-    if (text.trimmed().isEmpty())
-        return fail(job, domain::ImportError::ParseFailed, QStringLiteral("解码后正文为空"));
+    QList<infra::PdfPageSpan> pageSpans;
+    QList<infra::PdfOutlineAnchor> outlineAnchors;
+    int unmappedGlyphs = 0;
+
+    if (job.fileType == domain::ImportFileType::Pdf)
+    {
+        // C02：PDF 走字节抽取，不走文本解码。抽取失败必须分类落库，不猜、不返回空内容。
+        infra::PdfExtractResult extracted;
+        const domain::AppError extractedErr = infra::PdfTextExtractor::extract(bytes, &extracted);
+        if (!extractedErr.isOk())
+        {
+            domain::ImportError kind = domain::ImportError::ParseFailed;
+            switch (extracted.failure)
+            {
+            case infra::PdfFailure::Encrypted:
+                kind = domain::ImportError::Encrypted;
+                break;
+            case infra::PdfFailure::NoTextLayer:
+                kind = domain::ImportError::NoTextLayer;
+                break;
+            case infra::PdfFailure::UnsupportedFeature:
+                kind = domain::ImportError::UnsupportedFormat;
+                break;
+            case infra::PdfFailure::Malformed:
+            case infra::PdfFailure::None:
+                kind = domain::ImportError::ParseFailed;
+                break;
+            }
+            return fail(job, kind,
+                        extracted.message.isEmpty() ? extractedErr.message() : extracted.message);
+        }
+
+        // 逐页拼接正文，并记录每页在拼接结果中的区间（段落偏移 + 页码都要能回指）。
+        QStringList parts;
+        int offset = 0;
+        for (const infra::PdfPageText &page : extracted.pages)
+        {
+            if (page.text.isEmpty())
+                continue;
+            if (!parts.isEmpty())
+                offset += 2; // 页之间用空行分隔
+            infra::PdfPageSpan span;
+            span.pageNo = page.pageNo;
+            span.startOffset = offset;
+            span.endOffset = offset + page.text.size();
+            pageSpans.append(span);
+            parts.append(page.text);
+            offset = span.endOffset;
+        }
+        text = parts.join(QStringLiteral("\n\n"));
+        unmappedGlyphs = extracted.unmappedGlyphs;
+
+        // 书签只在能定位到正文时成为章节；定位不到就丢弃，绝不按位置猜。
+        for (const infra::PdfOutlineEntry &entry : extracted.outline)
+        {
+            if (entry.pageNo <= 0 || entry.title.isEmpty())
+                continue;
+            int pageStart = -1;
+            for (const infra::PdfPageSpan &span : pageSpans)
+            {
+                if (span.pageNo == entry.pageNo)
+                {
+                    pageStart = span.startOffset;
+                    break;
+                }
+            }
+            if (pageStart < 0)
+                continue;
+            const int found = text.indexOf(entry.title, pageStart);
+            if (found < 0)
+                continue;
+            infra::PdfOutlineAnchor anchor;
+            anchor.offset = found;
+            anchor.level = entry.level;
+            anchor.title = entry.title;
+            outlineAnchors.append(anchor);
+        }
+
+        if (text.trimmed().isEmpty())
+            return fail(job, domain::ImportError::NoTextLayer,
+                        QStringLiteral("PDF 抽取结果为空（没有文本层）"));
+    }
+    else
+    {
+        const domain::AppError decoded = decodeBytes(bytes, &text);
+        if (!decoded.isOk())
+            return fail(job, domain::ImportError::EncodingUnsupported,
+                        QStringLiteral("编码不支持：%1（只接受 UTF-8 / 带 BOM 的 UTF-16）")
+                            .arg(decoded.message()));
+        if (text.trimmed().isEmpty())
+            return fail(job, domain::ImportError::ParseFailed, QStringLiteral("解码后正文为空"));
+    }
 
     domain::ResourceRecord record;
     record.subjectId = job.subjectId;
@@ -235,10 +324,13 @@ domain::AppError ImportService::run(qint64 jobId, domain::ImportJob *out)
     // ---- 复用 A06 清洗/分段落库（不另写一套管线） ----
     infra::HtmlContentParser htmlParser;
     infra::PlainTextParser textParser;
+    infra::PdfDocumentParser pdfParser(pageSpans, outlineAnchors);
     const domain::IDocumentParser &parser =
-        job.fileType == domain::ImportFileType::Html
-            ? static_cast<const domain::IDocumentParser &>(htmlParser)
-            : static_cast<const domain::IDocumentParser &>(textParser);
+        job.fileType == domain::ImportFileType::Pdf
+            ? static_cast<const domain::IDocumentParser &>(pdfParser)
+            : (job.fileType == domain::ImportFileType::Html
+                   ? static_cast<const domain::IDocumentParser &>(htmlParser)
+                   : static_cast<const domain::IDocumentParser &>(textParser));
 
     ParseResourcesUseCase useCase(parser, m_resources);
     ParseResourcesUseCase::Result result;
@@ -258,6 +350,11 @@ domain::AppError ImportService::run(qint64 jobId, domain::ImportJob *out)
     job.errorMessage = job.duplicate
                            ? QStringLiteral("内容与主题内已有资料重复，未重复落库")
                            : QString();
+    if (!job.duplicate && unmappedGlyphs > 0)
+    {
+        // 抽取时有字符映射不到：如实标注，不假装「完全干净」。
+        job.errorMessage = QStringLiteral("有 %1 个字符无法映射，已用替换符标记").arg(unmappedGlyphs);
+    }
     if (const domain::AppError updated = m_jobs.update(job); !updated.isOk())
         return updated;
     if (out)

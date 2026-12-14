@@ -1,5 +1,6 @@
 #include "Infrastructure/PlainTextParser.h"
 
+#include <QCryptographicHash>
 #include <QStringList>
 
 namespace kf
@@ -19,16 +20,29 @@ QString stripHeadingMarks(const QString &line)
     return line.mid(level).trimmed();
 }
 
-bool isHeadingLine(const QString &line)
+/// 标题层级（`#` 的个数）；不是标题行返回 0。
+int headingLevelOf(const QString &line)
 {
-    return line.startsWith(QLatin1Char('#')) && !stripHeadingMarks(line).isEmpty();
+    if (!line.startsWith(QLatin1Char('#')))
+        return 0;
+    int level = 0;
+    while (level < line.size() && line.at(level) == QLatin1Char('#'))
+        ++level;
+    return stripHeadingMarks(line).isEmpty() ? 0 : level;
+}
+
+QString hashOf(const QString &text)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 
 } // namespace
 
 QString PlainTextParser::name() const
 {
-    return QStringLiteral("plain-text-v1");
+    // v2：补章节层级/sectionPath 与内容哈希（v1 只给最近标题文本，且不写 contentHash）。
+    return QStringLiteral("plain-text-v2");
 }
 
 domain::AppError PlainTextParser::parse(const QString &text, domain::CleanDocument *out) const
@@ -48,6 +62,9 @@ domain::AppError PlainTextParser::parse(const QString &text, domain::CleanDocume
 
     QString title;
     QString currentHeading;
+    int currentLevel = 0;
+    QString currentPath;
+    QList<QPair<int, QString>> stack; // 标题栈：生成 " > " 连接的章节路径
     QStringList buffer;
     int segmentStart = -1;
     int index = 0;
@@ -59,6 +76,8 @@ domain::AppError PlainTextParser::parse(const QString &text, domain::CleanDocume
         domain::DocumentSegment segment;
         segment.index = index++;
         segment.heading = currentHeading;
+        segment.headingLevel = currentLevel;
+        segment.sectionPath = currentPath;
         segment.text = buffer.join(QStringLiteral("\n")).trimmed();
         segment.startOffset = segmentStart;
         segment.endOffset = endOffset;
@@ -78,12 +97,22 @@ domain::AppError PlainTextParser::parse(const QString &text, domain::CleanDocume
             flush(lineStart);
             continue;
         }
-        if (isHeadingLine(line))
+        const int level = headingLevelOf(line);
+        if (level > 0)
         {
             flush(lineStart);
-            currentHeading = stripHeadingMarks(line);
+            const QString heading = stripHeadingMarks(line);
+            while (!stack.isEmpty() && stack.last().first >= level)
+                stack.removeLast();
+            stack.append(qMakePair(level, heading));
+            QStringList parts;
+            for (const auto &entry : stack)
+                parts.append(entry.second);
+            currentHeading = heading;
+            currentLevel = level;
+            currentPath = parts.join(QStringLiteral(" > "));
             if (title.isEmpty())
-                title = currentHeading;
+                title = heading;
             continue;
         }
         if (segmentStart < 0)
@@ -98,6 +127,9 @@ domain::AppError PlainTextParser::parse(const QString &text, domain::CleanDocume
 
     out->title = title.isEmpty() ? QStringLiteral("未命名文本") : title;
     out->fullText = normalized;
+    // C02 修正 C01 遗留：文本解析器也必须给出内容哈希，否则清洗后 content_hash 被清空，
+    // 内容去重对导入资料失效（HTML 解析器一直是这么做的）。
+    out->contentHash = hashOf(normalized);
     return domain::AppError::ok();
 }
 

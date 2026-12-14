@@ -118,8 +118,10 @@ CREATE INDEX idx_kdup_subject_status ON knowledge_duplicates(subject_id, status)
 
 ```
 bash scripts/run_tests.sh
-→ 15/15 套件通过，0 warning，Total Test time 29.04s
+→ 15/15 套件通过，0 warning
 ```
+
+CI 门禁：run `49188063642` 的 `macos-15-intel (x64)`、`macos-latest (arm64)`、`windows-latest (x64)` 三车道 Build + CTest + 打包全 success。
 
 文档与口径：`docs/TEST_AUTOMATION.md`（套件计数）、`src/tests/EvaluationSample.h`（B00 样本唯一副本，B00/B01 共用）。
 
@@ -127,7 +129,7 @@ bash scripts/run_tests.sh
 
 ## 7. 未完成 / 已知限制
 
-- B01 未发版；本轮只做本地门禁，CI 门禁结果待回填。
+- B01 未发版；本轮只 push 不发包。CI run `49188063642` 三车道全 success（首次 run `49186803861` 被 Apple clang 未使用成员告警阻断，已修复）。
 - 未提供 UI 入口：重复候选目前通过 `DuplicateService` API 访问，UI 审核界面属于后续批次。
 - 别名表是人工维护的小词典，未覆盖全部中英同义表达；相似度阈值对短词与噪声文本敏感。
 - O(n²) 检测对超大主题未做分批/倒排优化；B02 聚类可复用候选集时再评估。

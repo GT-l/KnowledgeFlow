@@ -13,6 +13,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QRadioButton;
+class QShowEvent;
 class QSpinBox;
 class QVBoxLayout;
 
@@ -49,6 +50,10 @@ public:
                       application::QuizCompositionService *composition,
                       application::QuizService *quiz,
                       QWidget *parent = nullptr);
+
+protected:
+    /// 每次进入本页都重读主题列表：别处新建的主题不该在这里「看不见」。
+    void showEvent(QShowEvent *event) override;
 
 private:
     QWidget *makeControlBar();

@@ -366,9 +366,10 @@ AppError QuizPaperRepository::findPaper(const QString &sessionId, domain::Compos
     domain::PaperShortfall shortfall = domain::PaperShortfall::None;
     if (!domain::paperShortfallFromString(query.value(11).toString(), &shortfall))
     {
+        // 不谎报成某一种缺口，也不隐瞒：原文与「无法解析」一起展示。
+        out->shortfall = domain::PaperShortfall::None;
         out->explanation = QStringLiteral("%1（缺口词表无法解析：%2）")
                                .arg(query.value(12).toString(), query.value(11).toString());
-        out->shortfall = domain::PaperShortfall::PoolTooSmall;
     }
     else
     {

@@ -144,6 +144,12 @@ QuizPage::QuizPage(application::SubjectService *subjects,
     reloadSubjects();
 }
 
+void QuizPage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    reloadSubjects();
+}
+
 QWidget *QuizPage::makeControlBar()
 {
     auto *bar = new QWidget(this);

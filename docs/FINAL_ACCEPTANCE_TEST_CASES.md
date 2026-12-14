@@ -232,7 +232,7 @@
 | LEARN-011 时长无负值/无重复累加 | P1 | L2 | — | 部分 | kf_learning::negativeDurationRejected |
 | LEARN-012 放弃任务状态机（FIX-01 F-03） | P0 | L2 | 已完成任务被拒且记录保留；pending 幂等 | 已覆盖 | kf_learning::abandonCompletedTaskRejectedKeepsRecord / abandonPendingTaskIsIdempotentNoOp / abandonDeletesPendingRecord |
 
-## 10. 题库与测试系统（QUIZ）— A11 已实现（UI 仍为占位页）；FIX-01 改为 JSON 评分契约
+## 10. 题库与测试系统（QUIZ）— A11 已实现；B09 已接入组卷答题界面（专项/章节/综合/错题强化）；FIX-01 改为 JSON 评分契约
 
 | 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
 |---|---|---|---|---|---|---|
@@ -244,15 +244,19 @@
 | QUIZ-006 缺答案 / 缺解析 / 缺知识点映射 | P1 | L2 | — | 待补测 | — |
 | QUIZ-007 证据缺失不得发布正式题 | P0 | L2 | 未审核题不进正式卷 | 已覆盖 | kf_quiz::emptyVerificationStatusDefaultsToDraft / draftQuestionExcludedFromVerifiedPool |
 | QUIZ-008 重复题目识别 | P2 | L2 | — | 待补测 | — |
-| QUIZ-009 随机组卷固定种子 | P1 | L2 | 确定性组卷 | 部分 | kf_quiz::composeQuizRandomSelection（`ORDER BY RANDOM()` 待 FIX-05 F-21 改确定性） |
-| QUIZ-010 难度分布 / 知识点覆盖率 | P1 | L2 | — | 待实现 | B09 |
-| QUIZ-011 题目数量不足明确提示 | P1 | L2 | 给提示 | 已覆盖 | kf_quiz::noVerifiedQuestionsReturnsHint |
+| QUIZ-009 随机组卷固定种子 | P1 | L2 | 确定性组卷 | 已覆盖 | kf_quiz::composeQuizRandomSelection（FIX-04 改确定性）；B09 kf_quizengine::sameSeedReproducesPaper / composePersistsPaperAndReloadsQuestions |
+| QUIZ-010 难度分布 / 知识点覆盖率 | P1 | L2 | 蓝图占比精确、覆盖优先、不可达如实报 | 已覆盖 | B09 kf_quizengine::comprehensiveRespectsDifficultyMix / topicModeSpreadsOverKnowledge / coverageUnreachableIsReported / coverageTargetMetWhenEnough |
+| QUIZ-011 题目数量不足明确提示 | P1 | L2 | 给提示 | 已覆盖 | kf_quiz::noVerifiedQuestionsReturnsHint；B09 kf_quizengine::poolTooSmallIsReported（可用 X/请求 Y）/ unverifiedQuestionsExcluded / difficultyBandEmptyIsReported / typeFilterEmptyIsReported |
 | QUIZ-012 重复提交幂等 | P1 | L2 | 幂等 | 已覆盖 | kf_quiz::sessionIdempotentPerQuestion |
 | QUIZ-013 中途退出与恢复 | P1 | L2 | — | 待补测 | — |
 | QUIZ-014 成绩计算 | P1 | L2 | 会话汇总 | 已覆盖 | kf_quiz::sessionAggregation |
 | QUIZ-015 历史测试记录 | P2 | L2 | 重启保留 | 已覆盖 | kf_integration::quizStatsAfterRestart |
 | QUIZ-016 题目数据损坏必须报错而非判错（FIX-01 F-02） | P0 | L2 | ParseError | 已覆盖 | kf_quiz::invalidJsonReturnsParseError |
 | QUIZ-017 作答下标越界 / 格式非法报错（FIX-01 F-02） | P0 | L2 | InvalidArgument | 已覆盖 | kf_quiz::answerIndexOutOfRangeReturnsError / userAnswerOutOfRangeReturnsError / userAnswerMalformedReturnsError |
+| QUIZ-018 专项 / 章节 / 综合 / 错题强化四种取池（B09） | P0 | L2 | 范围各自独立 | 已覆盖 | kf_quizengine::chapterScopeOnlyIncludesSubtree / wrongRetryOnlyIncludesWrongQuestions / wrongRetryOrdersByWrongCount |
+| QUIZ-019 组卷缺口如实报告（B09） | P0 | L2 | 七态 + 数字说明 | 已覆盖 | kf_quizengine::poolTooSmallIsReported / difficultyBandEmptyIsReported / typeFilterEmptyIsReported / coverageUnreachableIsReported |
+| QUIZ-020 试卷留痕与卷面还原（B09） | P1 | L2 | 原序还原、历史新→旧 | 已覆盖 | kf_quizengine::composePersistsPaperAndReloadsQuestions / historyOrdersNewestFirst / previewDoesNotPersist |
+| QUIZ-021 组卷答题界面端到端（B09） | P1 | L3 | 组卷→作答→判分→交卷 | 已覆盖 | kf_ui::quizPageComposesAndGradesAnswers / quizPageStatesServiceUnavailable |
 | QUIZ-018 审核状态词表与默认值（FIX-01 F-01/F-43） | P0 | L2 | 空→draft；非法→拒绝 | 已覆盖 | kf_quiz::emptyVerificationStatusDefaultsToDraft / invalidVerificationStatusRejected / explicitVerifiedStatusKept |
 
 ## 11. 错题、复习和掌握度（REVIEW）— A12 错题本、B06 SM-2、B07 掌握度已实现
@@ -436,3 +440,5 @@
 | 合计登记 | 305 | 唯一编号，含 E2E 10 条；随 T3 补测与各批次交付滚动更新 |
 
 统计口径：按本文档表格中唯一编号行计数；`LLM-001`～`LLM-018` 为预留编号，未计入。
+
+> **注意（2026-12-14 B09 后）**：上表数字仍为 FIX-02 时点口径，B02–B09 交付后未逐行重算（各节「状态」列已按批次更新）。对外汇报请引用 `docs/TEST_AUTOMATION.md` §2 的实测套件/用例数，不要引用上表合计。

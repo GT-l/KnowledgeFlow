@@ -28,10 +28,13 @@ public:
     domain::AppError listBySubject(qint64 subjectId, QList<domain::Question> *out);
 
     // ---- 组卷 ----
-    /// 随机抽取 verified 题目组卷，返回 sessionId + 题目列表。
+    /// FIX-04 F-21：确定性组卷——verified 题目按 id 取池后用 seed 洗牌。
+    /// 同一 seed + 同一题库 → 同一试卷；sessionId 编码 seed 便于复现（见会话记录）。
+    /// seed 缺省 0（固定），保证默认行为可复现。
     domain::AppError composeQuiz(qint64 subjectId, int questionCount,
                                  QString *outSessionId,
-                                 QList<domain::Question> *outQuestions);
+                                 QList<domain::Question> *outQuestions,
+                                 int seed = 0);
 
     // ---- 答题 ----
     /// 提交一题答案（内部评分：对比 answerData JSON）。

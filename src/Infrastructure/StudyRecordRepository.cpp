@@ -183,12 +183,14 @@ AppError StudyRecordRepository::summary(qint64 subjectId, domain::LearningSummar
                  JOIN knowledge_points kp ON sr.knowledge_id = kp.id
                  WHERE kp.subject_id = ?)");
     q.addBindValue(subjectId);
-    if (!q.exec() || !q.next())
-    {
+    // FIX-04 F-22：exec 失败与无行分开。
+    if (!q.exec())
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("summary study_records failed: %1")
                             .arg(q.lastError().text()));
-    }
+    if (!q.next())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("summary study_records failed: no row returned"));
     if (out)
     {
         out->totalRecords = q.value(0).toInt();

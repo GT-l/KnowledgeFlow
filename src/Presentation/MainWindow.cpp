@@ -52,30 +52,100 @@ QString placeholderTitle(int id)
 } // namespace
 
 MainWindow::MainWindow(application::SubjectService *subjectService,
-                       application::KnowledgeService *knowledgeService, QWidget *parent)
+                       application::KnowledgeService *knowledgeService,
+                       const QString &dataError,
+                       std::function<bool(QString *)> retry,
+                       QWidget *parent)
     : QMainWindow(parent)
+    , m_subjectService(subjectService)
+    , m_knowledgeService(knowledgeService)
+    , m_retry(std::move(retry))
+    , m_dataReason(dataError)
+    , m_dataAvailable(dataError.isEmpty() && subjectService != nullptr)
 {
     setWindowTitle(QStringLiteral("KnowledgeFlow"));
     resize(1280, 800);
     setMinimumSize(960, 600);
 
     auto *central = new QWidget(this);
-    auto *lay = new QHBoxLayout(central);
+    auto *outer = new QVBoxLayout(central);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+
+    // FIX-04 F-26：数据层不可用时的持续可见横幅（含失败原因与「重试」）。
+    m_banner = makeErrorBanner(central);
+    outer->addWidget(m_banner);
+
+    auto *body = new QWidget(central);
+    auto *lay = new QHBoxLayout(body);
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(0);
+    outer->addWidget(body, 1);
 
     // ---- 主内容区（先建，sidebar 需要引用其作为联动容器） ----
-    m_stack = new QStackedWidget(central);
+    m_stack = new QStackedWidget(body);
 
-    m_homePage = new HomePage(subjectService, m_stack);
+    lay->addWidget(makeSidebar(m_stack));
+    lay->addWidget(m_stack, 1);
+    setCentralWidget(central);
+
+    buildPages();
+    applyDataAvailability();
+    navigateTo(PageHome);
+}
+
+QWidget *MainWindow::makeErrorBanner(QWidget *parent)
+{
+    auto *banner = new QWidget(parent);
+    banner->setObjectName(QStringLiteral("dataErrorBanner"));
+    auto *lay = new QHBoxLayout(banner);
+    lay->setContentsMargins(16, 10, 16, 10);
+    lay->setSpacing(12);
+
+    m_bannerText = new QLabel(banner);
+    m_bannerText->setObjectName(QStringLiteral("dataErrorBannerText"));
+    m_bannerText->setWordWrap(true);
+    m_bannerText->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
+    lay->addWidget(m_bannerText, 1);
+
+    m_retryButton = new QPushButton(QStringLiteral("重试"), banner);
+    m_retryButton->setObjectName(QStringLiteral("dataErrorRetryButton"));
+    m_retryButton->setCursor(Qt::PointingHandCursor);
+    connect(m_retryButton, &QPushButton::clicked, this, &MainWindow::onRetryClicked);
+    lay->addWidget(m_retryButton);
+
+    banner->hide();
+    return banner;
+}
+
+void MainWindow::buildPages()
+{
+    // 数据不可用时页面拿到 nullptr：各页面必须显示「读不到数据」而不是假装空数据。
+    application::SubjectService *subjects = m_dataAvailable ? m_subjectService : nullptr;
+    application::KnowledgeService *knowledge = m_dataAvailable ? m_knowledgeService : nullptr;
+
+    while (m_stack->count() > 0)
+    {
+        QWidget *w = m_stack->widget(0);
+        m_stack->removeWidget(w);
+        w->deleteLater();
+    }
+    m_homePage = nullptr;
+    m_subjectsPage = nullptr;
+    m_knowledgePage = nullptr;
+
+    m_homePage = new HomePage(subjects, m_stack);
     connect(m_homePage, &HomePage::requestCreateSubject, this, [this] {
         navigateTo(PageSubjects);
         if (m_subjectsPage)
             m_subjectsPage->openCreateDialog();
     });
-    m_subjectsPage = new SubjectsPage(subjectService, m_stack);
+    connect(m_homePage, &HomePage::requestRetry, this, &MainWindow::onRetryClicked);
+
+    m_subjectsPage = new SubjectsPage(subjects, m_stack);
     connect(m_subjectsPage, &SubjectsPage::dataChanged, this, [this] {
-        m_homePage->refresh();
+        if (m_homePage)
+            m_homePage->refresh();
     });
 
     m_stack->addWidget(m_homePage);           // PageHome
@@ -85,18 +155,54 @@ MainWindow::MainWindow(application::SubjectService *subjectService,
         if (id == PageKnowledge)
         {
             // A08：真实知识体系页（候选整理 / 知识树 / 来源查看）。
-            m_knowledgePage = new KnowledgePage(subjectService, knowledgeService, m_stack);
+            m_knowledgePage = new KnowledgePage(subjects, knowledge, m_stack);
             m_stack->addWidget(m_knowledgePage);
             continue;
         }
         auto *ph = new PlaceholderPage(placeholderTitle(id), pageBatch(id), m_stack);
         m_stack->addWidget(ph);
     }
+}
 
-    lay->addWidget(makeSidebar(m_stack));
-    lay->addWidget(m_stack, 1);
-    setCentralWidget(central);
-    navigateTo(PageHome);
+void MainWindow::applyDataAvailability()
+{
+    if (m_banner)
+    {
+        m_banner->setVisible(!m_dataAvailable);
+        if (m_bannerText)
+        {
+            m_bannerText->setText(m_dataAvailable || m_dataReason.isEmpty()
+                                      ? QStringLiteral("数据不可用：本地数据库未打开。")
+                                      : QStringLiteral("数据不可用：%1").arg(m_dataReason));
+        }
+        if (m_retryButton)
+            m_retryButton->setVisible(static_cast<bool>(m_retry));
+    }
+    // 设置页不依赖数据库，保持可用；其余数据页面禁用（点了必有反馈）。
+    for (int i = 0; i < m_navButtons.size(); ++i)
+        m_navButtons[i]->setEnabled(m_dataAvailable || i == PageSettings);
+}
+
+void MainWindow::onRetryClicked()
+{
+    if (!m_retry)
+        return;
+    QString reason;
+    if (m_retry(&reason))
+    {
+        m_dataAvailable = true;
+        m_dataReason.clear();
+        buildPages();
+        applyDataAvailability();
+        navigateTo(PageHome);
+        emit dataAvailabilityChanged(true);
+        return;
+    }
+    if (!reason.isEmpty())
+        m_dataReason = reason;
+    m_dataAvailable = false;
+    applyDataAvailability();
+    emit dataAvailabilityChanged(false);
 }
 
 QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
@@ -135,6 +241,8 @@ QPushButton *MainWindow::addNavButton(QVBoxLayout *lay, const QString &text, int
     btn->setObjectName(QStringLiteral("navItem"));
     btn->setCheckable(true);
     btn->setCursor(Qt::PointingHandCursor);
+    if (pageIndex >= 0 && pageIndex < PageSettings)
+        btn->setProperty("pageIndex", pageIndex);
     lay->addWidget(btn);
     m_navButtons.append(btn);
 
@@ -150,6 +258,9 @@ int MainWindow::currentPageIndex() const
 void MainWindow::navigateTo(int pageIndex)
 {
     if (pageIndex < 0 || pageIndex >= m_stack->count())
+        return;
+    // 数据不可用时不允许进入数据页面（避免空白页伪装成「没有数据」）。
+    if (!m_dataAvailable && pageIndex != PageSettings)
         return;
     m_stack->setCurrentIndex(pageIndex);
     for (int i = 0; i < m_navButtons.size(); ++i)

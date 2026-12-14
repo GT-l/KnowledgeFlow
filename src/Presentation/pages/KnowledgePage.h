@@ -66,6 +66,8 @@ private:
     qint64 selectedId(bool *ok) const;
     void showDetail(qint64 id);
     void clearDetail();
+    /// FIX-04 F-30：父节点/合并目标下拉的可选集合（新建时也能选父节点）。
+    void populateNodeChoices(qint64 excludeId);
     void showError(const QString &text);
     void setActionsEnabled(bool enabled);
 

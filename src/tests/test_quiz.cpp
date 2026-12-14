@@ -32,6 +32,8 @@ private slots:
     void createAndFindQuestion();
     void listBySubject();
     void composeQuizRandomSelection();
+    // ---- FIX-04 F-21：组卷确定性 ----
+    void composeQuizSameSeedIsReproducible();
     void submitCorrectAnswer();
     void submitWrongAnswer();
     void multipleChoiceGrading();
@@ -127,6 +129,30 @@ void TestQuiz::composeQuizRandomSelection()
     QVERIFY(m_service->composeQuiz(m_subjectId, 2, &sessionId, &questions).isOk());
     QVERIFY(!sessionId.isEmpty());
     QCOMPARE(questions.size(), 2);
+}
+
+void TestQuiz::composeQuizSameSeedIsReproducible()
+{
+    // FIX-04 F-21：同一题库、同一种子两次组卷必须得到同一份试卷，
+    // 且种子能在会话记录（sessionId）里看到，便于复现与申诉。
+    QString firstSession;
+    QString secondSession;
+    QList<domain::Question> first;
+    QList<domain::Question> second;
+    QVERIFY(m_service->composeQuiz(m_subjectId, 3, &firstSession, &first, 424242).isOk());
+    QVERIFY(m_service->composeQuiz(m_subjectId, 3, &secondSession, &second, 424242).isOk());
+
+    QCOMPARE(first.size(), second.size());
+    QStringList firstIds;
+    QStringList secondIds;
+    for (const domain::Question &q : first)
+        firstIds << QString::number(q.id);
+    for (const domain::Question &q : second)
+        secondIds << QString::number(q.id);
+    QCOMPARE(firstIds, secondIds);
+    QVERIFY2(firstSession.contains(QStringLiteral("-s424242")),
+             "session id must carry the compose seed for reproducibility");
+    QVERIFY2(secondSession.contains(QStringLiteral("-s424242")), "seed must be recorded twice");
 }
 
 void TestQuiz::submitCorrectAnswer()

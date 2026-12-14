@@ -2,6 +2,7 @@
 
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -49,6 +50,10 @@ private slots:
     void duplicateNameRejected();
     void treeSurvivesRestart();
     void knowledgePageRendersAndConfirms();
+
+    // ---- FIX-04 F-29/F-30 ----
+    void createHonorsMetricsAndParent();
+    void treeFilterKeepsAncestorsVisible();
 
 private:
     qint64 newSubject(const QString &name);
@@ -635,6 +640,114 @@ void TestKnowledge::knowledgePageSeparatesConfidenceFromManualConfirmation()
     QVERIFY(!reviewedLine.isEmpty());
     QVERIFY(!confidenceLine.contains(QStringLiteral("人工已确认")));
     QVERIFY(!reviewedLine.contains(QStringLiteral("算法置信度")));
+}
+
+void TestKnowledge::createHonorsMetricsAndParent()
+{
+    // FIX-04 F-30：界面填的难度/预计时长/重要性/父节点必须落库，
+    // 旧实现把它们写死成 2/20/2/NULL。
+    const qint64 subject = newSubject(QStringLiteral("F30 主题"));
+    QVERIFY(subject > 0);
+
+    domain::KnowledgeDraft parentDraft;
+    parentDraft.subjectId = subject;
+    parentDraft.name = QStringLiteral("父节点");
+    qint64 parentId = 0;
+    QVERIFY(m_service->create(parentDraft, &parentId).isOk());
+
+    domain::KnowledgeDraft draft;
+    draft.subjectId = subject;
+    draft.name = QStringLiteral("带参知识点");
+    draft.description = QStringLiteral("简介");
+    draft.content = QStringLiteral("正文");
+    draft.difficulty = 5;
+    draft.estimatedMinutes = 90;
+    draft.importance = 3;
+    draft.parentId = parentId;
+
+    qint64 id = 0;
+    QVERIFY(m_service->create(draft, &id).isOk());
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(id, &node).isOk());
+    QCOMPARE(node.difficulty, 5);
+    QCOMPARE(node.estimatedMinutes, 90);
+    QCOMPARE(node.importance, 3);
+    QCOMPARE(node.parentId, parentId);
+
+    // 越界参数在业务层拒绝，不得写进库。
+    domain::KnowledgeDraft bad = draft;
+    bad.name = QStringLiteral("越界知识点");
+    bad.difficulty = 9;
+    qint64 badId = 0;
+    QCOMPARE(m_service->create(bad, &badId).code(), domain::ErrorCode::InvalidArgument);
+    QCOMPARE(badId, qint64(0));
+}
+
+void TestKnowledge::treeFilterKeepsAncestorsVisible()
+{
+    // FIX-04 F-29：搜索命中子节点时，其所有祖先必须可见（否则命中项被折叠父链藏住）。
+    const qint64 subject = newSubject(QStringLiteral("F29 主题"));
+    QVERIFY(subject > 0);
+
+    domain::KnowledgeDraft parentDraft;
+    parentDraft.subjectId = subject;
+    parentDraft.name = QStringLiteral("根分类节点");
+    qint64 parentId = 0;
+    QVERIFY(m_service->create(parentDraft, &parentId).isOk());
+
+    domain::KnowledgeDraft childDraft;
+    childDraft.subjectId = subject;
+    childDraft.name = QStringLiteral("命中的子节点");
+    childDraft.parentId = parentId;
+    qint64 childId = 0;
+    QVERIFY(m_service->create(childDraft, &childId).isOk());
+
+    domain::KnowledgeDraft otherDraft;
+    otherDraft.subjectId = subject;
+    otherDraft.name = QStringLiteral("无关节点");
+    qint64 otherId = 0;
+    QVERIFY(m_service->create(otherDraft, &otherId).isOk());
+
+    presentation::MainWindow win(m_subjects.get(), m_service.get());
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));
+    QVERIFY(combo != nullptr);
+    const int index = combo->findData(subject);
+    QVERIFY(index >= 0);
+    combo->setCurrentIndex(index);
+
+    auto *filter = win.findChild<QLineEdit *>(QStringLiteral("knowledgeFilter"));
+    QVERIFY2(filter != nullptr, "knowledge page must expose the search box");
+    filter->setText(QStringLiteral("命中的子节点"));
+
+    QTreeWidget *tree = win.findChild<QTreeWidget *>(QStringLiteral("knowledgeTree"));
+    QVERIFY(tree != nullptr);
+
+    QTreeWidgetItem *parentItem = nullptr;
+    QTreeWidgetItem *childItem = nullptr;
+    QTreeWidgetItem *otherItem = nullptr;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+    {
+        QTreeWidgetItem *top = tree->topLevelItem(i);
+        if (top->data(0, Qt::UserRole).toLongLong() == parentId)
+            parentItem = top;
+        if (top->data(0, Qt::UserRole).toLongLong() == otherId)
+            otherItem = top;
+        for (int c = 0; c < top->childCount(); ++c)
+        {
+            if (top->child(c)->data(0, Qt::UserRole).toLongLong() == childId)
+                childItem = top->child(c);
+        }
+    }
+    QVERIFY2(parentItem != nullptr, "parent node must exist in tree");
+    QVERIFY2(childItem != nullptr, "child node must exist in tree");
+    QVERIFY2(otherItem != nullptr, "unrelated node must exist in tree");
+    QVERIFY2(!parentItem->isHidden(), "ancestor must stay visible so the hit can be shown");
+    QVERIFY2(!childItem->isHidden(), "matched child must be visible");
+    QVERIFY2(otherItem->isHidden(), "non-matching node must be filtered out");
 }
 
 QTEST_MAIN(TestKnowledge)

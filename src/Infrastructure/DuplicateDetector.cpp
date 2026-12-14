@@ -34,7 +34,8 @@ QString comparableText(const domain::KnowledgeNode &node)
 
 QString DuplicateDetector::version()
 {
-    return QStringLiteral("b01-dedup-v2");
+    // FIX-04 F-20：限流改为 source/target 双向计数（语义变化 → 版本升级）。
+    return QStringLiteral("b01-dedup-v3");
 }
 
 QString DuplicateDetector::algorithm()
@@ -90,14 +91,21 @@ QList<domain::DuplicateCandidate> DuplicateDetector::detect(
                   return a.targetId < b.targetId;
               });
 
-    QHash<qint64, int> perSource;
+    // FIX-04 F-20：limit 语义是「单个知识点最多保留多少条建议」——一个知识点可能
+    // 出现在 source 侧也可能出现在 target 侧（item.sourceId 固定为较小 id），
+    // 旧实现只按 sourceId 计数，导致作为 target 的知识点建议数无上限。
+    // 改为双向计数：每条建议给 source 和 target 各记一次。
+    QHash<qint64, int> perNode;
     QList<domain::DuplicateCandidate> capped;
     for (const domain::DuplicateCandidate &item : result)
     {
-        const int used = perSource.value(item.sourceId, 0);
-        if (used >= options.maxCandidatesPerSource)
+        if (perNode.value(item.sourceId, 0) >= options.maxCandidatesPerSource ||
+            perNode.value(item.targetId, 0) >= options.maxCandidatesPerSource)
+        {
             continue;
-        perSource.insert(item.sourceId, used + 1);
+        }
+        perNode.insert(item.sourceId, perNode.value(item.sourceId, 0) + 1);
+        perNode.insert(item.targetId, perNode.value(item.targetId, 0) + 1);
         capped.append(item);
         if (capped.size() >= options.maxCandidates)
             break;

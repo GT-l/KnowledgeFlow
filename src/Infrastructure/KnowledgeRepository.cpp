@@ -139,6 +139,21 @@ AppError KnowledgeRepository::replaceEvidence(
     }
 
     DbTransaction tx(db);
+    if (!tx.isActive())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("replace evidence BEGIN failed: %1").arg(tx.errorText()));
+    const AppError err = replaceEvidenceInTransaction(db, knowledgeId, algorithm, evidence);
+    if (!err.isOk())
+        return err;
+    if (!tx.commit())
+        return sqlError(QStringLiteral("commit evidence"), QSqlError(tx.errorText()));
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::replaceEvidenceInTransaction(
+    const QSqlDatabase &db, qint64 knowledgeId, const QString &algorithm,
+    const QList<domain::CandidateEvidence> &evidence)
+{
     QSqlQuery q(db);
     // 只删除同一算法生成的证据，避免将来误删用户手工添加的证据。
     if (!q.prepare(QStringLiteral(
@@ -174,8 +189,7 @@ AppError KnowledgeRepository::replaceEvidence(
             return sqlError(QStringLiteral("insert evidence"), q.lastError());
     }
 
-    if (!tx.commit())
-        return sqlError(QStringLiteral("commit evidence"), QSqlError());
+    // 事务边界由调用方控制（replaceEvidence 或 upsertCandidate）。
     return AppError::ok();
 }
 
@@ -246,6 +260,13 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
 
     if (existingId > 0)
     {
+        // FIX-04 F-24：知识点写入与全部证据必须同一事务，避免出现「零证据候选」。
+        DbTransaction tx(db);
+        if (!tx.isActive())
+        {
+            return AppError(ErrorCode::DatabaseError,
+                            QStringLiteral("upsert candidate BEGIN failed: %1").arg(tx.errorText()));
+        }
         QSqlQuery q(db);
         if (!q.prepare(QStringLiteral(
                 "UPDATE knowledge_points SET description=:d, keywords=:kw, algorithm=:alg, "
@@ -265,9 +286,11 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
             return sqlError(QStringLiteral("update candidate"), q.lastError());
 
         const AppError evidenceError =
-            replaceEvidence(existingId, candidate.algorithm, candidate.evidence);
+            replaceEvidenceInTransaction(db, existingId, candidate.algorithm, candidate.evidence);
         if (!evidenceError.isOk())
             return evidenceError;
+        if (!tx.commit())
+            return sqlError(QStringLiteral("commit upsert candidate"), QSqlError(tx.errorText()));
 
         if (outOutcome)
             *outOutcome = UpsertOutcome::Updated;
@@ -276,6 +299,14 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
         return AppError::ok();
     }
 
+    // FIX-04 F-24：新建候选也把「知识点写入 + 全部证据」纳入一个事务；
+    // 证据写失败时知识点不得落库（不产生零证据候选）。
+    DbTransaction tx(db);
+    if (!tx.isActive())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("insert candidate BEGIN failed: %1").arg(tx.errorText()));
+    }
     QSqlQuery q(db);
     if (!q.prepare(QStringLiteral(
             "INSERT INTO knowledge_points "
@@ -300,9 +331,11 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
 
     const qint64 knowledgeId = q.lastInsertId().toLongLong();
     const AppError evidenceError =
-        replaceEvidence(knowledgeId, candidate.algorithm, candidate.evidence);
+        replaceEvidenceInTransaction(db, knowledgeId, candidate.algorithm, candidate.evidence);
     if (!evidenceError.isOk())
         return evidenceError;
+    if (!tx.commit())
+        return sqlError(QStringLiteral("commit insert candidate"), QSqlError(tx.errorText()));
 
     if (outOutcome)
         *outOutcome = UpsertOutcome::Created;
@@ -525,15 +558,16 @@ AppError KnowledgeRepository::findNode(qint64 id, domain::KnowledgeNode *out)
     return AppError::ok();
 }
 
-AppError KnowledgeRepository::createManual(qint64 subjectId, const QString &name,
-                                           const QString &description,
-                                           const QString &content, qint64 *outId)
+AppError KnowledgeRepository::createManual(const domain::KnowledgeDraft &draft, qint64 *outId)
 {
     if (outId)
         *outId = 0;
-    if (subjectId <= 0 || name.trimmed().isEmpty())
+    if (draft.subjectId <= 0 || draft.name.trimmed().isEmpty())
         return AppError(ErrorCode::InvalidArgument,
                         QStringLiteral("manual knowledge requires subjectId and name"));
+    if (!draft.hasValidMetrics())
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("knowledge difficulty/minutes/importance out of range"));
 
     const QSqlDatabase db = m_db.acquireForCurrentThread();
     if (!db.isValid() || !db.isOpen())
@@ -542,27 +576,45 @@ AppError KnowledgeRepository::createManual(qint64 subjectId, const QString &name
     const QString now = Database::nowIsoUtc();
 
     QSqlQuery q(db);
+    // FIX-04 F-30：难度/预计时长/重要性/父节点取用户输入，不再写死 2/20/2/NULL；
+    // sort_order 在「同一父节点」范围内取下一个序号。
     if (!q.prepare(QStringLiteral(
             "INSERT INTO knowledge_points "
             "(subject_id,parent_id,name,description,content,difficulty,estimated_minutes,"
             "importance,review_status,keywords,algorithm,algorithm_version,score,confidence,"
             "source_type,sort_order,merged_into_id,created_at,updated_at) "
-            "VALUES (:s,NULL,:n,:d,:c,2,20,2,'confirmed','', '', '',0,1,'user',"
+            "VALUES (:s,NULLIF(:p,0),:n,:d,:c,:diff,:mins,:imp,'confirmed','', '', '',0,1,'user',"
             "(SELECT COALESCE(MAX(sort_order),-1)+1 FROM knowledge_points "
-            " WHERE subject_id=:s AND parent_id IS NULL),NULL,:ts,:ts)")))
+            " WHERE subject_id=:s AND COALESCE(parent_id,0)=:p),NULL,:ts,:ts)")))
     {
         return sqlError(QStringLiteral("prepare create manual knowledge"), q.lastError());
     }
-    q.bindValue(QStringLiteral(":s"), subjectId);
-    q.bindValue(QStringLiteral(":n"), name.trimmed());
-    q.bindValue(QStringLiteral(":d"), nonNullText(description));
-    q.bindValue(QStringLiteral(":c"), nonNullText(content));
+    q.bindValue(QStringLiteral(":s"), draft.subjectId);
+    q.bindValue(QStringLiteral(":p"), draft.parentId);
+    q.bindValue(QStringLiteral(":n"), draft.name.trimmed());
+    q.bindValue(QStringLiteral(":d"), nonNullText(draft.description));
+    q.bindValue(QStringLiteral(":c"), nonNullText(draft.content));
+    q.bindValue(QStringLiteral(":diff"), draft.difficulty);
+    q.bindValue(QStringLiteral(":mins"), draft.estimatedMinutes);
+    q.bindValue(QStringLiteral(":imp"), draft.importance);
     q.bindValue(QStringLiteral(":ts"), now);
     if (!q.exec())
         return sqlError(QStringLiteral("create manual knowledge"), q.lastError());
     if (outId)
         *outId = q.lastInsertId().toLongLong();
     return AppError::ok();
+}
+
+AppError KnowledgeRepository::createManual(qint64 subjectId, const QString &name,
+                                           const QString &description,
+                                           const QString &content, qint64 *outId)
+{
+    domain::KnowledgeDraft draft;
+    draft.subjectId = subjectId;
+    draft.name = name;
+    draft.description = description;
+    draft.content = content;
+    return createManual(draft, outId);
 }
 
 AppError KnowledgeRepository::updateNode(qint64 id, const QString &name,

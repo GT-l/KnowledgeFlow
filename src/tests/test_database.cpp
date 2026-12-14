@@ -5,8 +5,11 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
+#include "Domain/Knowledge.h"
 #include "Domain/Subject.h"
 #include "Infrastructure/Database.h"
+#include "Infrastructure/KnowledgeRepository.h"
+#include "Infrastructure/PlanRepository.h"
 #include "Infrastructure/SubjectRepository.h"
 
 using namespace kf;
@@ -35,6 +38,10 @@ private slots:
     void v4DatabaseIsUpgradedToV5();
     void threadConnectionIsReleasedOnCloseAndNotReusedAcrossDatabases();
     void threadConnectionCanBeReleasedExplicitly();
+    // ---- FIX-04 F-22/F-23/F-24 ----
+    void queryFailureIsNotReportedAsNotFound();
+    void foreignKeysPragmaIsVerifiedOnOpen();
+    void upsertCandidateIsAtomicWithEvidence();
 
 private:
     QString dbPath() { return m_dir.path() + QStringLiteral("/test-%1.db").arg(m_seq++); }
@@ -496,6 +503,80 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     QVERIFY(q.next());
     QVERIFY(q.value(0).toString().isEmpty());
     QVERIFY(q.value(1).toString().isEmpty());
+}
+
+void TestDatabase::queryFailureIsNotReportedAsNotFound()
+{
+    // FIX-04 F-22：查询**执行失败**必须返回 DatabaseError；只有「执行成功但无行」
+    // 才是 NotFound。旧实现把两者合并成 `!exec() || !next()` → NotFound，
+    // 数据库故障会被伪装成「这条记录不存在」。
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    infra::PlanRepository plans(db);
+
+    domain::StudyPlan plan;
+    QCOMPARE(plans.findPlan(424242, &plan).code(), domain::ErrorCode::NotFound);
+
+    QSqlQuery drop(db.connection());
+    QVERIFY2(drop.exec(QStringLiteral("DROP TABLE study_plans")), "fixture must drop table");
+    QCOMPARE(plans.findPlan(424242, &plan).code(), domain::ErrorCode::DatabaseError);
+}
+
+void TestDatabase::foreignKeysPragmaIsVerifiedOnOpen()
+{
+    // FIX-04 F-23：PRAGMA 执行结果必须检查，open 之后要回读确认为 1。
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    QSqlQuery q(db.connection());
+    QVERIFY(q.exec(QStringLiteral("PRAGMA foreign_keys")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 1);
+
+    // 外键真的生效：引用不存在的主题必须失败。
+    QSqlQuery bad(db.connection());
+    bad.prepare(QStringLiteral(
+        "INSERT INTO resources "
+        "(subject_id,title,url,source_name,author,published_at,fetched_at,content,"
+        "content_hash,language,status,error_message,created_at,updated_at) "
+        "VALUES (999999,'t','u','','','','','c','h','zh','raw','','','')"));
+    QVERIFY2(!bad.exec(), "foreign key must reject orphan resource row");
+}
+
+void TestDatabase::upsertCandidateIsAtomicWithEvidence()
+{
+    // FIX-04 F-24：知识点与其证据必须同一事务；证据写失败时知识点不得落库，
+    // 否则会出现「零证据候选」（来源不可追溯，违反 A07 验收）。
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+    infra::SubjectRepository subjects(db);
+    qint64 subjectId = 0;
+    QVERIFY(subjects.create(QStringLiteral("atomic-subject"), QString(), QString(), &subjectId)
+                .isOk());
+
+    infra::KnowledgeRepository repo(db);
+    domain::KnowledgeCandidate candidate;
+    candidate.name = QStringLiteral("零证据候选");
+    candidate.summary = QStringLiteral("summary");
+    candidate.algorithm = QStringLiteral("fixture");
+    candidate.algorithmVersion = QStringLiteral("v1");
+
+    domain::CandidateEvidence evidence;
+    evidence.resourceId = 987654; // 不存在的资料 → 外键违例
+    evidence.evidenceText = QStringLiteral("证据文本");
+    candidate.evidence.append(evidence);
+
+    qint64 id = -1;
+    const domain::AppError err = repo.upsertCandidate(subjectId, candidate, nullptr, &id);
+    QCOMPARE(err.code(), domain::ErrorCode::DatabaseError);
+
+    QSqlQuery q(db.connection());
+    q.prepare(QStringLiteral(
+        "SELECT COUNT(*) FROM knowledge_points WHERE subject_id=:s AND name=:n"));
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    q.bindValue(QStringLiteral(":n"), candidate.name);
+    QVERIFY(q.exec());
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 0); // 事务回滚，知识点未落库
 }
 
 QTEST_MAIN(TestDatabase)

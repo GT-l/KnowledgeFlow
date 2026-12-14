@@ -31,6 +31,8 @@ private slots:
     void deleteRemovesAndCascades();
     void deletionImpactCountsRealData();
     void pageListReflectsRealData();
+    // ---- FIX-04 F-28：列表项自带主题 id，删除不再依赖行号 ----
+    void listItemsCarrySubjectIds();
     void homeShowsRealSubjects();
     void survivesRestart();
 
@@ -196,6 +198,41 @@ void TestSubjects::survivesRestart()
     domain::Subject s;
     QVERIFY(m_service->findById(m_id, &s).isOk());
     QCOMPARE(s.name, QStringLiteral("C++ 并发编程"));
+}
+
+void TestSubjects::listItemsCarrySubjectIds()
+{
+    // FIX-04 F-28：旧实现用「行号」回查列表来定位主题，排序一变就可能
+    // 编辑/删除错主题（不可逆数据丢失）。现在 id 随列表项一起保存。
+    presentation::SubjectsPage page(m_service.get());
+    page.refresh();
+
+    QListWidget *list = page.findChild<QListWidget *>();
+    QVERIFY(list != nullptr);
+    QVERIFY(list->count() >= 1);
+    for (int i = 0; i < list->count(); ++i)
+    {
+        QVERIFY2(list->item(i)->data(Qt::UserRole).toLongLong() > 0,
+                 qPrintable(QStringLiteral("row %1 must carry its subject id").arg(i)));
+    }
+
+    // 新建主题 → 列表顺序按 updated_at 倒序变化；已有项仍然持有各自的 id。
+    qint64 extraId = 0;
+    QVERIFY(m_service->create(QStringLiteral("F28 排序变化主题"), QString(), QString(),
+                              &extraId)
+                .isOk());
+    page.refresh();
+    QCOMPARE(list->item(0)->data(Qt::UserRole).toLongLong(), extraId);
+
+    // 最后一行选中的 id 必须是该行自己的主题（不因行号重排而串位）。
+    const int last = list->count() - 1;
+    list->setCurrentRow(last);
+    const qint64 lastId = list->item(last)->data(Qt::UserRole).toLongLong();
+    QVERIFY(lastId > 0);
+    QVERIFY(lastId != extraId);
+    domain::Subject subject;
+    QVERIFY2(m_service->findById(lastId, &subject).isOk(),
+             "selected row must map to an existing subject");
 }
 
 QTEST_MAIN(TestSubjects)

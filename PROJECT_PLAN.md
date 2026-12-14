@@ -123,7 +123,7 @@
 | FIX-01 | P0 语义与契约整改 | F-01 F-02 F-03 F-04 F-05 F-06 F-43 | 审查报告 | **验收通过**（本地 15/15、0 warning；CI run `49198847336` 三车道全 success） |
 | FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | **验收通过**（本地 15/15、0 warning、192 项用例；CI run `49202455431` 三车道全 success） |
 | FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | **验收通过**（本地 15/15、0 warning、196 项用例；CI run `49208104114` 三车道全 success） |
-| FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | 未开始 |
+| FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | **本地门禁通过、待 CI**（本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`；commit/CI 待回填） |
 | FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | 未开始 |
 
 ## 5. 当前项目状态（每次必须更新）
@@ -132,13 +132,12 @@
 
 - 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
 - 当前批次：**FIX-04 功能正确性与 UI 一致性**（F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31）
-- 当前批次状态：**未开始**（FIX-03 已验收通过，下一批 FIX-04 尚未动手）
+- 当前批次状态：**本地门禁通过、待 CI**（本地 15/15 套件、0 warning、208 项用例全过；**CI 三车道全绿前不推进 FIX-05**）
 - 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**
-- 当前阻塞项：无
-- 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:\KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-f03`）
-- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 11.86s；FIX-03 后 196 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 发版能力：**v0.3.0 已发布**（tag commit `4c23fa0`）；A13/B00/B01 只 push 未发版（本轮按用户指令不做发版）
-- 最近更新日期：2026-12-14（**FIX-03 验收通过**：本地 15/15、0 warning、196 项用例；CI run `49208104114` 三车道全 success；schema v5→v6（resources 唯一索引 + 历史重复清理）；accept 四步单事务、DbTransaction 保留原始错误、四仓储线程连接、统计错误不吞；下一批 FIX-04）
+- 当前阻塞项：CI run 待回填（本地门禁已通过）
+- 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix04`）
+- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 20.04s；FIX-04 后 208 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近更新日期：2026-12-14（**FIX-04 本地门禁通过、待 CI**：本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`（双向限流）、组卷确定序 + 种子入 sessionId、查询失败不伪装 NotFound、PRAGMA 回读外键、候选与证据同事务、分词器保留扩展 B、UI 错误横幅 + 禁用 + 重试、列表项携带 id、搜索保留祖先、新建参数落库并清空表单、采集 Job 线程安全 + 有界析构；CI 待回填；下一批 FIX-05）
 
 ### 当前批次详细记录
 
@@ -188,6 +187,7 @@
 | D37 | （2026-12-14 用户指令「根据优化建议修改，同时推进项目到 C 阶段结束，每一个小阶段结束都要推送到 GitHub 的 CI 做编译，以及集成测试，同时更新项目中的测试计划当前进度，以及更新 GitHub 主页的 readme 介绍，编译测试全通过后再进入下一个小阶段，每一个 大阶段之间都要做整阶段整项目的集成测试，如果当前积分小于 200 则记录下当前进度并推送代码」）① **授权连续推进**：不再逐批等待确认，按 §8 纪律执行——每批必须真实构建 + 全量测试通过才进下一批；② 先整改 `错误与优化建议.md` 43 项发现（新增 FIX-01~FIX-05 整改链），再依次推进 B02→B12、C00→C10；③ 每个小批次结束必须 push 到 GitHub 触发 CI 编译 + 集成测试，并把测试计划当前进度与 GitHub 主页 README 同步更新；④ 阶段之间做整阶段整项目集成测试；⑤ 积分/用量低于 200 时先记录当前进度再推送代码；原因=用户要求一次性推进到阶段三结束并保证每步有 CI 证据；影响=批次流水线改为「实现→本地门禁→push→CI→回填文档→下一批」，CI 结果未回填前不推进；验证=本轮基线门禁 15/15、0 warning 先行复验通过 |
 | D38 | （2026-12-14 本机构建环境）中文工作区路径触发 Qt moc 相对 include 失败，且工作区策略禁止在工作区外做递归写/删（`robocopy /MIR` 被拦截）→ 改用 `subst K: C:\Users\26959\WorkBuddy\开干吧` 把工作区映射成纯 ASCII 盘符，在 `K:\KnowledgeFlow` 下执行同一 `scripts/run_tests.sh` 门禁；构建目录按批次隔离（如 `build-fix01`）避免并发构建互相污染。原因=本地门禁是 CI 之前的必经环节；影响=本地路径写法变更，不涉及业务代码；验证=基线 15/15 套件全过、0 warning、14.98s |
 | D39 | （2026-12-14 FIX-03 迁移幂等）v6 唯一索引若用裸 `CREATE UNIQUE INDEX`，`test_database` 的「降级到 v1/v4 再升级」用例会因旧库残留索引而报 `index already exists`。决定迁移语句用 `CREATE UNIQUE INDEX IF NOT EXISTS`（对真实升级路径无副作用，对降级重放幂等）。原因=迁移必须可重放；影响=仅迁移 DDL；验证=v1→v6、v4→v6 降级重放用例恢复通过，全量 15/15、0 warning |
+| D40 | （2026-12-14 FIX-04 数据可用性与组卷契约）① 数据库打开失败时**不再**只弹一次模态框就传 nullptr 服务：改为常驻错误横幅（原因 + 重试）+ 禁用数据相关导航，页面拿到 nullptr 时必须渲染「读不到数据」错误态（`state=error` / `dataErrorState`），与空状态（`state=empty`）在控件、属性与文案三处可区分；重试成功后就地重建页面并恢复导航。② 组卷不再用 `ORDER BY RANDOM()`：仓储返回 `ORDER BY id` 确定序，应用层用固定种子洗牌，种子编入 `sessionId`（`<uuid>-s<seed>`），保证同一次考试可复现。原因=「读不到」与「没有」混淆会导致用户误判数据丢失，且不可复现的组卷无法申诉；影响=MainWindow/HomePage/SubjectsPage/KnowledgePage 与 QuizService/QuestionRepository 签名（新增可选 seed，旧调用不变）；验证=test_ui 新增 2 项、test_quiz 新增 1 项，本地 15/15、0 warning |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -602,6 +602,35 @@
 - commit 记录：实现 `018e6cb`；CI run `49208104114`（2026-12-14 03:50 UTC 触发，三车道全 success）
 - 已知风险：① F-18 任务书要求「三处 UPDATE 命中 0 行报 NotFound」，`resolveAfterMerge` 是批量悬挂建议清理、0 行属正常 no-op，未强加 NotFound（否则正常 accept 会误报），已在 report 说明；② v6 迁移会**物理删除**历史重复资料行（保留最小 id），级联清理其 resource_segments 与 knowledge_sources 引用——上线前需备份；③ `StatsService`/`SubjectService` 仍直接写 SQL（分层问题属 FIX-05 F-34 范畴，本批未动）。
 - 是否允许进入下一批次：**是**（CI run `49208104114` 三车道全 success，按 D37 进入 FIX-04）
+- 用户确认情况：**D37**
+
+
+### [FIX-04] 功能正确性与 UI 一致性（F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31）
+
+- 完成日期：2026-12-14
+- 状态：**本地门禁通过、待 CI**（本地 15/15 套件全过、0 warning、208 项用例；去重版本 `b01-dedup-v3`）
+- 实际交付：
+  - **F-20（限流只按 sourceId 计数）**：`DuplicateDetector::detect` 改为 source/target **双向计数**（每条建议给两侧各记一次），`maxCandidatesPerSource` 语义与 `Domain/Dedup.h` 一致；版本 `b01-dedup-v2 → v3`，头文件注释同步。
+  - **F-21（ORDER BY RANDOM()）**：`QuestionRepository::listVerified` 改 `ORDER BY id` 确定序；`QuizService::composeQuiz` 新增可选 `seed`（默认 0），用 `QRandomGenerator(seed)` 做 Fisher–Yates 洗牌，seed 编入 `sessionId`（`<uuid>-s<seed>`）作为会话记录可追溯依据。
+  - **F-22（查询失败伪装 NotFound）**：`PlanRepository::{findPlan,findTask,countByStatus,countConfirmedKnowledge}`、`QuestionRepository::findQuestion`、`StudyRecordRepository::summary`、`SubjectService::deletionImpact` 全部拆成「先判 exec 失败 → sqlError/DatabaseError；再判 !next() → NotFound」。
+  - **F-23（PRAGMA 未检查）**：`Database::open` 三条 PRAGMA 检查 exec 结果（失败带原始错误返回并清理连接），并回读 `PRAGMA foreign_keys` 必须为 1；`acquireForCurrentThread` 的 PRAGMA 失败即关闭并移除该线程连接（返回无效对象，由仓储报「no connection」）。
+  - **F-24（零证据候选）**：`KnowledgeRepository::replaceEvidence` 拆出 `replaceEvidenceInTransaction`（不自带事务）；`upsertCandidate` 的更新/新建两条路径各自用一个 `DbTransaction` 包住「知识点写入 + 全部证据」，证据失败整体回滚。
+  - **F-25（分词器丢扩展 B）**：`LanguageDetector` 新增 `cjkCharLength(text,index)`（1/2/0，码点口径唯一来源）；`RuleTokenizer` 主循环按该长度推进、代理对整体跳过；`segmentChinese` 对含代理对的串改用「完整字符」序列做双向最大匹配（纯 BMP 仍走原快路径），`length` 为 UTF-16 单元数、`charCount` 为码点数。
+  - **F-26（nullptr 服务导致按钮静默失效）**：`MainWindow` 新增 `dataError` + `retry` 构造参数，常驻错误横幅（`dataErrorBanner`/`dataErrorBannerText`/`dataErrorRetryButton`）显示原因并可重试；不可用期间禁用除「设置」外的导航且 `navigateTo` 拒绝进入数据页，重试成功后就地 `buildPages()` 重建并恢复；`main.cpp` 不再弹模态框后继续，改为横幅 + 重新 `db.open()` 的回调。
+  - **F-27（首页丢 list() 返回值）**：`HomePage::rebuild` 检查返回值，失败渲染 `dataErrorState`（`state=error`）+「重试」（`requestRetry` → MainWindow），空状态用 `state=empty`，两者控件与文案均可区分。
+  - **F-28（行号映射主题）**：`SubjectsPage` 列表项 `setData(Qt::UserRole, id)`，`selectedSubjectId` 直接读当前项数据；刷新失败先 `clear()` 再报错（不保留过期映射）；无服务时按钮禁用并显示原因。
+  - **F-29（搜索隐藏父节点）**：`KnowledgePage::loadTree` 过滤时先算「命中项 + 全部祖先」可见集合，再统一 `setHidden` 并 `expandAll`；顺带修正树构建——先建独立 `QTreeWidgetItem` 再 `addChild`/`addTopLevelItem`（原来先挂进树再 reparent 会残留重复顶层项）。
+  - **F-30（新建忽略难度/时长/重要性/父节点）**：新增 `domain::KnowledgeDraft`（含 `hasValidMetrics()`），`KnowledgeRepository::createManual(draft)` 按参数落库（`NULLIF(:p,0)` 父节点、同级 `sort_order` 计算），`KnowledgeService::create(draft)` 校验范围与父节点同主题/未合并未归档；`KnowledgePage::onCreate` 走草稿并在成功后清空表单；父节点下拉在无选中时也填充（`populateNodeChoices`）。
+  - **F-31（采集线程读 QPointer/裸指针）**：`AcquisitionJob` 改用 `std::shared_ptr<CollectResourcesUseCase>`（+ 非拥有重载）按值捕获进工作线程；工作线程只操作 `Mailbox`（QMutex 队列 + atomic 取消标志/计数 + 上限 256），进度由主线程 `QTimer` 抽取后 emit；析构先取消再**带 3s 超时**等待 future 结束。
+- 新增文件：无
+- 修改文件：`src/Domain/Knowledge.h`、`src/Domain/Dedup.h`、`src/Infrastructure/DuplicateDetector.{h,cpp}`、`src/Infrastructure/LanguageDetector.{h,cpp}`、`src/Infrastructure/RuleTokenizer.cpp`、`src/Infrastructure/Database.{h,cpp}`、`src/Infrastructure/KnowledgeRepository.{h,cpp}`、`src/Infrastructure/PlanRepository.cpp`、`src/Infrastructure/QuestionRepository.cpp`、`src/Infrastructure/StudyRecordRepository.cpp`、`src/Application/QuizService.{h,cpp}`、`src/Application/KnowledgeService.{h,cpp}`、`src/Application/SubjectService.cpp`、`src/Application/AcquisitionJob.{h,cpp}`、`src/Presentation/MainWindow.{h,cpp}`、`src/Presentation/main.cpp`、`src/Presentation/pages/{HomePage,SubjectsPage,KnowledgePage}.{h,cpp}`、`src/tests/test_{ui,subjects,acquisition,database,dedup,nlp,quiz,knowledge}.cpp`、`docs/TEST_AUTOMATION.md`、`PROJECT_PLAN.md`、`README.md`、`错误与优化建议.md`
+- 数据库迁移：无（schema 仍为 v6）
+- 接口变化：`QuizService::composeQuiz` 增可选 `seed`；`LanguageDetector::cjkCharLength`；`KnowledgeRepository::createManual(const KnowledgeDraft&)`、`KnowledgeService::create(const KnowledgeDraft&)`、`replaceEvidenceInTransaction`；`AcquisitionJob(std::shared_ptr<CollectResourcesUseCase>)`；`MainWindow(subjects, knowledge, dataError, retry, parent)`；`HomePage::requestRetry` 信号
+- 构建命令与结果：`cd K:/KnowledgeFlow && PATH=/c/msys64/ucrt64/bin:$PATH QT_ROOT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-fix04 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **15/15 套件全过、0 failed**（Total Test time 20.04s）；**208 项** Qt Test 用例（196 → 208，+12：database 20 / knowledge 22 / nlp 22 / quiz 27 / dedup 14 / acquisition 13 / subjects 12 / ui 9）
+- 未完成项：FIX-05 未开始；commit/CI 待回填；本轮只 push 不发包
+- 已知风险：① `KnowledgeService::create` 现在拒绝越界参数（difficulty>5 等），外部若依赖旧「静默写死 2/20/2」会被拒（有意收紧）；② 组卷仍按 `LIMIT` 取确定序前 N 题再洗牌，题库大于题量时选题集合固定、只有顺序随种子变化（本次只要求可复现，未改选题分布）；③ `AcquisitionJob` 析构最多阻塞 3s（网络无响应时），UI 关闭窗口可能感知到延迟；④ F-26 的错误横幅只覆盖「启动时数据库不可用」，运行中单次查询失败仍走各页面自身的错误提示。
+- 是否允许进入下一批次：**待 CI**（三车道全绿后按 D37 进入 FIX-05）
 - 用户确认情况：**D37**
 
 ## 8. 进入下一批次的规则

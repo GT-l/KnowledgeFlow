@@ -28,6 +28,7 @@ int main(int argc, char *argv[])
     static kf::infra::Database db;
     const QString dbPath = kf::infra::Database::defaultDatabasePath();
     const kf::domain::AppError dbErr = db.open(dbPath);
+    QString dataError;
     if (dbErr.isOk())
     {
         kf::infra::Logger::info(QStringLiteral("db"),
@@ -36,20 +37,33 @@ int main(int argc, char *argv[])
     }
     else
     {
+        // FIX-04 F-26：不再弹一次模态框就继续，改由主窗口常驻错误横幅
+        // 显示原因 + 「重试」，并禁用数据相关页面。
+        dataError = dbErr.userMessage();
         kf::infra::Logger::error(QStringLiteral("db"),
             QStringLiteral("open failed: %1 (%2)").arg(dbPath, dbErr.message()));
-        QMessageBox::warning(nullptr,
-            QObject::tr("数据库初始化失败"),
-            QObject::tr("无法打开本地数据库，已保存的数据不可用。\n路径：%1\n原因：%2\n"
-                        "请检查磁盘空间与目录权限后重试。")
-                .arg(dbPath, dbErr.userMessage()));
     }
 
     // ---- 主窗口（A03/A04） ----
     kf::application::SubjectService subjects(db);
     kf::application::KnowledgeService knowledge(db);
-    kf::presentation::MainWindow window(dbErr.isOk() ? &subjects : nullptr,
-                                        dbErr.isOk() ? &knowledge : nullptr);
+    kf::infra::Database *const dbPtr = &db;
+    const auto retryDb = [dbPtr, dbPath](QString *outReason) -> bool {
+        const kf::domain::AppError again = dbPtr->open(dbPath);
+        if (again.isOk())
+        {
+            kf::infra::Logger::info(QStringLiteral("db"),
+                QStringLiteral("retry open succeeded (schemaVersion=%1)")
+                    .arg(dbPtr->schemaVersion()));
+            return true;
+        }
+        if (outReason)
+            *outReason = again.userMessage();
+        kf::infra::Logger::error(QStringLiteral("db"),
+            QStringLiteral("retry open failed: %1").arg(again.message()));
+        return false;
+    };
+    kf::presentation::MainWindow window(&subjects, &knowledge, dataError, retryDb);
     window.show();
 
     const int rc = app.exec();

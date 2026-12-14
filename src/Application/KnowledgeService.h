@@ -33,6 +33,8 @@ public:
     domain::AppError create(qint64 subjectId, const QString &name,
                             const QString &description, const QString &content,
                             qint64 *outId);
+    /// FIX-04 F-30：带难度/预计时长/重要性/父节点的新建入口（界面填写的参数必须生效）。
+    domain::AppError create(const domain::KnowledgeDraft &draft, qint64 *outId);
     domain::AppError edit(qint64 id, const QString &name, const QString &description,
                           const QString &content, int difficulty, int estimatedMinutes,
                           int importance);

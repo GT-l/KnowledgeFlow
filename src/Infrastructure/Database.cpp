@@ -384,10 +384,42 @@ AppError Database::open(const QString &filePath)
                         QStringLiteral("sqlite open failed: %1").arg(detail));
     }
 
-    QSqlQuery pragma(db);
-    pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON"));
-    pragma.exec(QStringLiteral("PRAGMA journal_mode = WAL"));
-    pragma.exec(QStringLiteral("PRAGMA busy_timeout = 5000"));
+    // FIX-04 F-23：PRAGMA 执行结果必须检查，外键约束可能静默失效。
+    {
+        QSqlQuery pragma(db);
+        const char *const pragmas[] = {
+            "PRAGMA foreign_keys = ON", "PRAGMA journal_mode = WAL",
+            "PRAGMA busy_timeout = 5000"};
+        bool pragmaFailed = false;
+        QString pragmaErr;
+        for (const char *sql : pragmas)
+        {
+            if (!pragma.exec(QString::fromUtf8(sql)))
+            {
+                pragmaFailed = true;
+                pragmaErr = pragma.lastError().text();
+                break;
+            }
+        }
+        // 回读确认外键约束确实生效（防止编译选项/连接属性导致设置被忽略）。
+        if (!pragmaFailed &&
+            (!pragma.exec(QStringLiteral("PRAGMA foreign_keys")) || !pragma.next()
+             || pragma.value(0).toInt() != 1))
+        {
+            pragmaFailed = true;
+            pragmaErr = QStringLiteral("foreign_keys not enabled after open");
+        }
+        if (pragmaFailed)
+        {
+            pragma.clear();
+            db.close();
+            QSqlDatabase::removeDatabase(m_activeName);
+            m_activeName.clear();
+            m_instanceId = 0;
+            return AppError(ErrorCode::DatabaseError,
+                            QStringLiteral("pragma setup failed: %1").arg(pragmaErr));
+        }
+    }
 
     m_path = filePath;
     m_open = true;
@@ -461,10 +493,22 @@ QSqlDatabase Database::acquireForCurrentThread() const
         return QSqlDatabase();
     }
 
+    // FIX-04 F-23：线程私有连接的 PRAGMA 也必须检查；失败则判定该连接不可用，
+    // 返回无效对象让调用方走统一的 "no connection" DatabaseError 路径。
     QSqlQuery pragma(db);
-    pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON"));
-    pragma.exec(QStringLiteral("PRAGMA journal_mode = WAL"));
-    pragma.exec(QStringLiteral("PRAGMA busy_timeout = 5000"));
+    const char *const pragmas[] = {
+        "PRAGMA foreign_keys = ON", "PRAGMA journal_mode = WAL",
+        "PRAGMA busy_timeout = 5000"};
+    for (const char *sql : pragmas)
+    {
+        if (!pragma.exec(QString::fromUtf8(sql)))
+        {
+            pragma.clear();
+            db.close();
+            QSqlDatabase::removeDatabase(name);
+            return QSqlDatabase();
+        }
+    }
     return db;
 }
 

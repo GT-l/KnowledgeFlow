@@ -30,6 +30,19 @@ bool LanguageDetector::isCjkChar(QChar ch)
     return isCjkCodePoint(ch.unicode());
 }
 
+int LanguageDetector::cjkCharLength(const QString &text, int index)
+{
+    if (index < 0 || index >= text.size())
+        return 0;
+    const QChar ch = text.at(index);
+    if (ch.isHighSurrogate() && index + 1 < text.size() && text.at(index + 1).isLowSurrogate())
+    {
+        const uint codePoint = QChar::surrogateToUcs4(ch, text.at(index + 1));
+        return isCjkCodePoint(codePoint) ? 2 : 0;
+    }
+    return isCjkCodePoint(ch.unicode()) ? 1 : 0;
+}
+
 int LanguageDetector::cjkCount(const QString &text)
 {
     int count = 0;

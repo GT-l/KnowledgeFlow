@@ -88,6 +88,31 @@ struct KnowledgeNode
 };
 
 /**
+ * @brief 新建知识点的输入（FIX-04 F-30）。
+ *
+ * 旧实现的新建入口只接受名称/简介/内容，界面上的难度、预计时长、重要性、
+ * 父节点被仓储写死成 2/20/2/NULL——用户填了也不生效。新建统一走这份草稿。
+ */
+struct KnowledgeDraft
+{
+    qint64 subjectId = 0;
+    QString name;
+    QString description;
+    QString content;
+    qint64 parentId = 0;            ///< 0 = 根节点
+    int difficulty = 2;             ///< 1–5
+    int estimatedMinutes = 20;      ///< 1–1440
+    int importance = 2;             ///< 1–3
+
+    /// 取值范围校验（与 schema CHECK 约束一致，Application 层先拦一遍）。
+    bool hasValidMetrics() const
+    {
+        return difficulty >= 1 && difficulty <= 5 && estimatedMinutes >= 1
+               && estimatedMinutes <= 1440 && importance >= 1 && importance <= 3;
+    }
+};
+
+/**
  * @brief 一条来源证据（带资料/片段上下文，供"来源查看"展示）。
  */
 struct KnowledgeEvidence

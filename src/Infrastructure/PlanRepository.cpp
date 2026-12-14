@@ -105,11 +105,14 @@ AppError PlanRepository::findPlan(qint64 id, domain::StudyPlan *out)
                         max_new_per_day, created_at
                  FROM study_plans WHERE id = ?)");
     q.addBindValue(id);
-    if (!q.exec() || !q.next())
-    {
+    // FIX-04 F-22：exec 失败（数据库故障）与无行（NotFound）必须分开；
+    // 旧写法把两者都当 NotFound，会把数据库故障伪装成「不存在」。
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("find study_plan failed: %1").arg(q.lastError().text()));
+    if (!q.next())
         return AppError(ErrorCode::NotFound,
                         QStringLiteral("study_plan %1 not found").arg(id));
-    }
     if (out)
     {
         out->id = q.value(0).toLongLong();
@@ -248,11 +251,13 @@ AppError PlanRepository::findTask(qint64 taskId, domain::DailyTask *out)
                         estimated_minutes, status, sort_order, locked_by_user
                  FROM daily_tasks WHERE id = ?)");
     q.addBindValue(taskId);
-    if (!q.exec() || !q.next())
-    {
+    // FIX-04 F-22：exec 失败与无行分开。
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("find task failed: %1").arg(q.lastError().text()));
+    if (!q.next())
         return AppError(ErrorCode::NotFound,
                         QStringLiteral("task %1 not found").arg(taskId));
-    }
     if (out)
     {
         out->id = q.value(0).toLongLong();
@@ -369,12 +374,14 @@ AppError PlanRepository::countByStatus(qint64 planId, domain::TaskStatus status,
     q.prepare(R"(SELECT COUNT(*) FROM daily_tasks WHERE plan_id = ? AND status = ?)");
     q.addBindValue(planId);
     q.addBindValue(taskStatusToString(status));
-    if (!q.exec() || !q.next())
-    {
+    // FIX-04 F-22：exec 失败与无行分开。
+    if (!q.exec())
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("count tasks failed: %1")
                             .arg(q.lastError().text()));
-    }
+    if (!q.next())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("count tasks failed: no row returned"));
     if (out) *out = q.value(0).toInt();
     return AppError::ok();
 }
@@ -494,12 +501,14 @@ AppError PlanRepository::countConfirmedKnowledge(qint64 subjectId, int *out)
                    AND review_status = 'confirmed'
                    AND merged_into_id IS NULL)");
     q.addBindValue(subjectId);
-    if (!q.exec() || !q.next())
-    {
+    // FIX-04 F-22：exec 失败与无行分开。
+    if (!q.exec())
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("count confirmed knowledge failed: %1")
                             .arg(q.lastError().text()));
-    }
+    if (!q.next())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("count confirmed knowledge failed: no row returned"));
     if (out) *out = q.value(0).toInt();
     return AppError::ok();
 }

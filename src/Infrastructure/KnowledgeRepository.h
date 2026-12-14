@@ -49,6 +49,8 @@ public:
     AppError listNodes(qint64 subjectId, QList<domain::KnowledgeNode> *out);
     AppError findNode(qint64 id, domain::KnowledgeNode *out);
     /// 用户手工新建：source_type='user'、review_status='confirmed'。
+    AppError createManual(const domain::KnowledgeDraft &draft, qint64 *outId);
+    /// 兼容旧签名（等价的默认难度/时长/重要性、根节点）。
     AppError createManual(qint64 subjectId, const QString &name, const QString &description,
                           const QString &content, qint64 *outId);
     /// 编辑内容/参数（不改名时由调用方传原名；名称重复由 Service 预检）。
@@ -77,6 +79,10 @@ private:
                                  QString *outReviewStatus, QString *outSourceType);
     AppError replaceEvidence(qint64 knowledgeId, const QString &algorithm,
                               const QList<domain::CandidateEvidence> &evidence);
+    /// FIX-04 F-24：在调用方事务连接上替换证据，不自带事务。
+    AppError replaceEvidenceInTransaction(const QSqlDatabase &db, qint64 knowledgeId,
+                                          const QString &algorithm,
+                                          const QList<domain::CandidateEvidence> &evidence);
 
     Database &m_db;
 };

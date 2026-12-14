@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QEventLoop>
+#include <QElapsedTimer>
 #include <QHostAddress>
 #include <QSignalSpy>
 #include <QSqlQuery>
@@ -167,6 +168,8 @@ private slots:
     void nonUtf8FailsExplicitly();
     void wikipediaProviderParsesFixture();
     void asyncJobEmitsProgressAndFinish();
+    // ---- FIX-04 F-31：采集中销毁 Job 不崩溃且后台有界结束 ----
+    void jobDestructionDuringCollectIsBounded();
 
 private:
     qint64 newSubject(const QString &name);
@@ -543,6 +546,37 @@ void TestAcquisition::duplicateUrlSaveReturnsAlreadyExists()
     QCOMPARE(err.code(), domain::ErrorCode::AlreadyExists);
     QCOMPARE(secondId, qint64(0));
     QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 1);
+}
+
+void TestAcquisition::jobDestructionDuringCollectIsBounded()
+{
+    // FIX-04 F-31：旧实现在工作线程读 QPointer<Job> 并把裸用例指针捕获进 lambda，
+    // 析构只 cancel 不等待。这里在采集中直接销毁 Job：
+    // 不得崩溃、不得悬挂，析构必须有界返回。
+    FakeHttpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    server.goSilent(); // 永不响应：模拟慢网络，让采集仍在进行
+
+    const qint64 subjectId = newSubject(QStringLiteral("F31-ASYNC-%1").arg(++m_subjectSeq));
+    FakeProvider provider;
+    domain::SearchResultItem item;
+    item.title = QStringLiteral("slow");
+    item.url = serverUrl(server);
+    provider.m_results.append(item);
+
+    application::CollectResourcesUseCase useCase(provider, *m_repo, fastOptions());
+    QElapsedTimer timer;
+    timer.start();
+    {
+        application::AcquisitionJob job(useCase);
+        job.start(makeRequest(subjectId));
+        QTest::qWait(60); // 让后台任务真正跑起来
+    } // 析构点：必须取消 + 有界等待
+    const qint64 elapsed = timer.elapsed();
+    QVERIFY2(elapsed < 8000,
+             qPrintable(QStringLiteral("shutdown must be bounded, took %1 ms").arg(elapsed)));
+    // 慢响应不该被记成成功资料
+    QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
 }
 
 QTEST_MAIN(TestAcquisition)

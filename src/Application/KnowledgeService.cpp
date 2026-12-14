@@ -48,10 +48,46 @@ domain::AppError KnowledgeService::create(qint64 subjectId, const QString &name,
                                           const QString &description,
                                           const QString &content, qint64 *outId)
 {
-    const domain::AppError valid = validateName(subjectId, name, 0);
+    domain::KnowledgeDraft draft;
+    draft.subjectId = subjectId;
+    draft.name = name;
+    draft.description = description;
+    draft.content = content;
+    return create(draft, outId);
+}
+
+domain::AppError KnowledgeService::create(const domain::KnowledgeDraft &draft, qint64 *outId)
+{
+    if (outId)
+        *outId = 0;
+    const domain::AppError valid = validateName(draft.subjectId, draft.name, 0);
     if (!valid.isOk())
         return valid;
-    return m_repo.createManual(subjectId, name.trimmed(), description, content, outId);
+    // FIX-04 F-30：参数必须落在 schema 约束内，越界在业务层就拒绝（不落库）。
+    if (!draft.hasValidMetrics())
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("difficulty 1-5 / minutes 1-1440 / importance 1-3"));
+    }
+    if (draft.parentId > 0)
+    {
+        domain::KnowledgeNode parent;
+        const domain::AppError found = m_repo.findNode(draft.parentId, &parent);
+        if (!found.isOk())
+            return found;
+        if (parent.subjectId != draft.subjectId)
+        {
+            return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                    QStringLiteral("parent node belongs to another subject"));
+        }
+        if (parent.reviewStatus == domain::KnowledgeReviewStatus::Merged
+            || parent.reviewStatus == domain::KnowledgeReviewStatus::Archived)
+        {
+            return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                    QStringLiteral("merged/archived node cannot be a parent"));
+        }
+    }
+    return m_repo.createManual(draft, outId);
 }
 
 domain::AppError KnowledgeService::edit(qint64 id, const QString &name,

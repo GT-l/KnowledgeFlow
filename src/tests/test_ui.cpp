@@ -30,6 +30,10 @@ private slots:
     void placeholderPagesAreExplicit();
     void allNavButtonsNavigable();
 
+    // ---- FIX-04 F-26/F-27：数据不可用必须可见、可重试、不得伪装空状态 ----
+    void dataUnavailableDisablesDataPagesAndShowsRetry();
+    void homeDistinguishesDataErrorFromEmptyState();
+
 private:
     QTemporaryDir m_dir;
     std::unique_ptr<infra::Database> m_db;
@@ -142,6 +146,90 @@ void TestUi::allNavButtonsNavigable()
             if (b->isChecked()) ++checked;
         QCOMPARE(checked, 1);
     }
+}
+
+void TestUi::dataUnavailableDisablesDataPagesAndShowsRetry()
+{
+    // FIX-04 F-26：数据库打不开时，必须给出常驻错误横幅（原因 + 重试），
+    // 并禁用数据相关页面——不允许按钮「点了没反应」。
+    bool retried = false;
+    presentation::MainWindow win(m_service.get(), nullptr,
+                                 QStringLiteral("无法打开本地数据库：磁盘只读"),
+                                 [&retried](QString *) {
+                                     retried = true;
+                                     return true;
+                                 });
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+
+    QVERIFY(!win.isDataAvailable());
+    QWidget *banner = win.findChild<QWidget *>(QStringLiteral("dataErrorBanner"));
+    QVERIFY2(banner != nullptr, "persistent error banner is required");
+    QVERIFY(banner->isVisible());
+
+    QLabel *bannerText = win.findChild<QLabel *>(QStringLiteral("dataErrorBannerText"));
+    QVERIFY(bannerText != nullptr);
+    QVERIFY2(bannerText->text().contains(QStringLiteral("磁盘只读")),
+             "banner must state the failure reason");
+
+    QPushButton *retryBtn = win.findChild<QPushButton *>(QStringLiteral("dataErrorRetryButton"));
+    QVERIFY2(retryBtn != nullptr, "banner must offer a retry action");
+
+    const QList<QPushButton *> navButtons =
+        win.findChildren<QPushButton *>(QStringLiteral("navItem"));
+    QCOMPARE(navButtons.size(), 9);
+    QVERIFY2(!navButtons.at(presentation::MainWindow::PageHome)->isEnabled(),
+             "data pages must be disabled while the database is unavailable");
+    QVERIFY2(navButtons.at(presentation::MainWindow::PageSettings)->isEnabled(),
+             "settings page does not depend on the database");
+
+    // 禁用状态下导航不得切页（避免空白页冒充「没有数据」）。
+    win.navigateTo(presentation::MainWindow::PageSubjects);
+    QCOMPARE(win.currentPageIndex(), presentation::MainWindow::PageHome);
+
+    // 重试成功 → 横幅消失、导航恢复、页面可用。
+    QTest::mouseClick(retryBtn, Qt::LeftButton);
+    QVERIFY(retried);
+    QVERIFY(win.isDataAvailable());
+    QVERIFY(!banner->isVisible());
+    QVERIFY(navButtons.at(presentation::MainWindow::PageHome)->isEnabled());
+}
+
+void TestUi::homeDistinguishesDataErrorFromEmptyState()
+{
+    // FIX-04 F-27：旧实现丢弃 list() 返回值，数据库故障被显示成「还没有学习主题」。
+    presentation::MainWindow okWin(m_service.get());
+    okWin.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&okWin));
+
+    QLabel *emptyState = nullptr;
+    for (QLabel *label : okWin.findChildren<QLabel *>())
+    {
+        if (label->property("state").toString() == QStringLiteral("empty"))
+            emptyState = label;
+    }
+    QVERIFY2(emptyState != nullptr, "empty database must render the empty state");
+    QVERIFY(emptyState->text().contains(QStringLiteral("还没有学习主题")));
+    QVERIFY(okWin.findChild<QLabel *>(QStringLiteral("dataErrorState")) == nullptr);
+
+    presentation::MainWindow badWin(m_service.get(), nullptr,
+                                    QStringLiteral("database is locked"));
+    badWin.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&badWin));
+
+    QLabel *errorState = badWin.findChild<QLabel *>(QStringLiteral("dataErrorState"));
+    QVERIFY2(errorState != nullptr, "data failure must render an explicit error state");
+    QVERIFY(errorState->text().contains(QStringLiteral("读取学习主题失败")));
+    QVERIFY2(!errorState->text().contains(QStringLiteral("还没有学习主题")),
+             "failure text must not be confused with an empty state");
+
+    bool sawEmptyState = false;
+    for (QLabel *label : badWin.findChildren<QLabel *>())
+    {
+        if (label->property("state").toString() == QStringLiteral("empty"))
+            sawEmptyState = true;
+    }
+    QVERIFY2(!sawEmptyState, "failure must never degrade into the empty state");
 }
 
 QTEST_MAIN(TestUi)

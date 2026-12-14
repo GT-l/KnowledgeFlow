@@ -5,8 +5,10 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QJsonValue>
+#include <QRandomGenerator>
 #include <QSet>
 #include <QUuid>
+#include <algorithm>
 
 namespace kf
 {
@@ -147,12 +149,14 @@ domain::AppError QuizService::listBySubject(qint64 subjectId, QList<domain::Ques
 
 domain::AppError QuizService::composeQuiz(qint64 subjectId, int questionCount,
                                            QString *outSessionId,
-                                           QList<domain::Question> *outQuestions)
+                                           QList<domain::Question> *outQuestions,
+                                           int seed)
 {
     if (questionCount <= 0)
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                  QStringLiteral("questionCount must be positive"));
 
+    // FIX-04 F-21：仓储返回确定序（ORDER BY id）的题目池，这里按 seed 洗牌。
     QList<domain::Question> pool;
     domain::AppError err = m_repo.listVerified(subjectId, questionCount, &pool);
     if (!err.isOk()) return err;
@@ -161,8 +165,21 @@ domain::AppError QuizService::composeQuiz(qint64 subjectId, int questionCount,
         return domain::AppError(domain::ErrorCode::NotFound,
                                  QStringLiteral("no verified questions for subject"));
 
+    // 固定种子洗牌：同 seed + 同池 → 同顺序（可复现考试）。
+    QRandomGenerator rng(static_cast<quint32>(seed));
+    for (int i = pool.size() - 1; i > 0; --i)
+    {
+        const int j = static_cast<int>(rng.bounded(i + 1));
+        if (i != j)
+            std::swap(pool[i], pool[j]);
+    }
+
     if (outSessionId)
-        *outSessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    {
+        // seed 编入 sessionId：会话记录按 session_id 可追溯组卷种子（F-21 验收点）。
+        *outSessionId = QUuid::createUuid().toString(QUuid::WithoutBraces)
+                      + QStringLiteral("-s%1").arg(seed);
+    }
     if (outQuestions)
         *outQuestions = pool;
     return domain::AppError::ok();

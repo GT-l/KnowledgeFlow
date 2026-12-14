@@ -61,7 +61,9 @@ struct DedupOptions
 {
     double suggestThreshold = 0.72;    ///< 相似度达到该值才产生「可能重复」
     bool aliasesEnabled = true;        ///< 是否启用术语别名归一（互斥锁/Mutex 等）
-    int maxCandidatesPerSource = 3;    ///< 单个知识点最多保留多少条建议
+    /// FIX-04 F-20：单个知识点最多保留多少条建议（source/target 双向计数——
+    /// 一条建议同时占用两端节点的额度，任一端达上限即不再追加）。
+    int maxCandidatesPerSource = 3;
     int maxCandidates = 100;           ///< 单次检测最多返回多少条建议
 };
 

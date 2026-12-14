@@ -68,7 +68,7 @@ SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent
     connect(m_archiveBtn, &QPushButton::clicked, this, &SubjectsPage::onArchiveClicked);
     connect(m_deleteBtn, &QPushButton::clicked, this, &SubjectsPage::onDeleteClicked);
     connect(m_list, &QListWidget::itemSelectionChanged, this, [this] {
-        const bool hasSel = !m_list->selectedItems().isEmpty();
+        const bool hasSel = !m_list->selectedItems().isEmpty() && m_service != nullptr;
         for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
             b->setEnabled(hasSel);
         if (hasSel)
@@ -94,20 +94,36 @@ SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent
 void SubjectsPage::refresh()
 {
     if (!m_service)
+    {
+        // FIX-04 F-26：数据层不可用时给出持续可见的原因并禁用操作，不让按钮无声失效。
+        m_list->clear();
+        for (QPushButton *b : {m_createBtn, m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+            b->setEnabled(false);
+        showError(QStringLiteral("数据不可用：本地数据库未打开，无法读取学习主题。"));
         return;
+    }
     QList<domain::Subject> subjects;
     const domain::AppError err = m_service->list(&subjects);
     if (!err.isOk())
     {
+        // 刷新失败不得保留过期行号映射（F-28）：先清空再报错。
+        m_list->clear();
+        for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+            b->setEnabled(false);
         showError(err.userMessage());
         return;
     }
     m_list->clear();
     for (const domain::Subject &s : subjects)
     {
-        m_list->addItem(QStringLiteral("%1  ·  %2")
-            .arg(s.name, domain::subjectStatusToString(s.status)));
+        // FIX-04 F-28：主题 id 随列表项一起保存，选中时直接读取，
+        // 不再「用行号回头查一遍列表」（排序变化会删错主题，且不可逆）。
+        auto *item = new QListWidgetItem(
+            QStringLiteral("%1  ·  %2").arg(s.name, domain::subjectStatusToString(s.status)),
+            m_list);
+        item->setData(Qt::UserRole, s.id);
     }
+    m_errorLabel->hide();
 }
 
 void SubjectsPage::openCreateDialog()
@@ -118,7 +134,10 @@ void SubjectsPage::openCreateDialog()
 void SubjectsPage::onCreateClicked()
 {
     if (!m_service)
+    {
+        showError(QStringLiteral("数据不可用：本地数据库未打开，无法新建学习主题。"));
         return;
+    }
     SubjectDialog dlg(m_service, nullptr, this);
     if (dlg.exec() == QDialog::Accepted)
     {
@@ -132,7 +151,7 @@ void SubjectsPage::onEditClicked()
     bool ok = false;
     const qint64 id = selectedSubjectId(&ok);
     domain::Subject s;
-    if (!ok || !m_service->findById(id, &s).isOk())
+    if (!ok || !m_service || !m_service->findById(id, &s).isOk())
         return;
     SubjectDialog dlg(m_service, &s, this);
     if (dlg.exec() == QDialog::Accepted)
@@ -146,7 +165,7 @@ void SubjectsPage::onPauseResumeClicked()
 {
     bool ok = false;
     const qint64 id = selectedSubjectId(&ok);
-    if (!ok)
+    if (!ok || !m_service)
         return;
     domain::Subject s;
     if (!m_service->findById(id, &s).isOk())
@@ -168,7 +187,7 @@ void SubjectsPage::onArchiveClicked()
 {
     bool ok = false;
     const qint64 id = selectedSubjectId(&ok);
-    if (!ok)
+    if (!ok || !m_service)
         return;
     const domain::AppError err = m_service->archive(id);
     if (!err.isOk())
@@ -225,14 +244,15 @@ qint64 SubjectsPage::selectedSubjectId(bool *ok) const
     *ok = false;
     if (!m_service || m_list->selectedItems().isEmpty())
         return 0;
-    // 行序即 list() 返回序（updated_at 倒序）；重新查询避免持有陈旧索引
-    const int row = m_list->currentRow();
-    QList<domain::Subject> subjects;
-    const domain::AppError err = m_service->list(&subjects);
-    if (!err.isOk() || row < 0 || row >= subjects.size())
+    // FIX-04 F-28：id 直接来自列表项自身的数据，与行号/刷新顺序无关。
+    const QListWidgetItem *item = m_list->currentItem();
+    if (!item)
+        return 0;
+    const qint64 id = item->data(Qt::UserRole).toLongLong();
+    if (id <= 0)
         return 0;
     *ok = true;
-    return subjects[row].id;
+    return id;
 }
 
 void SubjectsPage::showError(const QString &text)

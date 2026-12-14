@@ -100,7 +100,11 @@ AppError QuestionRepository::findQuestion(qint64 id, domain::Question *out)
               "answer_data, explanation, difficulty, source_id, verification_status "
               "FROM questions WHERE id = ?");
     q.addBindValue(id);
-    if (!q.exec() || !q.next())
+    // FIX-04 F-22：exec 失败与无行分开，数据库故障不得伪装成 NotFound。
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("find question failed: %1").arg(q.lastError().text()));
+    if (!q.next())
         return AppError(ErrorCode::NotFound, QStringLiteral("question %1 not found").arg(id));
     hydrate(q, out);
     return AppError::ok();
@@ -185,10 +189,12 @@ AppError QuestionRepository::listVerified(qint64 subjectId, int limit,
 {
     if (out) out->clear();
     QSqlQuery q(m_db.acquireForCurrentThread());
+    // FIX-04 F-21：组卷取池改确定序（ORDER BY id），随机性上移到服务层用固定种子洗牌，
+    // 保证同一种子可复现同一份试卷。ORDER BY RANDOM() 会让两次调用结果不同且不可复现。
     q.prepare("SELECT id, subject_id, knowledge_id, question_type, content, "
               "answer_data, explanation, difficulty, source_id, verification_status "
               "FROM questions WHERE subject_id = ? AND verification_status = 'verified' "
-              "ORDER BY RANDOM() LIMIT ?");
+              "ORDER BY id LIMIT ?");
     q.addBindValue(subjectId);
     q.addBindValue(limit);
     if (!q.exec())

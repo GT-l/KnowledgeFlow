@@ -50,6 +50,8 @@ void HomePage::rebuild()
         delete item;
     }
     m_emptyLabel = nullptr;
+    m_errorState = nullptr;
+    m_retryButton = nullptr;
     m_createButton = nullptr;
     m_subjectList = nullptr;
 
@@ -60,11 +62,21 @@ void HomePage::rebuild()
     else                      dayPart = QStringLiteral("晚上好");
     m_greeting->setText(QStringLiteral("%1，继续保持学习节奏").arg(dayPart));
 
-    // ---- 主题概览（真实数据；无服务/无数据 → 空状态入口） ----
+    // ---- 主题概览（真实数据；无服务/读取失败 → 错误态，而不是空状态） ----
+    if (!m_service)
+    {
+        renderDataError(QStringLiteral("本地数据库未打开"));
+        return;
+    }
     QList<domain::Subject> subjects;
     int subjectCount = 0;
-    if (m_service)
-        m_service->list(&subjectCount, &subjects);
+    const domain::AppError err = m_service->list(&subjectCount, &subjects);
+    if (!err.isOk())
+    {
+        // FIX-04 F-27：旧实现丢弃返回值，把数据库故障显示成「还没有学习主题」。
+        renderDataError(err.userMessage());
+        return;
+    }
 
     if (subjectCount == 0)
     {
@@ -74,6 +86,7 @@ void HomePage::rebuild()
         m_emptyLabel->setText(QStringLiteral(
             "还没有学习主题。创建第一个主题后，KnowledgeFlow 会帮你采集资料、"
             "整理知识体系并生成每日学习计划。"));
+        m_emptyLabel->setProperty("state", QStringLiteral("empty"));
         m_contentLay->addWidget(m_emptyLabel);
 
         m_createButton = new QPushButton(QStringLiteral("创建学习主题"), this);
@@ -101,6 +114,25 @@ void HomePage::rebuild()
                 this, &HomePage::requestCreateSubject);
         m_contentLay->addWidget(m_createButton);
     }
+}
+
+void HomePage::renderDataError(const QString &reason)
+{
+    // 与空状态明确区分：objectName / state 属性 / 文案都不同，便于 UI 测试断言，
+    // 也避免用户把「读不到数据」误认为「没有数据」。
+    m_errorState = new QLabel(this);
+    m_errorState->setObjectName(QStringLiteral("dataErrorState"));
+    m_errorState->setProperty("state", QStringLiteral("error"));
+    m_errorState->setWordWrap(true);
+    m_errorState->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
+    m_errorState->setText(QStringLiteral("读取学习主题失败：%1").arg(reason));
+    m_contentLay->addWidget(m_errorState);
+
+    m_retryButton = new QPushButton(QStringLiteral("重试"), this);
+    m_retryButton->setObjectName(QStringLiteral("retryButton"));
+    m_retryButton->setCursor(Qt::PointingHandCursor);
+    connect(m_retryButton, &QPushButton::clicked, this, &HomePage::requestRetry);
+    m_contentLay->addWidget(m_retryButton);
 }
 
 } // namespace presentation

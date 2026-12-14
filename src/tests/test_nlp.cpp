@@ -40,6 +40,8 @@ private slots:
     void stopWordsAreFiltered();
     void languageDetectionWorks();
     void tokenOffsetsPointBackToSource();
+    // ---- FIX-04 F-25：CJK 扩展 B（代理对）不得被丢弃/切开 ----
+    void tokenizerKeepsSurrogatePairCharsAndOffsets();
 
     void tfidfRankingIsReproducible();
     void textRankRankingIsReproducible();
@@ -258,8 +260,34 @@ void TestNlp::tokenOffsetsPointBackToSource()
     }
 }
 
-// ---------------------------------------------------------------- 术语打分
+void TestNlp::tokenizerKeepsSurrogatePairCharsAndOffsets()
+{
+    // FIX-04 F-25：U+20000（CJK 扩展 B）在 UTF-16 里是代理对。旧实现按单个
+    // QChar 判断 CJK，代理对两个单元都不在 BMP 区间 → 整个字符被丢掉。
+    const QString pair = QString::fromUcs4(U"\U00020000", 1);
+    QCOMPARE(pair.size(), 2); // 确认 fixture 真的是代理对
+    const QString text = QStringLiteral("互斥锁") + pair + QStringLiteral("保护共享数据");
 
+    const QList<domain::TextToken> tokens = m_tokenizer->tokenize(text);
+    QVERIFY(!tokens.isEmpty());
+
+    bool sawPair = false;
+    for (const domain::TextToken &token : tokens)
+    {
+        // 偏移必须能原样切回原文，不得错位、不得切开代理对。
+        QCOMPARE(text.mid(token.start, token.length), token.surface);
+        if (token.surface == pair)
+        {
+            sawPair = true;
+            QCOMPARE(token.length, 2);   // UTF-16 单元数
+            QCOMPARE(token.charCount, 1); // 字符数（码点）
+            QCOMPARE(token.language, domain::NlpLanguage::Chinese);
+        }
+    }
+    QVERIFY2(sawPair, "CJK extension B char must survive tokenization");
+}
+
+// ---------------------------------------------------------------- 术语打分
 void TestNlp::tfidfRankingIsReproducible()
 {
     const QList<domain::TermDocument> corpus = makeCorpus();

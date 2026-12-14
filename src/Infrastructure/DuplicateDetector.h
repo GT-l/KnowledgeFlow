@@ -19,7 +19,8 @@ namespace infra
  * 参数：suggestThreshold / aliasesEnabled / maxCandidatesPerSource / maxCandidates。
  * 复杂度：O(n² · L)，n 为知识点数，L 为文本长度；大主题应分批处理。
  * 失败与低置信度：低于阈值的候选直接丢弃；结果只是「可能重复」，必须人工确认。
- * 算法版本：b01-dedup-v2（FIX-02 F-07：相似度改用 b01-sim-v2，候选分数口径随之升级）。
+ * 算法版本：b01-dedup-v3（FIX-04 F-20：限流由「只按 sourceId」改为 source/target
+ * 双向计数，单节点建议总数与 Domain/Dedup.h 语义一致；v2 = FIX-02 F-07 相似度升级）。
  */
 class DuplicateDetector
 {

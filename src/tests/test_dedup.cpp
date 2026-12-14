@@ -37,6 +37,8 @@ private slots:
     void similarityIsSymmetricAndBounded();
     void detectorFindsExactAndNearDuplicates();
     void detectorRespectsThresholdAndCaps();
+    // ---- FIX-04 F-20：限流按 source/target 双向计数 ----
+    void perSourceCapCountsBothSides();
     void detectedCandidatesArePersisted();
     void rejectedPairIsNotSuggestedAgain();
     void acceptMergesAndKeepsHistory();
@@ -220,6 +222,43 @@ void TestDedup::detectorRespectsThresholdAndCaps()
     capped.maxCandidates = 1;
     capped.maxCandidatesPerSource = 1;
     QCOMPARE(infra::DuplicateDetector::detect(nodes, capped).size(), 1);
+}
+
+void TestDedup::perSourceCapCountsBothSides()
+{
+    // FIX-04 F-20：被 20 个知识点建议为重复的「中心节点」必须同样受限。
+    // 中心节点最后创建 → id 最大 → 它永远出现在 target 侧（sourceId 固定取较小 id），
+    // 旧实现只按 sourceId 计数，这个节点的建议数会完全没有上限。
+    const qint64 subject = newSubject(QStringLiteral("dedup-cap2-%1").arg(++m_seq));
+    QVERIFY(subject > 0);
+    qint64 maxLeafId = 0;
+    for (int i = 0; i < 20; ++i)
+    {
+        const QString name =
+            QStringLiteral("未排序数组查找算法%1").arg(QString(QChar(0x4E00 + i)));
+        const qint64 id = addKnowledge(subject, name, {});
+        QVERIFY2(id > 0, qPrintable(QStringLiteral("leaf %1 must be created").arg(i)));
+        maxLeafId = qMax(maxLeafId, id);
+    }
+    const qint64 hub = addKnowledge(subject, QStringLiteral("未排序数组查找算法"), {});
+    QVERIFY(hub > maxLeafId); // 中心节点必须在 target 侧，否则测不到双向计数
+
+    QList<domain::KnowledgeNode> nodes;
+    QVERIFY(m_repo->listNodes(subject, &nodes).isOk());
+    domain::DedupOptions options;
+    options.suggestThreshold = 0.4;
+    options.maxCandidatesPerSource = 3;
+    options.maxCandidates = 1000;
+    const QList<domain::DuplicateCandidate> found =
+        infra::DuplicateDetector::detect(nodes, options);
+
+    int hubPairs = 0;
+    for (const domain::DuplicateCandidate &item : found)
+    {
+        if (item.sourceId == hub || item.targetId == hub)
+            ++hubPairs;
+    }
+    QCOMPARE(hubPairs, 3);
 }
 
 void TestDedup::detectedCandidatesArePersisted()

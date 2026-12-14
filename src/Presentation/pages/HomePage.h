@@ -39,14 +39,20 @@ public:
 
 signals:
     void requestCreateSubject();
+    /// FIX-04 F-27：读取失败时的「重试」入口（由 MainWindow 接回 refresh）。
+    void requestRetry();
 
 private:
     void rebuild();
+    /// 渲染「读不到数据」状态：原因可见 + 重试按钮，绝不降级成空状态。
+    void renderDataError(const QString &reason);
 
     application::SubjectService *m_service = nullptr;
     QLabel *m_greeting = nullptr;
     QVBoxLayout *m_contentLay = nullptr;
     QLabel *m_emptyLabel = nullptr;
+    QLabel *m_errorState = nullptr;
+    QPushButton *m_retryButton = nullptr;
     QPushButton *m_createButton = nullptr;
     QListWidget *m_subjectList = nullptr;
 };

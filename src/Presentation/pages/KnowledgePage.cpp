@@ -12,6 +12,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSet>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTextBrowser>
@@ -59,6 +60,7 @@ KnowledgePage::KnowledgePage(application::SubjectService *subjects,
     auto *leftLay = new QVBoxLayout(left);
     leftLay->setContentsMargins(0, 0, 0, 0);
     m_filter = new QLineEdit(left);
+    m_filter->setObjectName(QStringLiteral("knowledgeFilter"));
     m_filter->setPlaceholderText(QStringLiteral("搜索知识点"));
     leftLay->addWidget(m_filter);
 
@@ -223,7 +225,9 @@ void KnowledgePage::loadTree()
     for (const domain::KnowledgeNode &node : nodes)
     {
         m_nodes.insert(node.id, node);
-        auto *item = new QTreeWidgetItem(m_tree);
+        // 先建独立项，再按父子关系挂到树里：直接 new QTreeWidgetItem(m_tree)
+        // 会先成为顶层项，addChild 后可能残留重复节点（F-04 顺手修掉）。
+        auto *item = new QTreeWidgetItem();
         item->setText(0, node.name);
         item->setText(1, domain::knowledgeReviewStatusLabel(node.reviewStatus));
         item->setData(0, Qt::UserRole, node.id);
@@ -243,11 +247,32 @@ void KnowledgePage::loadTree()
     const QString filter = m_filter->text().trimmed();
     if (!filter.isEmpty())
     {
+        // FIX-04 F-29：命中的知识点连同**所有祖先**都要可见，
+        // 否则命中子节点会被折叠的父链挡住（旧实现只对命中项本身 setHidden）。
+        QSet<qint64> visible;
+        for (const domain::KnowledgeNode &node : nodes)
+        {
+            if (!node.name.contains(filter))
+                continue;
+            qint64 cursor = node.id;
+            int guard = 0;
+            while (cursor > 0 && guard++ < 256)
+            {
+                if (visible.contains(cursor))
+                    break;
+                visible.insert(cursor);
+                const auto it = m_nodes.constFind(cursor);
+                if (it == m_nodes.constEnd())
+                    break;
+                cursor = it->parentId;
+            }
+        }
         for (const domain::KnowledgeNode &node : nodes)
         {
             if (items.contains(node.id))
-                items.value(node.id)->setHidden(!node.name.contains(filter));
+                items.value(node.id)->setHidden(!visible.contains(node.id));
         }
+        m_tree->expandAll(); // 祖先展开，命中项才真的看得见
     }
 
     m_hint->setText(nodes.isEmpty()
@@ -255,6 +280,9 @@ void KnowledgePage::loadTree()
                                          "或从采集流程生成候选后在此确认。")
                         : QStringLiteral("共 %1 个知识点；已确认/已归档/%2").arg(nodes.size())
                               .arg(QStringLiteral("已合并节点不显示在树中")));
+
+    // 新建也能指定父节点（F-30）：无选中时保留全部可选节点。
+    populateNodeChoices(0);
 }
 
 void KnowledgePage::selectNode(qint64 id)
@@ -317,6 +345,28 @@ void KnowledgePage::clearDetail()
     setActionsEnabled(false);
 }
 
+void KnowledgePage::populateNodeChoices(qint64 excludeId)
+{
+    // FIX-04 F-30：新建时也要能选父节点，所以不再只在「选中某个知识点」时才填充。
+    m_parentCombo->blockSignals(true);
+    m_parentCombo->clear();
+    m_parentCombo->addItem(QStringLiteral("（根节点）"), 0);
+    m_mergeCombo->clear();
+    for (const domain::KnowledgeNode &other : m_nodes)
+    {
+        if (other.id == excludeId
+            || other.reviewStatus == domain::KnowledgeReviewStatus::Merged
+            || other.reviewStatus == domain::KnowledgeReviewStatus::Archived)
+        {
+            continue;
+        }
+        m_parentCombo->addItem(other.name, other.id);
+        m_mergeCombo->addItem(other.name, other.id);
+    }
+    m_parentCombo->blockSignals(false);
+    m_mergeBtn->setEnabled(excludeId > 0 && m_mergeCombo->count() > 0);
+}
+
 void KnowledgePage::showDetail(qint64 id)
 {
     if (!m_nodes.contains(id))
@@ -360,21 +410,7 @@ void KnowledgePage::showDetail(qint64 id)
     m_status->setText(statusLines.join(QLatin1Char('\n')));
     m_confirmBtn->setEnabled(node.reviewStatus == domain::KnowledgeReviewStatus::Candidate);
 
-    m_parentCombo->clear();
-    m_parentCombo->addItem(QStringLiteral("（根节点）"), 0);
-    m_mergeCombo->clear();
-    for (const domain::KnowledgeNode &other : m_nodes)
-    {
-        if (other.id == id ||
-            other.reviewStatus == domain::KnowledgeReviewStatus::Merged ||
-            other.reviewStatus == domain::KnowledgeReviewStatus::Archived)
-        {
-            continue;
-        }
-        m_parentCombo->addItem(other.name, other.id);
-        m_mergeCombo->addItem(other.name, other.id);
-    }
-    const int parentIndex = m_parentCombo->findData(node.parentId);
+    populateNodeChoices(id);    const int parentIndex = m_parentCombo->findData(node.parentId);
     m_parentCombo->setCurrentIndex(parentIndex >= 0 ? parentIndex : 0);
     m_mergeBtn->setEnabled(m_mergeCombo->count() > 0);
     m_archiveBtn->setEnabled(node.reviewStatus != domain::KnowledgeReviewStatus::Archived);
@@ -435,16 +471,34 @@ void KnowledgePage::onCreate()
         showError(QStringLiteral("请先创建学习主题"));
         return;
     }
+    // FIX-04 F-30：界面上填的难度/预计时长/重要性/父节点全部落库（旧实现被忽略）。
+    domain::KnowledgeDraft draft;
+    draft.subjectId = subjectId;
+    draft.name = m_name->text();
+    draft.description = m_description->toPlainText();
+    draft.content = m_content->toPlainText();
+    draft.difficulty = m_difficulty->value();
+    draft.estimatedMinutes = m_minutes->value();
+    draft.importance = m_importance->value();
+    draft.parentId = m_parentCombo->currentIndex() >= 0
+                         ? m_parentCombo->currentData().toLongLong()
+                         : 0;
+
     qint64 id = 0;
-    const domain::AppError err =
-        m_knowledge->create(subjectId, m_name->text(), m_description->toPlainText(),
-                            m_content->toPlainText(), &id);
+    const domain::AppError err = m_knowledge->create(draft, &id);
     if (!err.isOk())
     {
         showError(err.userMessage());
         return;
     }
     m_error->hide();
+    // 新建成功后清空表单：否则残留内容会让下一次新建必然撞「名称重复」。
+    m_name->clear();
+    m_description->clear();
+    m_content->clear();
+    m_difficulty->setValue(2);
+    m_minutes->setValue(20);
+    m_importance->setValue(2);
     refresh();
     selectNode(id);
     emit dataChanged();

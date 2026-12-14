@@ -171,7 +171,7 @@ bash scripts/run_tests.sh
 → 17/17 套件通过，0 warning，243 项用例（228 → 243）
 ```
 
-CI 门禁：见 `PROJECT_PLAN.md` §7 B03 记录。
+CI 门禁：run `49238254792` 首轮两条 macOS 车道失败——`RelationService.h` 的私有成员 `m_db` 只在构造函数初始化列表出现，被 Apple clang `-Wunused-private-field` 拦下（Windows/MSVC 不报）。删除该成员（本类事务与 SQL 全走 Repository/KnowledgeService）后 run `49239761705` 三车道（windows-latest x64 / macos-15-intel x64 / macos-latest arm64）Build + CTest 全 success。细节见 `PROJECT_PLAN.md` §7 B03 记录与决策 D44。
 
 ---
 

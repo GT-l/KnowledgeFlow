@@ -4,7 +4,7 @@
 
 - 技术栈：C++17 / Qt 6.9.3 / Qt Widgets / CMake / SQLite
 - 已发布版本：**v0.3.0**（与 `CMakeLists.txt` 的 `project(KnowledgeFlow VERSION ...)` 一致）
-- 当前 `main`：阶段一 A01–A13 全部完成；阶段二 B00（评估基线）、B01（去重与相似度）、B02（自动分类与聚类）、B03（知识关系抽取）已完成；2026-12-14 全量代码审查的 **43 项发现已全部整改完**（FIX-01~FIX-05 含整改期间新发现的门禁与线程安全两项），本地 17/17 套件、0 warning、243 项用例，接下来连续推进 B04–B12 与阶段三 C00–C10（B/C 系列尚未发版）
+- 当前 `main`：阶段一 A01–A13 全部完成；阶段二 B00（评估基线）、B01（去重与相似度）、B02（自动分类与聚类）、B03（知识关系抽取）已完成；2026-12-14 全量代码审查的 **43 项发现已全部整改完**（FIX-01~FIX-05 含整改期间新发现的门禁与线程安全两项），B02 与 B03 均已 CI 三车道验收（B03 run `49239761705`），本地 17/17 套件、0 warning、243 项用例，接下来连续推进 B04–B12 与阶段三 C00–C10（B/C 系列尚未发版）
 - 下载：[Releases 最新版本](https://github.com/GT-l/KnowledgeFlow/releases/latest)
 - 给 AI 开发者看的仓库说明：[`README_FIRST.md`](README_FIRST.md)（本项目开发流程与批次纪律）
 - 测试：[`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)（门禁执行）、[`docs/FINAL_ACCEPTANCE_TEST_PLAN.md`](docs/FINAL_ACCEPTANCE_TEST_PLAN.md)（验收计划与缺口）、[`docs/FINAL_ACCEPTANCE_TEST_CASES.md`](docs/FINAL_ACCEPTANCE_TEST_CASES.md)（用例库）；代码审查：[`docs/CODE_REVIEW_2026-12-12.md`](docs/CODE_REVIEW_2026-12-12.md)

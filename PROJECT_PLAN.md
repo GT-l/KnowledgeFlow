@@ -85,7 +85,7 @@
 | B00 | 阶段二数据与算法评估 | 检查阶段一数据质量，建立算法评估样本和指标 | 阶段一验收 | 验收通过 |
 | B01 | 知识点去重与相似度 | 术语归一、相似度、重复候选、人工合并工作流 | B00 | 验收通过 |
 | B02 | 自动分类与聚类 | 文档向量、TF-IDF、聚类、分类置信度、人工确认 | B01 | **验收通过**（本地 16/16、0 warning、228 项用例；CI run `49235592199` 三车道全 success） |
-| B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | **本地门禁通过，待 CI**（17/17、0 warning、243 项用例） |
+| B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | **验收通过**（本地 17/17、0 warning、243 项用例；CI run `49239761705` 三车道全 success） |
 | B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | 未开始 |
 | B05 | 难度与工作量评估 | 难度特征、重要性、预计时长校准和可配置权重 | B00、B04 | 未开始 |
 | B06 | SM-2 复习引擎 | 评分、间隔、EF、到期任务、算法版本和测试 | 阶段一学习记录 | 未开始 |
@@ -131,13 +131,13 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二（智能知识体系）**：43 项审查发现已全部整改验收；按用户 2026-12-14 指令连续推进 B02→B12 与阶段三 C00→C10
-- 当前批次：**B03 知识关系抽取**（前置、后续、包含、相似、对比、应用关系及证据来源）
-- 当前批次状态：**本地门禁通过，等待 CI 三车道**（本地 17/17 套件、0 warning、243 项用例全过；CI 结果回填后才算验收通过）
-- 已通过批次：A00–A13、**B00**、**B01**、**B02**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
+- 当前批次：**B04 知识依赖图与 DAG**（图校验、环检测、拓扑排序、孤立节点和可视化）
+- 当前批次状态：**未开始**（B03 已于 2026-12-14 验收通过：本地 17/17 套件、0 warning、243 项用例 + CI run `49239761705` 三车道全 success）
+- 已通过批次：A00–A13、**B00**、**B01**、**B02**、**B03**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
 - 最近一次测试结果：本地全量门禁 → **17/17 套件全过、0 warning**（B03 后 243 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**B03 本地门禁通过**：17/17 套件、0 warning、243 项用例（228 → 243）；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；对称关系按 id 定向、同名节点整体排除、跨主题不产生；数据质量审计纳入证据表与 3 个孤儿检查；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
+- 最近更新日期：2026-12-14（**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
 
 ### 当前批次详细记录
 
@@ -194,6 +194,8 @@
 | D42 | （2026-12-14 B02 分类建议口径）① 只做「类别建议」不自动建类别节点：成员挂到簇代表（与质心最相近的成员）之下，落树必须用户确认；② 置信度显式合成（0.7×质心 + 0.3×代表，阈值归一后乘簇规模权重），低于 `minConfidence` 丢弃，`reason` 保留构成；③ confirmed/rejected 与用户手工归类受保护，重跑不改写（`UPDATE ... WHERE status='suggested'` + `source_type='user' && parent_id>0` 跳过）；④ 确认走单事务「改父节点 + 标记 confirmed」，成环整体回滚；⑤ 小样本/稀疏/混合语言/截断必须写 `notes`，降级不清空历史建议；⑥ 不报告分类准确率——缺分类金标准，任何 F1 都是自造口径。原因=聚类不可能保证教学逻辑正确，误把建议当结论会污染知识树；影响=Domain/Application/Infrastructure 7 个新文件 + 6 个改造文件，schema v7；验证=本地 228 项用例、16/16 套件、0 warning |
 
 | D43 | （2026-12-14 B03 关系抽取口径）① 前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`，notes 写明「仅共现不构成依赖」；`然后/接着/进一步/之后` 等弱衔接词不算线索；② 六类关系全部确定性规则（含名称包含、名称相似 + 同片段共现），对称关系按 (min,max) 定向，同名节点整体排除不猜指向；③ 每条非 contains 关系必须有真实片段证据（resource_id/segment_id/偏移/线索词），contains 证据为名称包含本身；④ 自动关系一律 pending + auto（contains 为 rule），confirmed/rejected 与 user 关系受保护，关系与证据同事务写入；⑤ 不报告关系抽取准确率——缺三元组金标准。原因=仅凭共现推断依赖会给出错误学习顺序，比「没有关系」危害更大；影响=Domain/Application/Infrastructure 6 个新文件 + 8 个改造文件，schema v8；验证=本地 243 项用例、17/17 套件、0 warning |
+
+| D44 | （2026-12-14 门禁可信度：死成员与 Qt 路径）① **Apple clang 的 `-Wunused-private-field` 必须视为 CI 硬失败**：B03 的 `RelationService::m_db` 只在构造函数初始化列表出现，Windows/MSVC 不报、macOS 车道直接拦下；凡新增类的私有成员，实现文件里必须真有使用（或干脆不持有——SQL/事务一律走 Repository），并在头文件留一句「为何不持有」防止后人加回。② **`scripts/run_tests.sh` 在 `QT_DIR/bin` 不存在时必须快速失败**：此前会复用 CMake 缓存里的 `Qt6_DIR` 编译成功、但 PATH 前置落空，`kf_smoke`/`kf_ui`/`kf_subjects`/`kf_knowledge` 以 `0xc0000139`（STATUS_ENTRYPOINT_NOT_FOUND）退出，表面上像 4 个套件代码回归，实际是环境问题——门禁一旦会把环境错误报成代码错误，就会误导整轮排查方向。原因=0 warning 门禁的价值取决于「失败信号是否指向真正的原因」；影响=`scripts/run_tests.sh`、`RelationService.{h,cpp}`；验证=本地 17/17 套件、0 warning + CI run `49239761705` 三车道全 success |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -697,7 +699,7 @@
 ### [B03] 知识关系抽取（前置、后续、包含、相似、对比、应用关系及证据来源）
 
 - 完成日期：2026-12-14
-- 状态：**本地门禁通过，等待 CI 三车道**（17/17 套件、0 warning、243 项用例）
+- 状态：**验收通过**（本地 17/17 套件、0 warning、243 项用例 + CI run `49239761705` 三车道全 success）
 - 实际交付：
   - **六类关系（b03-relation-v1）**：`RelationExtractor` 实现 `contains`（名称严格包含，规则型）、`prerequisite`/`follow_up`（同片段共现 + 显式线索词）、`similar`（同片段共现 + 名称相似度 ≥ 0.55）、`contrast`（共现 + 对比线索）、`applies_to`（方法 → 场景 + 应用线索）。全部确定性、无第三方依赖、结果与输入顺序无关（片段按 resourceId+index 稳定排序）。
   - **反例纪律**：无线索的共现一律不生成前置/后续，计入 `droppedNoDependencyCue` 并在 notes 写明「仅共现不构成依赖」；`然后/接着/进一步/之后` 等普通衔接词不算依赖线索；同名知识点整体排除（不猜指向）；跨主题提及防御性丢弃；对称关系按 (min,max) 定向。
@@ -712,10 +714,16 @@
 - 构建命令与结果：`cd K:/KnowledgeFlow && QT_ROOT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-fix05 bash scripts/run_tests.sh` → 成功，**0 warning**
 - 测试命令与结果：同一脚本 → **17/17 套件全过、0 failed**；**243 项** Qt Test 用例（228 → 243，新增 `kf_relation` 15 项）
 - 未完成项：关系抽取准确率评估（缺关系三元组金标准）；UI 关系图与审核入口（属 B04 及后续批次）；本轮只 push 不发包
-- commit 记录：待推送后回填
+- CI 首轮结果：run `49238254792` → windows-latest (x64) success，**macos-15-intel (x64) 与 macos-latest (arm64) failure**
+- macOS 车道失败定位与修复（commit `5eb8d9d`）：
+  - 根因：`src/Application/RelationService.h:45` 的私有成员 `m_db` 只在构造函数初始化列表出现，实现文件无任何使用 → Apple clang 报 `warning: private field 'm_db' is not used [-Wunused-private-field]`，命中 §1「CI 门禁必须 0 warning」硬门禁直接失败（同 `SubjectService` F-46 一类问题）。
+  - 修复：删除该成员（本类事务与 SQL 全部经 `RelationRepository`/`KnowledgeService` 完成，确实不需要持有 `Database&`），头文件就地留下说明避免后续再被加回来；`arm64` 车道只是「Verify arm64 lane outcome」汇总判定，没有独立失败。
+  - 顺带加固 `scripts/run_tests.sh`：`QT_DIR/bin` 不存在时**快速失败**并打印正确用法。此前该场景会复用 CMake 缓存里的 `Qt6_DIR` 编译成功，但 PATH 前置落空 → `kf_smoke`/`kf_ui`/`kf_subjects`/`kf_knowledge` 以 `0xc0000139`（STATUS_ENTRYPOINT_NOT_FOUND）退出，极易被误判为代码回归（本轮排查即耗时于此）。CI 通过 `QT_ROOT_DIR` 传入，不受影响。
+- CI 终态：run `49239761705` → **windows-latest (x64) / macos-15-intel (x64) / macos-latest (arm64) 全部 success**（release 车道 skipped，符合「只 push 不发包」）
+- commit 记录：`7ebec8a`（B03 主体）→ `5eb8d9d`（macOS 车道修复 + 门禁快速失败）→ 文档回填 `[skip ci]`
 - 已知风险：① 线索词是封闭词表，覆盖不到「先修/打好地基」等表达会漏检；② `applies_to` 方向按「先出现者=方法」推断，自然语言中方向可能相反（置信度压到 0.48 且必须用户确认）；③ `contains` 依赖名称子串，可能产生不合适的包含建议；④ 只处理同一片段内共现，跨段落关系不产生（保守）；⑤ `similar`（相关但不同）与 B01「可能重复」（建议合并）可能同时出现，需用户在两个界面分别决策
-- 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B04）
-- 用户确认情况：**D37**
+- 是否允许进入下一批次：**是**（CI run `49239761705` 三车道全 success，按 D37 进入 B04 知识依赖图与 DAG）
+- 用户确认情况：**D37 长期授权 + 本轮「继续」**
 
 ## 8. 进入下一批次的规则
 

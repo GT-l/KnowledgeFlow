@@ -960,6 +960,27 @@ AppError KnowledgeRepository::mergeInTransaction(const QSqlDatabase &db,
 
 AppError KnowledgeRepository::setParent(qint64 id, qint64 parentId)
 {
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+    return setParentOnConnection(db, id, parentId);
+}
+
+AppError KnowledgeRepository::setParentInTransaction(const QSqlDatabase &db, qint64 id,
+                                                     qint64 parentId)
+{
+    // B02：事务由调用方控制（ClassificationService::accept），本函数不 commit。
+    return setParentOnConnection(db, id, parentId);
+}
+
+AppError KnowledgeRepository::setParentOnConnection(const QSqlDatabase &db, qint64 id,
+                                                    qint64 parentId)
+{
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no sqlite connection for set parent"));
+
     domain::KnowledgeNode node;
     const AppError ne = findNode(id, &node);
     if (!ne.isOk())
@@ -981,10 +1002,6 @@ AppError KnowledgeRepository::setParent(qint64 id, qint64 parentId)
                             QStringLiteral("merged node cannot be a parent"));
     }
 
-    const QSqlDatabase db = m_db.acquireForCurrentThread();
-    if (!db.isValid() || !db.isOpen())
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("no thread-local sqlite connection for knowledge"));
     QSqlQuery q(db);
     if (!q.prepare(QStringLiteral(
             "UPDATE knowledge_points SET parent_id=:p,updated_at=:ts WHERE id=:id")))

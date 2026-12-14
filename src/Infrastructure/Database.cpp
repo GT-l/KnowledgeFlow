@@ -344,6 +344,37 @@ const char *const kMigrationV6[] = {
         WHERE content_hash <> '')",
 };
 
+// ---- v7 迁移（B02 批次）：知识点分类/聚类建议 ----
+// 表语义与 B01 的 knowledge_duplicates 对齐：
+//  - 一条建议 = 「把 knowledge_id 挂到 suggested_parent_id 之下」；
+//  - status 只有 suggested/confirmed/rejected：不存在 merged，
+//    因为分类不消费知识点，合并语义属于 B01；
+//  - UNIQUE(subject_id, knowledge_id)：同一知识点只保留一条建议，重跑时更新；
+//    confirmed/rejected 的行由仓储的 UPDATE ... WHERE status='suggested' 保护，
+//    用户的结论不会被下一次算法运行改写。
+const char *const kMigrationV7[] = {
+    R"(CREATE TABLE IF NOT EXISTS knowledge_classifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        knowledge_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        suggested_parent_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        cluster_key TEXT NOT NULL DEFAULT '',
+        confidence REAL NOT NULL DEFAULT 0,
+        reason TEXT NOT NULL DEFAULT '',
+        evidence TEXT NOT NULL DEFAULT '',
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'suggested'
+            CHECK (status IN ('suggested','confirmed','rejected')),
+        created_at TEXT NOT NULL DEFAULT '',
+        decided_at TEXT NOT NULL DEFAULT '',
+        UNIQUE (subject_id, knowledge_id)))",
+    R"(CREATE INDEX IF NOT EXISTS idx_kcls_subject_status
+        ON knowledge_classifications(subject_id, status))",
+    R"(CREATE INDEX IF NOT EXISTS idx_kcls_parent
+        ON knowledge_classifications(suggested_parent_id))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -744,6 +775,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 6;
+    }
+    if (current < 7)
+    {
+        const AppError err = runMigration(db, 7, kMigrationV7,
+                                          sizeof(kMigrationV7) / sizeof(kMigrationV7[0]));
+        if (!err.isOk())
+            return err;
+        current = 7;
     }
     return AppError::ok();
 }

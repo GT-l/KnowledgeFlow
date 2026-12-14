@@ -269,6 +269,15 @@ domain::AppError KnowledgeService::setParent(qint64 id, qint64 parentId)
     return m_repo.setParent(id, parentId);
 }
 
+domain::AppError KnowledgeService::setParentInTransaction(const QSqlDatabase &db, qint64 id,
+                                                          qint64 parentId)
+{
+    const domain::AppError valid = validateParent(id, parentId);
+    if (!valid.isOk())
+        return valid;
+    return m_repo.setParentInTransaction(db, id, parentId);
+}
+
 domain::AppError KnowledgeService::move(qint64 id, bool up)
 {
     bool moved = false;

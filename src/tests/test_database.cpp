@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 6);
+    QCOMPARE(db.schemaVersion(), 7);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -410,7 +410,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 6);
+    QCOMPARE(upgraded.schemaVersion(), 7);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -421,6 +421,13 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     QVERIFY(q.exec(QStringLiteral(
         "SELECT count(*) FROM sqlite_master WHERE type='table' "
         "AND name='knowledge_duplicates'")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 1);
+
+    // B02：v7 迁移必须建出分类建议表（从 v1 旧库逐级升级的路径）。
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' "
+        "AND name='knowledge_classifications'")));
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toInt(), 1);
 
@@ -477,7 +484,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 6);
+    QCOMPARE(upgraded.schemaVersion(), 7);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留

@@ -42,6 +42,7 @@ add_library(kf_core STATIC
     src/Domain/Evaluation.h
     src/Domain/Evaluation.cpp
     src/Domain/Dedup.h
+    src/Domain/Classification.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -65,6 +66,8 @@ add_library(kf_core STATIC
     src/Application/StatsService.cpp
     src/Application/DuplicateService.h
     src/Application/DuplicateService.cpp
+    src/Application/ClassificationService.h
+    src/Application/ClassificationService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -81,6 +84,12 @@ add_library(kf_core STATIC
     src/Infrastructure/DuplicateDetector.cpp
     src/Infrastructure/DuplicateRepository.h
     src/Infrastructure/DuplicateRepository.cpp
+    src/Infrastructure/KnowledgeVectorizer.h
+    src/Infrastructure/KnowledgeVectorizer.cpp
+    src/Infrastructure/KnowledgeClusterer.h
+    src/Infrastructure/KnowledgeClusterer.cpp
+    src/Infrastructure/ClassificationRepository.h
+    src/Infrastructure/ClassificationRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -324,3 +333,13 @@ add_executable(kf_dedup_tests
 target_link_libraries(kf_dedup_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_dedup COMMAND kf_dedup_tests)
+
+# ---------------------------------------------------------------
+# kf_classification_tests：B02 文档向量、聚类、分类建议与人工确认
+# ---------------------------------------------------------------
+add_executable(kf_classification_tests
+    src/tests/test_classification.cpp
+)
+target_link_libraries(kf_classification_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_classification COMMAND kf_classification_tests)

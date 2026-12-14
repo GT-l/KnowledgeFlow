@@ -67,12 +67,17 @@ public:
     AppError mergeInTransaction(const QSqlDatabase &db, qint64 sourceId, qint64 targetId);
     /// 设置父节点（0=根）；环检测在 Application 层完成后再调用。
     AppError setParent(qint64 id, qint64 parentId);
+    /// B02：在调用方事务连接上改父节点（**不自带事务**），供分类确认把
+    /// 「改父节点 + 审核结论」纳入同一事务。
+    AppError setParentInTransaction(const QSqlDatabase &db, qint64 id, qint64 parentId);
     /// 同级上移/下移（delta = -1 / +1），返回是否发生移动。
     AppError moveSibling(qint64 id, int delta, bool *moved);
     /// 证据 + 资料标题/URL + 片段标题，供"来源查看"。
     AppError listEvidence(qint64 knowledgeId, QList<domain::KnowledgeEvidence> *out);
 
 private:
+    /// setParent 与 setParentInTransaction 的共同实现（校验 + 单条 UPDATE）。
+    AppError setParentOnConnection(const QSqlDatabase &db, qint64 id, qint64 parentId);
     /// 按名称查找知识点。sourceType 为空表示不限来源。
     AppError findCandidateByName(qint64 subjectId, const QString &name,
                                  const QString &sourceType, qint64 *outId,

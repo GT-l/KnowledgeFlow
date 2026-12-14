@@ -92,7 +92,9 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                  QStringLiteral("study_records"), QStringLiteral("review_records"),
                                  QStringLiteral("user_settings"),
                                  // FIX-03 F-17/F-42：B01 新增重复审核表此前未纳入审计清单。
-                                 QStringLiteral("knowledge_duplicates")})
+                                 QStringLiteral("knowledge_duplicates"),
+                                 // B02：分类建议表同样必须进审计清单。
+                                 QStringLiteral("knowledge_classifications")})
     {
         countTable(connection, table, out, &ok);
     }
@@ -145,6 +147,16 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                "(SELECT id FROM knowledge_points)"), out, &ok);
     // FIX-05 F-42：重复审核表的三个外键都要查孤儿——外键失效（F-23 场景）时
     // 一条指向已删除知识点的建议会让用户在审核界面看到空白对象。
+    // B02：分类建议的三个外键——指向已删除的知识点会让审核界面出现空白对象。
+    countOrphan(connection, QStringLiteral("classifications.knowledge"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_classifications c "
+                               "WHERE c.knowledge_id NOT IN (SELECT id FROM knowledge_points)"),
+                out, &ok);
+    countOrphan(connection, QStringLiteral("classifications.parent"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_classifications c "
+                               "WHERE c.suggested_parent_id NOT IN "
+                               "(SELECT id FROM knowledge_points)"),
+                out, &ok);
     countOrphan(connection, QStringLiteral("duplicates.subject"),
                 QStringLiteral("SELECT COUNT(*) FROM knowledge_duplicates d "
                                "WHERE d.subject_id NOT IN (SELECT id FROM subjects)"),

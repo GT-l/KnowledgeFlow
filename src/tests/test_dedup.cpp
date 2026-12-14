@@ -71,7 +71,7 @@ void TestDedup::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/dedup-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 6);  // schema v6（FIX-03 F-19：resources 唯一索引；v5 为计划设置+审核标记）
+    QCOMPARE(m_db->schemaVersion(), 7);  // schema v7（B02 分类建议；v6 为 resources 唯一索引）
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_duplicates = std::make_unique<application::DuplicateService>(*m_db);
     m_repo = std::make_unique<infra::KnowledgeRepository>(*m_db);

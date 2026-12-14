@@ -45,6 +45,10 @@ public:
     domain::AppError mergeInTransaction(const QSqlDatabase &db,
                                         qint64 sourceId, qint64 targetId);
     domain::AppError setParent(qint64 id, qint64 parentId);
+    /// B02：在调用方事务连接上设置父节点（含环/跨主题/合并态校验），
+    /// 供分类建议确认把「改父节点 + 审核结论」纳入同一事务。
+    domain::AppError setParentInTransaction(const QSqlDatabase &db, qint64 id,
+                                            qint64 parentId);
     domain::AppError move(qint64 id, bool up);
     domain::AppError evidence(qint64 id, QList<domain::KnowledgeEvidence> *out);
 

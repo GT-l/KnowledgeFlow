@@ -84,7 +84,7 @@
 |---|---|---|---|---|
 | B00 | 阶段二数据与算法评估 | 检查阶段一数据质量，建立算法评估样本和指标 | 阶段一验收 | 验收通过 |
 | B01 | 知识点去重与相似度 | 术语归一、相似度、重复候选、人工合并工作流 | B00 | 验收通过 |
-| B02 | 自动分类与聚类 | 文档向量、TF-IDF、聚类、分类置信度、人工确认 | B01 | 未开始 |
+| B02 | 自动分类与聚类 | 文档向量、TF-IDF、聚类、分类置信度、人工确认 | B01 | **验收通过**（本地 16/16、0 warning、228 项用例；CI 待回填） |
 | B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | 未开始 |
 | B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | 未开始 |
 | B05 | 难度与工作量评估 | 难度特征、重要性、预计时长校准和可配置权重 | B00、B04 | 未开始 |
@@ -130,14 +130,14 @@
 
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
-- 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
-- 当前批次：**FIX-05 性能、分层收口与契约词表**（F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42）
-- 当前批次状态：**验收通过**（本地 15/15 套件、0 warning、215 项用例全过；CI run `49228464129` 三车道 Build + CTest + 打包全 success。期间三次失败均如实记录：run `49225730108` Apple clang `-Wunused-private-field`、`49228464129` 首轮 macOS DMG `hdiutil: Resource busy`（runner 偶发，重跑通过）、以及一次由 thread_local 析构兜底引起的退出段错误）
-- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**；43 项审查发现全部整改完毕
+- 当前阶段：**阶段二（智能知识体系）**：43 项审查发现已全部整改验收；按用户 2026-12-14 指令连续推进 B02→B12 与阶段三 C00→C10
+- 当前批次：**B02 自动分类与聚类**（文档向量、TF-IDF、聚类、分类置信度、人工确认）
+- 当前批次状态：**本地门禁通过，等待 CI 三车道**（本地 16/16 套件、0 warning、228 项用例全过；CI 结果回填后才算验收通过）
+- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
-- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（19.32s；FIX-05 收尾后 215 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**FIX-05 本地门禁通过**：本地 15/15、0 warning、214 项用例；性能改造 = 候选构建单条 JOIN + 倒排索引、TextRank 预计算入边、复合词两趟扫描、HTTP 边读边限流、证据批量 IN；分层收口 = 统计全部下沉 Repository；正确性 = 建计划/写任务同事务 + 未完成任务原子替换、容量提示可执行、搜索防抖缓存、审计补重复表分布与孤儿检查；顺带修门禁脚本 PATH 顺序（F-44）；本地 4 个 GUI 套件曾因旧 libstdc++ 假失败；首轮 CI run `49225730108` 因 `SubjectService::m_db` 未使用被 Apple clang 拦下，删除后 run `49226634612` 三车道全 success；下一批 B02）
+- 最近一次测试结果：本地全量门禁 → **16/16 套件全过、0 warning**（B02 后 228 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近更新日期：2026-12-14（**B02 本地门禁通过**：16/16 套件、0 warning、228 项用例（215 → 228）；文档向量 `b02-vec-v1`（TF-IDF + L2 归一 + 每文档 200 特征上限）、聚类 `b02-cluster-v1`（贪心 leader + 质心余弦，参数全可配置）；schema v7 新增 `knowledge_classifications`（UNIQUE(subject_id,knowledge_id)，confirmed/rejected 受保护）；置信度 = 0.7×质心 + 0.3×代表，再乘簇规模权重与阈值归一；确认走单事务「改父节点 + 标记 confirmed」，成环整体回滚；小样本/稀疏文本/混合语言/截断均显式降级说明；数据质量审计同步纳入新表；**未做分类准确率评估**（缺分类金标准，见 docs/B02_CLASSIFICATION_CLUSTERING.md §9）；下一批 B03）
 
 ### 当前批次详细记录
 
@@ -190,6 +190,8 @@
 | D40 | （2026-12-14 FIX-04 数据可用性与组卷契约）① 数据库打开失败时**不再**只弹一次模态框就传 nullptr 服务：改为常驻错误横幅（原因 + 重试）+ 禁用数据相关导航，页面拿到 nullptr 时必须渲染「读不到数据」错误态（`state=error` / `dataErrorState`），与空状态（`state=empty`）在控件、属性与文案三处可区分；重试成功后就地重建页面并恢复导航。② 组卷不再用 `ORDER BY RANDOM()`：仓储返回 `ORDER BY id` 确定序，应用层用固定种子洗牌，种子编入 `sessionId`（`<uuid>-s<seed>`），保证同一次考试可复现。原因=「读不到」与「没有」混淆会导致用户误判数据丢失，且不可复现的组卷无法申诉；影响=MainWindow/HomePage/SubjectsPage/KnowledgePage 与 QuizService/QuestionRepository 签名（新增可选 seed，旧调用不变）；验证=test_ui 新增 2 项、test_quiz 新增 1 项，本地 15/15、0 warning |
 
 | D41 | （2026-12-14 FIX-05 计划原子性与容量口径）① 计划生成改为「先算后排」：`StudyPlanService::computeTasks` 只做纯计算，落库由 `PlanRepository::createPlanWithTasks`（计划行 + 全部任务同事务）与 `replaceIncompleteTasks`（删未完成 + 写新任务同事务）承担，失败整体回滚，不留「active 但无任务」的空计划。② 容量提示口径：`dailyMinutesNeeded` 改为「本次全部新知识（已排 + 未排）总时长 ÷ 现有学习日 ÷ (1-reviewRatio)」并与当前设置取 max，`extendedDays = ceil(未安排数 ÷ 每日可承载任务数)`；旧实现只看未安排部分，会返回等于 `dailyMinutes` 的值，等于告诉用户「不用调整」。③ 门禁脚本强制把 Qt bin 置顶 `PATH`（F-44），避免 Windows 本地 GUI 套件假失败。原因=计划半成品与误导性容量提示都是用户可见错误结论；影响=Application/Infrastructure 共 11 个文件、1 个脚本、5 份文档；验证=本地 214 项用例、15/15 套件、0 warning，新增 6 项回归用例 |
+
+| D42 | （2026-12-14 B02 分类建议口径）① 只做「类别建议」不自动建类别节点：成员挂到簇代表（与质心最相近的成员）之下，落树必须用户确认；② 置信度显式合成（0.7×质心 + 0.3×代表，阈值归一后乘簇规模权重），低于 `minConfidence` 丢弃，`reason` 保留构成；③ confirmed/rejected 与用户手工归类受保护，重跑不改写（`UPDATE ... WHERE status='suggested'` + `source_type='user' && parent_id>0` 跳过）；④ 确认走单事务「改父节点 + 标记 confirmed」，成环整体回滚；⑤ 小样本/稀疏/混合语言/截断必须写 `notes`，降级不清空历史建议；⑥ 不报告分类准确率——缺分类金标准，任何 F1 都是自造口径。原因=聚类不可能保证教学逻辑正确，误把建议当结论会污染知识树；影响=Domain/Application/Infrastructure 7 个新文件 + 6 个改造文件，schema v7；验证=本地 228 项用例、16/16 套件、0 warning |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -665,6 +667,30 @@
 - 已知风险：① 计划生成现在先算后排，若 `createPlanWithTasks` 失败任务列表被整体丢弃（有意：不留半成品），界面需重新生成；② 知识树搜索有 180ms 防抖，自动化测试必须等结果落地（`QTRY_VERIFY_WITH_TIMEOUT`）；③ 审计新增四个孤儿查询，数据库异常大时审计耗时略增（单条 COUNT，可接受）；④ `dailyMinutesNeeded` 口径变化会让旧的「容量充足」判断文案更严格，属修正而非回归。
 - 是否允许进入下一批次：**是**（CI run `49228464129` 三车道全 success，按 D37 进入 B02；F-45 已在收尾提交 `17ef2fa` 修复并验收）
 - 用户确认情况：**D37**
+
+### [B02] 自动分类与聚类（文档向量、TF-IDF、聚类、分类置信度、人工确认）
+
+- 完成日期：2026-12-14
+- 状态：**本地门禁通过，等待 CI 三车道**（16/16 套件、0 warning、228 项用例）
+- 实际交付：
+  - **文档向量（b02-vec-v1）**：`KnowledgeVectorizer` 把名称（重复一次提权）+ 关键词 + 简介（300 字）+ 内容（1200 字）分词后建 TF-IDF 稀疏向量；`tf=1+ln(count)`、`idf=ln((N+1)/(df+1))+1`，每文档保留 200 个特征后统计 df/idf，最终 L2 归一（余弦=点积）。有效特征 < 3 的文档返回空向量并计入 `skippedSparse`。
+  - **聚类（b02-cluster-v1）**：`KnowledgeClusterer` 贪心 leader 聚类（按特征数降序、id 升序定序 → 与簇质心比余弦 → 并入或新建），输出成员、代表（与质心最相近）、凝聚度与共有术语（出现在 ≥2 成员中，作为证据）。参数 `minSimilarity=0.35`、`maxClusterSize=12`、`minClusterSize=2`、`minDocuments=3`、`minConfidence=0.2`、`maxSuggestions=100` 全部可配置。
+  - **置信度**：`0.7×与质心余弦 + 0.3×与代表余弦`，按 `minSimilarity` 归一到 [0,1]，再乘 `min(1, 成员数/(minClusterSize+1))`；低于 `minConfidence` 丢弃。`reason` 记录 `centroid/rep/cohesion/size`，`evidence` 记录共有术语与代表相似度。
+  - **持久化与保护**：schema v7 新增 `knowledge_classifications`（`UNIQUE(subject_id,knowledge_id)`、`status` CHECK 三态）；`ON CONFLICT DO NOTHING` 只忽略唯一键冲突，`UPDATE ... WHERE status='suggested'` 保护 confirmed/rejected；用户手工归类（`source_type='user'` 且有父节点）不参与聚类并计入 `skippedProtected`；合并/归档/空名称计入 `skippedInactive`。
+  - **人工确认**：`ClassificationService::accept` 在单事务内「改父节点（复用 A08 环/跨主题/合并态校验）+ 标记 confirmed」，失败整体回滚；重复确认幂等；`reject` 不动知识树且不再重提。分类确认只改父子关系，不改 `review_status`（内容审核与归类是两件事）。
+  - **降级（全部显式说明）**：样本不足、有效特征不足、无簇达阈值、混合语言、建议超上限、命中受保护建议，都会写入 `ClassificationResult::notes`；降级时不清空历史 suggested，避免界面误以为建议消失。
+  - **数据质量审计**：`knowledge_classifications` 进入行数清单，新增 `classifications.knowledge/parent` 两个孤儿检查。
+- 新增文件：`src/Domain/Classification.h`、`src/Infrastructure/{KnowledgeVectorizer,KnowledgeClusterer,ClassificationRepository}.{h,cpp}`、`src/Application/ClassificationService.{h,cpp}`、`src/tests/test_classification.cpp`、`docs/B02_CLASSIFICATION_CLUSTERING.md`
+- 修改文件：`src/Infrastructure/Database.{h,cpp}`（v7 迁移）、`src/Infrastructure/KnowledgeRepository.{h,cpp}`（`setParentInTransaction`/`setParentOnConnection`）、`src/Application/KnowledgeService.{h,cpp}`（事务内改父节点）、`src/Infrastructure/DataQualityAudit.cpp`、`src/tests/test_{database,dedup,knowledge,learning,plan,evaluation}.cpp`（schema 断言 6→7、v7 表与审计清单断言）、`CMakeLists.txt`、`docs/TEST_AUTOMATION.md`、`PROJECT_PLAN.md`、`README.md`
+- 数据库迁移：v6 → v7（`knowledge_classifications` + 两个索引）；`kf_database` 验证 v1→v7、v4→v7 升级路径与新表存在
+- 接口变化：新增 `KnowledgeVectorizer`、`KnowledgeClusterer`、`ClassificationRepository`、`ClassificationService`；`KnowledgeRepository::setParentInTransaction`、`KnowledgeService::setParentInTransaction`
+- 构建命令与结果：`cd K:/KnowledgeFlow && QT_ROOT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-fix05 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **16/16 套件全过、0 failed**；**228 项** Qt Test 用例（215 → 228，新增 `kf_classification` 13 项）
+- 未完成项：分类准确率评估（缺「知识点→类别」人工金标准，B00 术语标注不能直接复用）；UI 审核入口（与 B01 口径一致，属后续批次）；本轮只 push 不发包
+- commit 记录：待推送后回填
+- 已知风险：① 默认阈值（0.35/0.2）只在测试语料与项目文档上校准，中文短文本余弦偏低，实际主题可能大量落入「无簇」——这是保守取向；② 类别建议是「挂到簇代表之下」，不创建类别节点，簇代表若本身是未确认候选，用户应先确认代表再确认分类；③ 词典外的领域新词会被切碎，导致向量稀疏（未改 A07 词典以免顺带改变 A07 输出）；④ 跨语言同义表达（互斥锁/mutex）不在同一特征空间，属 B01 归一职责，B02 未引入；⑤ 超大主题（>1000 知识点）未分批，`maxClusterSize=12` 会产生很多簇
+- 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B03）
+- 用户确认情况：**D37 + 本轮「可以」确认继续推进 B 计划**
 
 ## 8. 进入下一批次的规则
 

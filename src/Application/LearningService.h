@@ -33,7 +33,8 @@ public:
     domain::AppError completeTask(qint64 taskId, int durationSeconds,
                                   const QString &note);
 
-    /// 放弃/撤销学习（删除未完成 record + 任务状态回退 pending）。
+    /// 放弃/撤销学习：删除未完成 record + 任务状态回退 pending。
+    /// 已完成任务拒绝放弃（不删记录、不改状态）；状态变更与记录删除在同一事务内完成。
     domain::AppError abandonTask(qint64 taskId);
 
     /// 今日任务列表。
@@ -47,6 +48,7 @@ public:
     domain::AppError summary(qint64 subjectId, domain::LearningSummary *out);
 
 private:
+    infra::Database &m_db;   ///< 事务边界由 Service 统一控制（与仓储同一连接）
     infra::PlanRepository m_planRepo;
     infra::StudyRecordRepository m_recordRepo;
 };

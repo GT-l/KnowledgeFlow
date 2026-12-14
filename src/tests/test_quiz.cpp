@@ -11,6 +11,16 @@
 
 using namespace kf;
 
+/**
+ * @brief A11 题库与随堂测试测试。
+ *
+ * 题目数据一律按 Domain/Question.h 的 JSON 契约构造：
+ *   Single   {"options":[...],"answer":<下标>}
+ *   Multiple {"options":[...],"answer":[<下标>...]}
+ *   TrueFalse{"answer":true/false}
+ *   FillBlank{"answer":"文本"}
+ * 用户作答按契约：单选=单个下标，多选=逗号分隔下标，判断=true/false，填空=原始文本。
+ */
 class TestQuiz : public QObject
 {
     Q_OBJECT
@@ -28,6 +38,22 @@ private slots:
     void sessionIdempotentPerQuestion();
     void noVerifiedQuestionsReturnsHint();
     void deleteCascades();
+
+    // ---- F-02：JSON 契约评分 ----
+    void singleChoiceJsonGrading();
+    void trueFalseJsonGradingAcceptsAliases();
+    void fillBlankJsonGradingNormalizesText();
+    void invalidJsonReturnsParseError();
+    void answerIndexOutOfRangeReturnsError();
+    void emptyAnswerArrayReturnsError();
+    void userAnswerOutOfRangeReturnsError();
+    void userAnswerMalformedReturnsError();
+
+    // ---- F-01/F-43：审核状态词表 ----
+    void emptyVerificationStatusDefaultsToDraft();
+    void invalidVerificationStatusRejected();
+    void explicitVerifiedStatusKept();
+    void draftQuestionExcludedFromVerifiedPool();
 
 private:
     QTemporaryDir m_dir;
@@ -53,7 +79,7 @@ void TestQuiz::createAndFindQuestion()
     q.subjectId = m_subjectId;
     q.questionType = domain::QuestionType::Single;
     q.content = QStringLiteral("2+2=?");
-    q.answerData = QStringLiteral("4");
+    q.answerData = QStringLiteral(R"({"options":["3","4","5"],"answer":1})");
     q.difficulty = 1;
     q.verificationStatus = QStringLiteral("verified");
 
@@ -65,7 +91,8 @@ void TestQuiz::createAndFindQuestion()
     domain::Question fetched;
     QVERIFY(m_service->findQuestion(id, &fetched).isOk());
     QCOMPARE(fetched.content, QStringLiteral("2+2=?"));
-    QCOMPARE(fetched.answerData, QStringLiteral("4"));
+    QCOMPARE(fetched.answerData, QStringLiteral(R"({"options":["3","4","5"],"answer":1})"));
+    QCOMPARE(fetched.verificationStatus, QStringLiteral("verified"));
 }
 
 void TestQuiz::listBySubject()
@@ -77,7 +104,7 @@ void TestQuiz::listBySubject()
         q.subjectId = m_subjectId;
         q.questionType = domain::QuestionType::TrueFalse;
         q.content = QStringLiteral("Q%1").arg(i);
-        q.answerData = QStringLiteral("true");
+        q.answerData = QStringLiteral(R"({"answer":true})");
         q.verificationStatus = QStringLiteral("verified");
         m_service->createQuestion(q, nullptr);
     }
@@ -103,7 +130,7 @@ void TestQuiz::submitCorrectAnswer()
     q.subjectId = m_subjectId;
     q.questionType = domain::QuestionType::Single;
     q.content = QStringLiteral("Capital of France?");
-    q.answerData = QStringLiteral("Paris");
+    q.answerData = QStringLiteral(R"({"options":["London","Paris","Rome"],"answer":1})");
     q.difficulty = 1;
     q.verificationStatus = QStringLiteral("verified");
     qint64 id = 0;
@@ -111,7 +138,7 @@ void TestQuiz::submitCorrectAnswer()
 
     QString sid = "sess-correct";
     domain::QuestionRecord rec;
-    QVERIFY(m_service->submitAnswer(sid, id, QStringLiteral("Paris"), 30, &rec).isOk());
+    QVERIFY(m_service->submitAnswer(sid, id, QStringLiteral("1"), 30, &rec).isOk());
     QVERIFY(rec.isCorrect);
     QCOMPARE(rec.durationSeconds, 30);
 }
@@ -122,14 +149,14 @@ void TestQuiz::submitWrongAnswer()
     q.subjectId = m_subjectId;
     q.questionType = domain::QuestionType::Single;
     q.content = QStringLiteral("1+1=?");
-    q.answerData = QStringLiteral("2");
+    q.answerData = QStringLiteral(R"({"options":["1","2","3"],"answer":1})");
     q.verificationStatus = QStringLiteral("verified");
     qint64 id = 0;
     m_service->createQuestion(q, &id);
 
     QString sid = "sess-wrong";
     domain::QuestionRecord rec;
-    QVERIFY(m_service->submitAnswer(sid, id, QStringLiteral("3"), 10, &rec).isOk());
+    QVERIFY(m_service->submitAnswer(sid, id, QStringLiteral("2"), 10, &rec).isOk());
     QVERIFY(!rec.isCorrect);
 }
 
@@ -139,23 +166,28 @@ void TestQuiz::multipleChoiceGrading()
     q.subjectId = m_subjectId;
     q.questionType = domain::QuestionType::Multiple;
     q.content = QStringLiteral("Choose colors");
-    q.answerData = QStringLiteral("red,blue");
+    q.answerData = QStringLiteral(R"({"options":["red","blue","green"],"answer":[0,1]})");
     q.verificationStatus = QStringLiteral("verified");
     qint64 id = 0;
     m_service->createQuestion(q, &id);
 
     QString sid = "sess-multi";
     domain::QuestionRecord rec1;
-    m_service->submitAnswer(sid, id, QStringLiteral("red,blue"), 5, &rec1);
+    QVERIFY(m_service->submitAnswer(sid, id, QStringLiteral("0,1"), 5, &rec1).isOk());
     QVERIFY(rec1.isCorrect);
 
+    // 顺序无关 + 容忍空格
     domain::QuestionRecord rec2;
-    m_service->submitAnswer(sid, id, QStringLiteral("red,green"), 5, &rec2);
-    QVERIFY(!rec2.isCorrect);
+    QVERIFY(m_service->submitAnswer(sid, id, QStringLiteral("1, 0"), 5, &rec2).isOk());
+    QVERIFY(rec2.isCorrect);
 
     domain::QuestionRecord rec3;
-    m_service->submitAnswer(sid, id, QStringLiteral("red"), 5, &rec3);
+    QVERIFY(m_service->submitAnswer(sid, id, QStringLiteral("0,2"), 5, &rec3).isOk());
     QVERIFY(!rec3.isCorrect);
+
+    domain::QuestionRecord rec4;
+    QVERIFY(m_service->submitAnswer(sid, id, QStringLiteral("0"), 5, &rec4).isOk());
+    QVERIFY(!rec4.isCorrect);
 }
 
 void TestQuiz::sessionAggregation()
@@ -163,15 +195,17 @@ void TestQuiz::sessionAggregation()
     domain::Question q1, q2;
     q1.subjectId = q2.subjectId = m_subjectId;
     q1.questionType = q2.questionType = domain::QuestionType::Single;
-    q1.content = "Q1"; q1.answerData = "A"; q1.verificationStatus = "verified";
-    q2.content = "Q2"; q2.answerData = "B"; q2.verificationStatus = "verified";
+    q1.content = "Q1"; q1.answerData = R"({"options":["A","B"],"answer":0})";
+    q1.verificationStatus = "verified";
+    q2.content = "Q2"; q2.answerData = R"({"options":["A","B"],"answer":1})";
+    q2.verificationStatus = "verified";
     qint64 id1 = 0, id2 = 0;
     m_service->createQuestion(q1, &id1);
     m_service->createQuestion(q2, &id2);
 
     QString sid = "sess-agg";
-    m_service->submitAnswer(sid, id1, "A", 10, nullptr);
-    m_service->submitAnswer(sid, id2, "C", 20, nullptr);
+    m_service->submitAnswer(sid, id1, "0", 10, nullptr);
+    m_service->submitAnswer(sid, id2, "0", 20, nullptr);
 
     domain::QuizSession session;
     QVERIFY(m_service->getSession(sid, &session).isOk());
@@ -186,14 +220,15 @@ void TestQuiz::sessionIdempotentPerQuestion()
     domain::Question q;
     q.subjectId = m_subjectId;
     q.questionType = domain::QuestionType::Single;
-    q.content = "IdemQ"; q.answerData = "X"; q.verificationStatus = "verified";
+    q.content = "IdemQ"; q.answerData = R"({"options":["X","Y"],"answer":0})";
+    q.verificationStatus = "verified";
     qint64 id = 0;
     m_service->createQuestion(q, &id);
 
     QString sid = "sess-idem";
-    m_service->submitAnswer(sid, id, "X", 5, nullptr);
-    m_service->submitAnswer(sid, id, "X", 5, nullptr);
-    m_service->submitAnswer(sid, id, "X", 5, nullptr);
+    m_service->submitAnswer(sid, id, "0", 5, nullptr);
+    m_service->submitAnswer(sid, id, "0", 5, nullptr);
+    m_service->submitAnswer(sid, id, "0", 5, nullptr);
 
     domain::QuizSession session;
     m_service->getSession(sid, &session);
@@ -215,13 +250,240 @@ void TestQuiz::deleteCascades()
     domain::Question q;
     q.subjectId = m_subjectId;
     q.questionType = domain::QuestionType::Single;
-    q.content = "DelQ"; q.answerData = "Y"; q.verificationStatus = "verified";
+    q.content = "DelQ"; q.answerData = R"({"options":["Y","Z"],"answer":0})";
+    q.verificationStatus = "verified";
     qint64 id = 0;
     m_service->createQuestion(q, &id);
 
     QVERIFY(m_service->deleteQuestion(id).isOk());
     domain::Question fetched;
     QVERIFY(!m_service->findQuestion(id, &fetched).isOk());
+}
+
+// ---- F-02：JSON 契约评分 ----
+
+void TestQuiz::singleChoiceJsonGrading()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "单选 JSON";
+    q.answerData = R"({"options":["甲","乙","丙"],"answer":2})";
+    q.verificationStatus = "verified";
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::QuestionRecord correct;
+    QVERIFY(m_service->submitAnswer("sess-single", id, "2", 3, &correct).isOk());
+    QVERIFY(correct.isCorrect);
+
+    domain::QuestionRecord wrong;
+    QVERIFY(m_service->submitAnswer("sess-single", id, "0", 3, &wrong).isOk());
+    QVERIFY(!wrong.isCorrect);
+}
+
+void TestQuiz::trueFalseJsonGradingAcceptsAliases()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::TrueFalse;
+    q.content = "判断 JSON";
+    q.answerData = R"({"answer":true})";
+    q.verificationStatus = "verified";
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    for (const QString &answer : {QStringLiteral("true"), QStringLiteral("TRUE"),
+                                  QStringLiteral("1"), QStringLiteral("是")})
+    {
+        domain::QuestionRecord rec;
+        QVERIFY2(m_service->submitAnswer("sess-judge", id, answer, 1, &rec).isOk(),
+                 qPrintable(answer));
+        QVERIFY2(rec.isCorrect, qPrintable(answer));
+    }
+
+    for (const QString &answer : {QStringLiteral("false"), QStringLiteral("0"),
+                                  QStringLiteral("否")})
+    {
+        domain::QuestionRecord rec;
+        QVERIFY2(m_service->submitAnswer("sess-judge", id, answer, 1, &rec).isOk(),
+                 qPrintable(answer));
+        QVERIFY2(!rec.isCorrect, qPrintable(answer));
+    }
+}
+
+void TestQuiz::fillBlankJsonGradingNormalizesText()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::FillBlank;
+    q.content = "填空 JSON";
+    q.answerData = R"({"answer":"Hello World"})";
+    q.verificationStatus = "verified";
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::QuestionRecord correct;
+    QVERIFY(m_service->submitAnswer("sess-blank", id, "  hello   world ", 4, &correct).isOk());
+    QVERIFY(correct.isCorrect);
+
+    domain::QuestionRecord wrong;
+    QVERIFY(m_service->submitAnswer("sess-blank", id, "hello there", 4, &wrong).isOk());
+    QVERIFY(!wrong.isCorrect);
+}
+
+void TestQuiz::invalidJsonReturnsParseError()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "非法 JSON";
+    q.answerData = QStringLiteral("not-json{");
+    q.verificationStatus = "verified";
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::QuestionRecord rec;
+    const domain::AppError err =
+        m_service->submitAnswer("sess-bad-json", id, "0", 5, &rec);
+    QCOMPARE(err.code(), domain::ErrorCode::ParseError);
+    QVERIFY(!err.isOk());
+
+    // 数据问题不得伪装成「答错」：不得落记录。
+    domain::QuizSession session;
+    QVERIFY(m_service->getSession("sess-bad-json", &session).isOk());
+    QCOMPARE(session.totalQuestions, 0);
+}
+
+void TestQuiz::answerIndexOutOfRangeReturnsError()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "越界答案";
+    q.answerData = R"({"options":["甲","乙"],"answer":5})";
+    q.verificationStatus = "verified";
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::QuestionRecord rec;
+    const domain::AppError err = m_service->submitAnswer("sess-oob", id, "0", 5, &rec);
+    QCOMPARE(err.code(), domain::ErrorCode::ParseError);
+}
+
+void TestQuiz::emptyAnswerArrayReturnsError()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Multiple;
+    q.content = "空答案数组";
+    q.answerData = R"({"options":["甲","乙"],"answer":[]})";
+    q.verificationStatus = "verified";
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::QuestionRecord rec;
+    const domain::AppError err = m_service->submitAnswer("sess-empty-arr", id, "0", 5, &rec);
+    QCOMPARE(err.code(), domain::ErrorCode::ParseError);
+}
+
+void TestQuiz::userAnswerOutOfRangeReturnsError()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "作答越界";
+    q.answerData = R"({"options":["甲","乙"],"answer":0})";
+    q.verificationStatus = "verified";
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::QuestionRecord rec;
+    const domain::AppError err = m_service->submitAnswer("sess-user-oob", id, "9", 5, &rec);
+    QCOMPARE(err.code(), domain::ErrorCode::InvalidArgument);
+}
+
+void TestQuiz::userAnswerMalformedReturnsError()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "作答格式非法";
+    q.answerData = R"({"options":["甲","乙"],"answer":0})";
+    q.verificationStatus = "verified";
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::QuestionRecord rec;
+    const domain::AppError err = m_service->submitAnswer("sess-user-bad", id, "甲", 5, &rec);
+    QCOMPARE(err.code(), domain::ErrorCode::InvalidArgument);
+}
+
+// ---- F-01/F-43：审核状态词表 ----
+
+void TestQuiz::emptyVerificationStatusDefaultsToDraft()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "默认草稿";
+    q.answerData = R"({"options":["甲","乙"],"answer":0})";
+    q.verificationStatus = QString(); // 空状态
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::Question fetched;
+    QVERIFY(m_service->findQuestion(id, &fetched).isOk());
+    QCOMPARE(fetched.verificationStatus, QStringLiteral("draft"));
+}
+
+void TestQuiz::invalidVerificationStatusRejected()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "非法状态";
+    q.answerData = R"({"options":["甲","乙"],"answer":0})";
+    q.verificationStatus = QStringLiteral("pending"); // 词表外的旧注释值
+    qint64 id = 0;
+    const domain::AppError err = m_service->createQuestion(q, &id);
+    QCOMPARE(err.code(), domain::ErrorCode::InvalidArgument);
+    QCOMPARE(id, qint64(0));
+}
+
+void TestQuiz::explicitVerifiedStatusKept()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "显式已审核";
+    q.answerData = R"({"options":["甲","乙"],"answer":0})";
+    q.verificationStatus = QStringLiteral("verified");
+    qint64 id = 0;
+    QVERIFY(m_service->createQuestion(q, &id).isOk());
+
+    domain::Question fetched;
+    QVERIFY(m_service->findQuestion(id, &fetched).isOk());
+    QCOMPARE(fetched.verificationStatus, QStringLiteral("verified"));
+}
+
+void TestQuiz::draftQuestionExcludedFromVerifiedPool()
+{
+    qint64 sid = 0;
+    QVERIFY(m_subjects->create("DraftOnly", "", "", &sid).isOk());
+
+    domain::Question q;
+    q.subjectId = sid;
+    q.questionType = domain::QuestionType::Single;
+    q.content = "草稿题";
+    q.answerData = R"({"options":["甲","乙"],"answer":0})";
+    q.verificationStatus = QStringLiteral("draft");
+    QVERIFY(m_service->createQuestion(q, nullptr).isOk());
+
+    QString sessionId;
+    QList<domain::Question> questions;
+    const domain::AppError err = m_service->composeQuiz(sid, 5, &sessionId, &questions);
+    QCOMPARE(err.code(), domain::ErrorCode::NotFound);
 }
 
 QTEST_MAIN(TestQuiz)

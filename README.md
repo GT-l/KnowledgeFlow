@@ -4,7 +4,7 @@
 
 - 技术栈：C++17 / Qt 6.9.3 / Qt Widgets / CMake / SQLite
 - 已发布版本：**v0.3.0**（与 `CMakeLists.txt` 的 `project(KnowledgeFlow VERSION ...)` 一致）
-- 当前 `main`：阶段一 A01–A13 全部完成，已进入阶段二 B00 评估基线（B 系列尚未发版）
+- 当前 `main`：阶段一 A01–A13 全部完成；阶段二 B00（评估基线）、B01（去重与相似度）已验收；**正在整改 2026-12-14 全量代码审查的 43 项发现**（FIX-01~FIX-05），随后连续推进 B02–B12 与阶段三 C00–C10（B/C 系列尚未发版）
 - 下载：[Releases 最新版本](https://github.com/GT-l/KnowledgeFlow/releases/latest)
 - 给 AI 开发者看的仓库说明：[`README_FIRST.md`](README_FIRST.md)（本项目开发流程与批次纪律）
 - 测试：[`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)（门禁执行）、[`docs/FINAL_ACCEPTANCE_TEST_PLAN.md`](docs/FINAL_ACCEPTANCE_TEST_PLAN.md)（验收计划与缺口）、[`docs/FINAL_ACCEPTANCE_TEST_CASES.md`](docs/FINAL_ACCEPTANCE_TEST_CASES.md)（用例库）；代码审查：[`docs/CODE_REVIEW_2026-12-12.md`](docs/CODE_REVIEW_2026-12-12.md)
@@ -44,8 +44,12 @@
 - B00 数据与算法评估：只读数据质量审计器、固定评估样本与指标基线（A07 算法未改动），详见 [`docs/B00_DATA_ALGORITHM_EVALUATION.md`](docs/B00_DATA_ALGORITHM_EVALUATION.md)
 - B01 知识点去重与相似度：术语归一、相似度、重复候选与人工合并历史，详见 [`docs/B01_DEDUP_SIMILARITY.md`](docs/B01_DEDUP_SIMILARITY.md)
 - 自动化门禁：15 个 CTest 套件、0 编译告警硬门禁、JUnit 报告；任何 push / PR 强制全量回归（见 [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)）
+- **整改批 FIX-01~FIX-05**：针对 [`错误与优化建议.md`](错误与优化建议.md) 的 43 项审查发现（10 项 P0 / 23 项 P1 / 10 项 P2）分批整改，每批配套回归用例；进度见 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) §4 与 §7
 
-**仍未实现（阶段二起）：** 自动分类聚类、知识关系与 DAG、SM-2 复习引擎、掌握度模型、自适应计划、学习状态识别。
+**仍未实现（阶段二剩余）：** 自动分类聚类、知识关系与 DAG、SM-2 复习引擎、掌握度模型、自适应计划、学习状态识别。
+**阶段三（多主题、本地文件导入、个性化路径、高级考试、报告导出、备份恢复、同步设计）尚未开始。**
+
+> 说明：学习计划、每日学习、题库、错题统计的业务逻辑已在服务层与仓储层实现并有自动化测试，但**界面仍是占位页**——界面接入属后续批次，本文档不把占位页写成已交付。
 
 ---
 
@@ -71,6 +75,7 @@
 - Windows 包由 CI 产出，**尚未真机验证**；DPI、文件对话框、退出清理仍需人工验收，不能用 CI 编译通过代替。
 - macOS 包未签名未公证（见 §1.1 的 Gatekeeper 处理方式）。
 - 卸载：删除应用本体 + 删除 §3 数据目录即完全清除。
+- **已知缺陷正在整改**：2026-12-14 的全量审查发现 43 项缺陷（含未审核题目默认入库、按纯文本比对 JSON 答案契约、重排重复排课、术语归一把 `C++` 与 `C` 折叠为同一键、数据库连接跨库复用等）。这些问题**尚未全部修复**，清单与失败场景见 [`错误与优化建议.md`](错误与优化建议.md)，整改进度见 [`PROJECT_PLAN.md`](PROJECT_PLAN.md) §4。
 
 ---
 
@@ -81,6 +86,8 @@
 - **阶段一**（A05–A13）：网络资料采集、网页解析、中文/英文知识点提取（可追溯证据）、知识树、学习计划生成、每日学习、题库测试、错题统计、双平台集成验收。
 - **阶段二**（B00–B12）：知识点去重聚类、知识关系与依赖图（DAG）、SM-2 复习引擎、掌握度模型、自适应计划、**学习状态识别与动态调量**（识别倦怠/学习吃力后自动调整每日任务量并给出知识点简化建议，算法文档见 [`docs/ALGO_ADAPTIVE_PACING_V1.md`](docs/ALGO_ADAPTIVE_PACING_V1.md)）。
 - **阶段三**（C00–C10）：多主题、本地文件导入（PDF/TXT/Markdown/DOCX/EPUB）、考试组卷、学习报告导出、备份恢复、正式安装器与发布验收。
+
+> 批次纪律：先完成 FIX-01~FIX-05 整改（§8「不得带着已知严重缺陷推进」），再按 B02→B12、C00→C10 顺序推进；每个小批次都要本地全量门禁通过 → push 触发 CI 三车道 → 回填进度与本文件，才允许进入下一批。
 
 ---
 

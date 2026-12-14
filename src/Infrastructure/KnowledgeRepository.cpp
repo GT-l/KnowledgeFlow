@@ -413,6 +413,8 @@ void fillNode(const QSqlQuery &q, domain::KnowledgeNode *node)
     node->mergedIntoId = q.value(QStringLiteral("merged_into_id")).toLongLong();
     node->createdAt = q.value(QStringLiteral("created_at")).toString();
     node->updatedAt = q.value(QStringLiteral("updated_at")).toString();
+    node->reviewedAt = q.value(QStringLiteral("reviewed_at")).toString();
+    node->reviewedBy = q.value(QStringLiteral("reviewed_by")).toString();
 }
 
 QVariant parentValue(qint64 parentId)
@@ -533,11 +535,14 @@ AppError KnowledgeRepository::updateNode(qint64 id, const QString &name,
                         QStringLiteral("no thread-local sqlite connection for knowledge"));
 
     QSqlQuery q(db);
-    // 用户编辑即转为 user 来源并确认；算法重跑不得覆盖。
+    // 编辑只改用户字段（名称/描述/内容/难度/时长/重要性）。
+    // **不得**在这里改写 review_status / source_type：
+    // 状态迁移只能由显式的确认 / 恢复动作触发，否则「编辑一次」就会把
+    // archived 静默改回 confirmed（FIX-05）。
     if (!q.prepare(QStringLiteral(
             "UPDATE knowledge_points SET name=:n,description=:d,content=:c,"
             "difficulty=:dif,estimated_minutes=:m,importance=:imp,"
-            "review_status='confirmed',source_type='user',updated_at=:ts WHERE id=:id")))
+            "updated_at=:ts WHERE id=:id")))
     {
         return sqlError(QStringLiteral("prepare update knowledge node"), q.lastError());
     }
@@ -565,9 +570,13 @@ AppError KnowledgeRepository::confirm(qint64 id)
                         QStringLiteral("no thread-local sqlite connection for knowledge"));
 
     QSqlQuery q(db);
+    // 人工确认只改审核状态与来源标记，并记录审核痕迹（reviewed_at / reviewed_by）。
+    // **不得**改写 score / confidence：那两项是算法输出，ARCHITECTURE §9 要求如实呈现，
+    // 人工确认不能被伪装成「算法置信度 1.00」（FIX-06）。
     if (!q.prepare(QStringLiteral(
             "UPDATE knowledge_points SET review_status='confirmed',source_type='user',"
-            "confidence=1,updated_at=:ts WHERE id=:id AND review_status='candidate'")))
+            "reviewed_at=:ts,reviewed_by='user',updated_at=:ts "
+            "WHERE id=:id AND review_status='candidate'")))
     {
         return sqlError(QStringLiteral("prepare confirm knowledge"), q.lastError());
     }

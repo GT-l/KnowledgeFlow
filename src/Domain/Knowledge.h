@@ -83,6 +83,8 @@ struct KnowledgeNode
     qint64 mergedIntoId = 0;      ///< 合并去向；0 表示未合并
     QString createdAt;
     QString updatedAt;
+    QString reviewedAt;           ///< 人工审核时间（ISO 8601 UTC）；空 = 未经人工审核
+    QString reviewedBy;           ///< 人工审核者标识（如 "user"）；空 = 未经人工审核
 };
 
 /**

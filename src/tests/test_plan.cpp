@@ -42,6 +42,10 @@ private slots:
     void allowWeekendIncludesSatSun();
     void maxNewPerDayRespected();
     void regenerateKeepsCompletedTasks();
+    void planPersistsUserSettings();
+    void regenerateKeepsUserWeekdayConfig();
+    void regenerateDoesNotDuplicateCompletedKnowledge();
+    void regenerateCountsNeverNegative();
     void cancelPlanMarksCancelled();
     void planSurvivesRestart();
     void invalidInputRejected();
@@ -71,7 +75,7 @@ void TestPlan::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/plan-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 4);
+    QCOMPARE(m_db->schemaVersion(), 5);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);
     m_service = std::make_unique<application::StudyPlanService>(*m_db);
@@ -321,6 +325,162 @@ void TestPlan::regenerateKeepsCompletedTasks()
         }
     }
     QVERIFY2(foundCompleted, "completed task must survive regenerate");
+}
+
+void TestPlan::planPersistsUserSettings()
+{
+    TestFixture f = setupSubjectWithKnowledge(3);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 14);   // 周一
+    cfg.endDate = QDate(2026, 12, 18);     // 周五
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+    cfg.allowedWeekdays = {1, 3, 5};       // 用户设置：周一/周三/周五
+    cfg.allowWeekend = false;
+    cfg.maxNewPerDay = 2;
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+    QVERIFY(result.planId > 0);
+
+    // 用户设置必须落库（否则第一次生成后就永久丢失）
+    domain::StudyPlan plan;
+    QVERIFY(m_service->find(result.planId, &plan).isOk());
+    QCOMPARE(plan.allowedWeekdays.size(), 3);
+    QCOMPARE(plan.allowedWeekdays.at(0), 1);
+    QCOMPARE(plan.allowedWeekdays.at(1), 3);
+    QCOMPARE(plan.allowedWeekdays.at(2), 5);
+    QCOMPARE(plan.allowWeekend, false);
+    QCOMPARE(plan.maxNewPerDay, 2);
+}
+
+void TestPlan::regenerateKeepsUserWeekdayConfig()
+{
+    TestFixture f = setupSubjectWithKnowledge(2);
+
+    // 用户的设置：只在周末学习（周六 + 周日）
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 12);   // 周六
+    cfg.endDate = QDate(2026, 12, 13);     // 周日
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+    cfg.allowWeekend = true;
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+    QVERIFY(!result.tasks.isEmpty());
+    for (const domain::DailyTask &t : result.tasks)
+    {
+        const int dow = t.date.dayOfWeek();
+        QVERIFY2(dow == 6 || dow == 7, "初始任务必须落在周末");
+    }
+
+    domain::PlanGenerationResult regen;
+    QVERIFY(m_service->regenerate(result.planId, &regen).isOk());
+
+    // 重新生成必须沿用用户设置，不得硬编码回「周一至周五 / 不允许周末」
+    domain::StudyPlan plan;
+    QVERIFY(m_service->find(result.planId, &plan).isOk());
+    QCOMPARE(plan.allowWeekend, true);
+    QCOMPARE(plan.allowedWeekdays.size(), 5);
+    for (int day : {1, 2, 3, 4, 5})
+        QVERIFY(plan.allowedWeekdays.contains(day));
+
+    QList<domain::DailyTask> after;
+    QVERIFY(m_service->listTasks(result.planId, &after).isOk());
+    QVERIFY(!after.isEmpty());
+    for (const domain::DailyTask &t : after)
+    {
+        const int dow = t.date.dayOfWeek();
+        QVERIFY2(dow == 6 || dow == 7, "重新生成后任务仍必须落在周末");
+    }
+}
+
+void TestPlan::regenerateDoesNotDuplicateCompletedKnowledge()
+{
+    TestFixture f = setupSubjectWithKnowledge(5);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 14);
+    cfg.endDate = QDate(2026, 12, 18);
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+
+    domain::PlanGenerationResult first;
+    QVERIFY(m_service->generate(cfg, &first).isOk());
+    QVERIFY(first.tasks.size() >= 3);
+
+    // 完成前两个任务
+    const qint64 firstId = first.tasks.at(0).id;
+    const qint64 secondId = first.tasks.at(1).id;
+    QVERIFY(m_service->completeTask(firstId).isOk());
+    QVERIFY(m_service->completeTask(secondId).isOk());
+
+    domain::PlanGenerationResult regen;
+    QVERIFY(m_service->regenerate(first.planId, &regen).isOk());
+
+    // 已有 completed 任务不得被删除，也不得被重复排课
+    QList<domain::DailyTask> after;
+    QVERIFY(m_service->listTasks(first.planId, &after).isOk());
+
+    QHash<qint64, int> knowledgeCount;
+    int completedCount = 0;
+    bool firstStillThere = false;
+    bool secondStillThere = false;
+    for (const domain::DailyTask &t : after)
+    {
+        knowledgeCount[t.knowledgeId]++;
+        if (t.status == domain::TaskStatus::Completed)
+            completedCount++;
+        if (t.id == firstId && t.status == domain::TaskStatus::Completed)
+            firstStillThere = true;
+        if (t.id == secondId && t.status == domain::TaskStatus::Completed)
+            secondStillThere = true;
+    }
+    QVERIFY2(firstStillThere, "completed task must survive regenerate");
+    QVERIFY2(secondStillThere, "completed task must survive regenerate");
+    QCOMPARE(completedCount, 2);
+
+    // 同一知识点不得出现两条任务
+    for (auto it = knowledgeCount.cbegin(); it != knowledgeCount.cend(); ++it)
+    {
+        QVERIFY2(it.value() == 1,
+                 QString("knowledge %1 has %2 tasks").arg(it.key()).arg(it.value()).toUtf8());
+    }
+
+    // 回执字段：保留了几个已完成任务、本次排了多少
+    QCOMPARE(regen.preservedCompletedCount, 2);
+    QCOMPARE(regen.scheduledCount, after.size() - 2);
+}
+
+void TestPlan::regenerateCountsNeverNegative()
+{
+    TestFixture f = setupSubjectWithKnowledge(3);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 14);
+    cfg.endDate = QDate(2026, 12, 18);
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+
+    domain::PlanGenerationResult first;
+    QVERIFY(m_service->generate(cfg, &first).isOk());
+    QVERIFY(m_service->completeTask(first.tasks.first().id).isOk());
+
+    domain::PlanGenerationResult regen;
+    QVERIFY(m_service->regenerate(first.planId, &regen).isOk());
+
+    // 未安排数恒 >= 0（旧实现用 totalConfirmed - persisted.size()，可能为负）
+    QVERIFY(regen.skippedCount >= 0);
+    QVERIFY(regen.scheduledCount >= 0);
+    QVERIFY(regen.extendedDays >= 0);
+    QVERIFY(regen.dailyMinutesNeeded >= 0);
+    QCOMPARE(regen.preservedCompletedCount, 1);
 }
 
 void TestPlan::cancelPlanMarksCancelled()

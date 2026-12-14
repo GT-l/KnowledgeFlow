@@ -85,6 +85,7 @@ KnowledgePage::KnowledgePage(application::SubjectService *subjects,
 
     m_status = new QLabel(QStringLiteral("选择左侧知识点查看或编辑"), right);
     m_status->setObjectName(QStringLiteral("knowledgeStatus"));
+    m_status->setWordWrap(true);
     rightLay->addWidget(m_status);
 
     auto *form = new QFormLayout();
@@ -328,15 +329,35 @@ void KnowledgePage::showDetail(qint64 id)
     m_minutes->setValue(node.estimatedMinutes);
     m_importance->setValue(node.importance);
 
+    // 第一行：审核状态 + 来源
     QString statusText = QStringLiteral("%1 · %2")
                              .arg(domain::knowledgeReviewStatusLabel(node.reviewStatus),
                                   node.sourceType.isEmpty() ? QStringLiteral("人工")
                                                             : node.sourceType);
+    // 第二行：算法置信度 —— 算法输出，如实呈现（人工确认不得改写它）
+    QString confidenceText;
     if (!node.algorithm.isEmpty())
-        statusText += QStringLiteral(" · %1@%2（置信度 %3）")
-                          .arg(node.algorithm, node.algorithmVersion)
-                          .arg(node.confidence, 0, 'f', 2);
-    m_status->setText(statusText);
+    {
+        confidenceText = QStringLiteral("算法置信度 %1（%2@%3）")
+                             .arg(node.confidence, 0, 'f', 2)
+                             .arg(node.algorithm, node.algorithmVersion);
+    }
+    // 第三行：人工审核痕迹 —— 「人工已确认」与「算法置信度」分行显示，
+    // 禁止把人工确认渲染成算法置信度（FIX-06）。
+    QString reviewedText;
+    if (!node.reviewedAt.isEmpty())
+    {
+        reviewedText = QStringLiteral("人工已确认（%1）")
+                           .arg(node.reviewedBy.isEmpty() ? QStringLiteral("人工")
+                                                          : node.reviewedBy);
+    }
+    QStringList statusLines;
+    statusLines << statusText;
+    if (!confidenceText.isEmpty())
+        statusLines << confidenceText;
+    if (!reviewedText.isEmpty())
+        statusLines << reviewedText;
+    m_status->setText(statusLines.join(QLatin1Char('\n')));
     m_confirmBtn->setEnabled(node.reviewStatus == domain::KnowledgeReviewStatus::Candidate);
 
     m_parentCombo->clear();

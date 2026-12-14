@@ -63,15 +63,32 @@ domain::AppError KnowledgeService::edit(qint64 id, const QString &name,
     const domain::AppError found = m_repo.findNode(id, &node);
     if (!found.isOk())
         return found;
+    // 已合并 / 已归档的知识点不得编辑：
+    // 旧实现只拦 Merged，而仓储的 UPDATE 会把 review_status 写成 confirmed，
+    // 于是「编辑一次」就把归档静默撤销（FIX-05）。
     if (node.reviewStatus == domain::KnowledgeReviewStatus::Merged)
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                 QStringLiteral("merged knowledge cannot be edited"));
+    if (node.reviewStatus == domain::KnowledgeReviewStatus::Archived)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("archived knowledge cannot be edited"));
 
     const domain::AppError valid = validateName(node.subjectId, name, id);
     if (!valid.isOk())
         return valid;
-    return m_repo.updateNode(id, name.trimmed(), description, content, difficulty,
-                             estimatedMinutes, importance);
+
+    // 编辑只改用户字段（Repository::updateNode 不再改写 review_status / source_type）。
+    const domain::AppError updated =
+        m_repo.updateNode(id, name.trimmed(), description, content, difficulty,
+                          estimatedMinutes, importance);
+    if (!updated.isOk())
+        return updated;
+
+    // 人工整理候选 = 一次**显式确认**（状态迁移只由确认/恢复动作触发）。
+    // 这样算法重跑仍不会覆盖用户整理结果，同时编辑本身不改状态机。
+    if (node.reviewStatus == domain::KnowledgeReviewStatus::Candidate)
+        return m_repo.confirm(id);
+    return domain::AppError::ok();
 }
 
 domain::AppError KnowledgeService::confirm(qint64 id)

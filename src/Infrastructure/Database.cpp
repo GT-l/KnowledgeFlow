@@ -242,6 +242,21 @@ const char *const kMigrationV4[] = {
     R"(CREATE INDEX idx_kdup_subject_status ON knowledge_duplicates(subject_id, status))",
 };
 
+// ---- v5 迁移（FIX-01 批次）：学习计划用户设置持久化 + 人工审核痕迹 ----
+// 1) study_plans：把用户的每周学习日 / 是否允许周末 / 每日新知识点上限落库。
+//    旧实现这三个设置无处存放，计划第一次生成后即丢失，regenerate 只能硬编码
+//    {1..5} / allowWeekend=false 覆盖用户配置。
+// 2) knowledge_points：新增 reviewed_at / reviewed_by 记录人工审核痕迹；
+//    人工确认由 review_status='confirmed' 表达，**不得**改写算法给出的
+//    score / confidence（ARCHITECTURE §9：算法输出不得被人工动作伪装）。
+const char *const kMigrationV5[] = {
+    R"(ALTER TABLE study_plans ADD COLUMN allowed_weekdays TEXT NOT NULL DEFAULT '1,2,3,4,5')",
+    R"(ALTER TABLE study_plans ADD COLUMN allow_weekend INTEGER NOT NULL DEFAULT 0)",
+    R"(ALTER TABLE study_plans ADD COLUMN max_new_per_day INTEGER NOT NULL DEFAULT 0)",
+    R"(ALTER TABLE knowledge_points ADD COLUMN reviewed_at TEXT)",
+    R"(ALTER TABLE knowledge_points ADD COLUMN reviewed_by TEXT)",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -447,6 +462,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 4;
+    }
+    if (current < 5)
+    {
+        const AppError err = runMigration(db, 5, kMigrationV5,
+                                          sizeof(kMigrationV5) / sizeof(kMigrationV5[0]));
+        if (!err.isOk())
+            return err;
+        current = 5;
     }
     return AppError::ok();
 }

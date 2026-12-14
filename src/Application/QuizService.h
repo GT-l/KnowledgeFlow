@@ -19,6 +19,8 @@ public:
     explicit QuizService(infra::Database &db);
 
     // ---- 题库管理 ----
+    /// 新建题目：审核状态空 → draft；非法词表值 → InvalidArgument；
+    /// 只有显式传入 verified 才允许（不会自动升级为已审核）。
     domain::AppError createQuestion(const domain::Question &q, qint64 *outId);
     domain::AppError findQuestion(qint64 id, domain::Question *out);
     domain::AppError updateQuestion(qint64 id, const domain::Question &q);
@@ -43,9 +45,11 @@ public:
                                  domain::QuizSession *out);
 
 private:
-    /// 简化评分：字符串直接比较（Single/TrueFalse/FillBlank）。
-    /// Multiple 用 JSON 数组比较。
-    bool checkAnswer(const domain::Question &q, const QString &userAnswer);
+    /// 按 answerData 的 JSON 契约评分（契约见 Domain/Question.h）。
+    /// 解析失败 → ParseError；用户作答格式非法 → InvalidArgument；
+    /// 任何数据/输入异常都必须返回错误，**不得**退化成「判错」。
+    domain::AppError checkAnswer(const domain::Question &q, const QString &userAnswer,
+                                  bool *outCorrect);
 
     infra::QuestionRepository m_repo;
 };

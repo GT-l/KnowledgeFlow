@@ -1,9 +1,9 @@
 # KnowledgeFlow 最终验收测试用例库
 
-- 基线：`ac9b57d`（2026-12-12）
+- 基线：`be503e5`（2026-12-14，B01 验收）+ FIX-01 整改（schema v5）
 - 用例编号规则：`<模块前缀>-<三位序号>`；E2E 用 `E2E-00x`
 - 状态：`已覆盖` / `部分` / `待补测` / `待实现` / `N/A`。**「待实现」不写预期结果通过，不进入通过率统计。**
-- 现有套件映射：`kf_smoke` / `kf_database` / `kf_ui` / `kf_subjects` / `kf_acquisition` / `kf_parsing` / `kf_nlp` / `kf_knowledge`
+- 现有套件映射（15 套件）：`kf_smoke` / `kf_database` / `kf_ui` / `kf_subjects` / `kf_acquisition` / `kf_parsing` / `kf_nlp` / `kf_knowledge` / `kf_plan` / `kf_learning` / `kf_quiz` / `kf_stats` / `kf_integration` / `kf_evaluation` / `kf_dedup`
 - 用例库与批次状态解耦：产品批次交付前只登记，不执行
 
 ## 1. 应用启动、关闭与基础环境（BOOT）
@@ -31,10 +31,10 @@
 
 | 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
 |---|---|---|---|---|---|---|
-| DB-001 | 全新库初始化 13 张表 | P0 | L2 | schemaVersion=3，表/索引齐全 | 已覆盖 | kf_database::migrationCreatesAllTables |
+| DB-001 | 全新库初始化 14 张表 | P0 | L2 | schemaVersion=5，表/索引齐全 | 已覆盖 | kf_database::migrationCreatesAllTables |
 | DB-002 | v1→v2 迁移（算法元数据列） | P0 | L2 | keywords/algorithm 等列与默认值正确 | 已覆盖 | v2ColumnsCarryAlgorithmMetadata |
 | DB-003 | v2→v3 迁移（树元数据） | P0 | L2 | sort_order / merged_into_id / idx_kp_order 正确 | 已覆盖 | v3ColumnsCarryTreeMetadata |
-| DB-004 | 连续升级 v1→v3 | P0 | L2 | 逐级执行，user_version=3，旧数据可用 | 已覆盖 | v1DatabaseIsUpgradedToV3 |
+| DB-004 | 连续升级 v1→v5 | P0 | L2 | 逐级执行，user_version=5，旧数据可用 | 已覆盖 | v1DatabaseIsUpgradedToV5 |
 | DB-005 | 迁移中断（中途杀进程） | P0 | L2 | 重启后续跑或回滚，无半迁移状态 | 待补测 | — |
 | DB-006 | 迁移失败回滚 | P0 | L2 | 单级事务回滚，user_version 不变 | 待补测 | — |
 | DB-007 | 外键约束强制 | P0 | L2 | 非法引用插入失败 | 已覆盖 | foreignKeysEnforced |
@@ -50,8 +50,10 @@
 | DB-017 | DB 损坏恢复策略 | P0 | L2 | 明确错误而非静默清空 | 待补测 | — |
 | DB-018 | 删除主题后全部关联表 | P0 | L2 | resources/segments/kp/sources/relations 无孤儿 | 部分 | kf_database 仅 resources |
 | DB-019 | 归档主题数据保护 | P1 | L2 | 归档不得删除关联数据 | 待补测 | — |
-| DB-020 | 历史学习记录保护 | P0 | L2 | 重排/迁移不覆盖历史 | 待实现 | A10 未交付 |
-| DB-021 | 升级后旧数据完整性 | P0 | L2 | v1→v3 后旧字段值不变 | 部分 | v1DatabaseIsUpgradedToV3 |
+| DB-020 | 历史学习记录保护 | P0 | L2 | 重排/迁移不覆盖历史 | 部分 | kf_integration::planRegenerateKeepsCompletedAcrossRestart；kf_learning::abandonCompletedTaskRejectedKeepsRecord |
+| DB-021 | 升级后旧数据完整性 | P0 | L2 | v1→v5 后旧字段值不变 | 部分 | v1DatabaseIsUpgradedToV5 |
+| DB-022 | v4→v5 迁移（计划用户设置 + 人工审核痕迹） | P0 | L2 | 旧数据保留，新列有默认值 | 已覆盖 | v4DatabaseIsUpgradedToV5 |
+| DB-023 | v5 新列语义（allowed_weekdays / allow_weekend / max_new_per_day / reviewed_at / reviewed_by） | P0 | L2 | 列存在且默认值正确 | 已覆盖 | v5ColumnsCarryPlanSettingsAndReviewMarks |
 
 ## 2. 主题管理（SUBJ）
 
@@ -168,98 +170,107 @@
 | KP-018 | 重名 / 空名拒绝 | P1 | L2 | AlreadyExists / InvalidArgument | 部分 | duplicateNameRejected |
 | KP-019 | 证据定位 UI 展示 | P1 | L3 | 资源/URL/段落标题可查 | 已覆盖 | evidenceCarriesResourceAndOffsets |
 | KP-020 | 重启后树结构保留 | P1 | L2 | parent/status 不变 | 已覆盖 | treeSurvivesRestart |
+| KP-021 | 归档后编辑被拒绝（FIX-01 F-05） | P0 | L2 | InvalidArgument，状态仍 archived，字段未被改写 | 已覆盖 | kf_knowledge::editArchivedRejectedKeepsArchivedStatus |
+| KP-022 | 人工确认不得改写算法分数（FIX-01 F-06） | P0 | L2 | score/confidence 不变，reviewed_at 非空 | 已覆盖 | kf_knowledge::confirmKeepsAlgorithmScoreAndConfidence |
+| KP-023 | 界面区分算法置信度与人工确认（FIX-01 F-06） | P1 | L3 | 两行分别显示，不出现「置信度 1.00」 | 已覆盖 | kf_knowledge::knowledgePageSeparatesConfidenceFromManualConfirmation |
 
-## 7. 去重、分类与关系图（DEDUP）— 全部待实现（B01–B04）
+## 7. 去重、分类与关系图（DEDUP）— B01 已实现；B02–B04 待实现
 
-| 编号 | 用例 | 优先级 | 状态 |
-|---|---|---|---|
-| DEDUP-001 完全相同知识点 | P1 | 待实现 |
-| DEDUP-002 仅大小写不同 | P2 | 待实现 |
-| DEDUP-003 中英文术语差异 / 同义词 | P2 | 待实现 |
-| DEDUP-004 近似表达与相似度阈值边界 | P1 | 待实现 |
-| DEDUP-005 不同含义但关键词相同 | P1 | 待实现 |
-| DEDUP-006 多候选冲突 | P1 | 待实现 |
-| DEDUP-007 自动分类置信度 / 用户纠正 | P1 | 待实现 |
-| DEDUP-008 包含 / 前置 / 后续 / 对比 / 应用关系 | P1 | 待实现 |
-| DEDUP-009 关系证据与错误关系 | P1 | 待实现 |
-| DEDUP-010 自环与多节点环检测 | P0 | 待实现 |
-| DEDUP-011 DAG 拓扑排序 | P0 | 待实现 |
-| DEDUP-012 孤立节点 / 多依赖路径 | P2 | 待实现 |
-| DEDUP-013 节点删除后关系清理 | P1 | 待实现 |
-| DEDUP-014 真实知识数据中的关系正确性 | P0 | 待实现 |
+| 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
+|---|---|---|---|---|---|---|
+| DEDUP-001 完全相同知识点 | P1 | L2 | 判为重复候选 | 已覆盖 | kf_dedup::detectorFindsExactAndNearDuplicates |
+| DEDUP-002 仅大小写不同 | P2 | L2 | 归一后等价 | 已覆盖 | kf_dedup::normalizationFoldsCaseWidthAndAliases |
+| DEDUP-003 中英文术语差异 / 同义词 | P2 | L2 | 归一折叠别名 | 部分 | kf_dedup::normalizationFoldsCaseWidthAndAliases |
+| DEDUP-004 近似表达与相似度阈值边界 | P1 | L2 | 阈值与上限生效 | 已覆盖 | kf_dedup::detectorRespectsThresholdAndCaps / similarityIsSymmetricAndBounded |
+| DEDUP-005 不同含义但关键词相同 | P1 | L2 | 不得判为重复 | 部分 | kf_dedup::detectorRespectsThresholdAndCaps（仅差符号反例待 FIX-02 F-07 补齐） |
+| DEDUP-006 多候选冲突 | P1 | L2 | 限流生效 | 部分 | kf_dedup::detectorRespectsThresholdAndCaps（双向限流待 FIX-04 F-20） |
+| DEDUP-007 自动分类置信度 / 用户纠正 | P1 | L2 | — | 待实现 | B02 |
+| DEDUP-008 包含 / 前置 / 后续 / 对比 / 应用关系 | P1 | L2 | — | 待实现 | B03 |
+| DEDUP-009 关系证据与错误关系 | P1 | L2 | — | 待实现 | B03 |
+| DEDUP-010 自环与多节点环检测 | P0 | L2 | 拒绝 | 已覆盖 | kf_knowledge::selfAndCycleParentRejected（知识树层级；关系图环检测属 B04） |
+| DEDUP-011 DAG 拓扑排序 | P0 | L2 | — | 待实现 | B04 |
+| DEDUP-012 孤立节点 / 多依赖路径 | P2 | L2 | — | 待实现 | B04 |
+| DEDUP-013 节点删除后关系清理 | P1 | L2 | 无悬空引用 | 部分 | kf_knowledge::mergeCombinesEvidenceAndMarksSource |
+| DEDUP-014 真实知识数据中的关系正确性 | P0 | L2 | 与 B00 基线对照 | 部分 | kf_dedup::b00SampleReportsBaselineComparison |
 
-## 8. 学习计划生成（PLAN）— 全部待实现（A09）
+## 8. 学习计划生成（PLAN）— A09 已实现（UI 仍为占位页）；FIX-01 补用户配置持久化
 
-| 编号 | 用例 | 优先级 | 状态 |
-|---|---|---|---|
-| PLAN-001 不同周期/每日时长/任务上限 | P1 | 待实现 |
-| PLAN-002 知识点数 0 / 1 / 极大 | P1 | 待实现 |
-| PLAN-003 任务估时与难度差异 | P1 | 待实现 |
-| PLAN-004 前置知识顺序约束 | P0 | 待实现 |
-| PLAN-005 容量不足明确告知，不静默丢弃 | P0 | 待实现 |
-| PLAN-006 最后一天超载 / 每日时间不足 | P1 | 待实现 |
-| PLAN-007 重新生成保留已完成与锁定任务 | P0 | 待实现 |
-| PLAN-008 用户手动修改计划 | P1 | 待实现 |
-| PLAN-009 暂停 / 恢复计划 | P1 | 待实现 |
-| PLAN-010 跨月 / 闰年 | P1 | 待实现 |
-| PLAN-011 时区变化 / 夏令时 | P1 | 待实现 |
-| PLAN-012 历史计划数据恢复 | P1 | 待实现 |
-| PLAN-013 复习任务纳入容量 | P1 | 待实现 |
-| PLAN-014 非学习日不排普通新知识 | P2 | 待实现 |
-| PLAN-015 无知识点明确提示 | P1 | 待实现 |
+| 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
+|---|---|---|---|---|---|---|
+| PLAN-001 不同周期/每日时长/任务上限 | P1 | L2 | 配置生效，非法输入被拒 | 已覆盖 | kf_plan::invalidInputRejected / dailyBudgetRespectedOrOverloadMarked |
+| PLAN-002 知识点数 0 / 1 / 极大 | P1 | L2 | 0 个给提示 | 部分 | kf_plan::noConfirmedKnowledgeReturnsHint |
+| PLAN-003 任务估时与难度差异 | P1 | L2 | 按重要性排序 | 已覆盖 | kf_plan::generateBasicPlanSortsByImportance |
+| PLAN-004 前置知识顺序约束 | P0 | L2 | 前置优先 | 待实现 | 依赖 B04（B08 引入） |
+| PLAN-005 容量不足明确告知，不静默丢弃 | P0 | L2 | 给出延长天数与每日时长 | 已覆盖 | kf_plan::dailyBudgetRespectedOrOverloadMarked |
+| PLAN-006 最后一天超载 / 每日时间不足 | P1 | L2 | 标记超载 | 已覆盖 | kf_plan::dailyBudgetRespectedOrOverloadMarked |
+| PLAN-007 重新生成保留已完成与锁定任务 | P0 | L2 | 不重复排课、计数非负 | 已覆盖 | kf_plan::regenerateKeepsCompletedTasks / regenerateDoesNotDuplicateCompletedKnowledge / regenerateCountsNeverNegative；kf_integration::planRegenerateKeepsCompletedAcrossRestart |
+| PLAN-008 用户手动修改计划 | P1 | L2 | — | 待补测 | — |
+| PLAN-009 暂停 / 恢复计划 | P1 | L2 | 取消态正确 | 部分 | kf_plan::cancelPlanMarksCancelled |
+| PLAN-010 跨月 / 闰年 | P1 | L2 | — | 待补测 | — |
+| PLAN-011 时区变化 / 夏令时 | P1 | L2 | — | 待补测 | — |
+| PLAN-012 历史计划数据恢复 | P1 | L2 | 重启后保留 | 已覆盖 | kf_plan::planSurvivesRestart |
+| PLAN-013 复习任务纳入容量 | P1 | L2 | — | 待实现 | 依赖 B06 / B08 |
+| PLAN-014 非学习日不排普通新知识 | P2 | L2 | 周末过滤 | 已覆盖 | kf_plan::weekdayFilteringDefaultWeekdaysOnly / allowWeekendIncludesSatSun |
+| PLAN-015 无知识点明确提示 | P1 | L2 | 提示而非空计划 | 已覆盖 | kf_plan::noConfirmedKnowledgeReturnsHint |
+| PLAN-016 每日新知识点上限 | P2 | L2 | 生效 | 已覆盖 | kf_plan::maxNewPerDayRespected |
+| PLAN-017 用户工作日配置持久化（FIX-01 F-04） | P0 | L2 | 创建时落库，重生成读回，不被硬编码覆盖 | 已覆盖 | kf_plan::planPersistsUserSettings / regenerateKeepsUserWeekdayConfig |
 
-## 9. 每日学习与学习记录（LEARN）— 全部待实现（A10）
+## 9. 每日学习与学习记录（LEARN）— A10 已实现（UI 仍为占位页）；FIX-01 补放弃任务状态机
 
-| 编号 | 用例 | 优先级 | 状态 |
-|---|---|---|---|
-| LEARN-001 开始/暂停/恢复/完成 | P0 | 待实现 |
-| LEARN-002 跳过 / 重复打开 | P1 | 待实现 |
-| LEARN-003 中途退出 / 程序崩溃后恢复 | P0 | 待实现 |
-| LEARN-004 重复完成不重复生成记录 | P0 | 待实现 |
-| LEARN-005 有效学习时间非墙钟时间 | P0 | 待实现 |
-| LEARN-006 非活跃时间处理 | P1 | 待实现 |
-| LEARN-007 记录持久化与历史查询 | P1 | 待实现 |
-| LEARN-008 完成任务重新打开 | P2 | 待实现 |
-| LEARN-009 跨日学习 | P1 | 待实现 |
-| LEARN-010 计划变更后历史保护 | P0 | 待实现 |
-| LEARN-011 时长无负值/无重复累加 | P1 | 待实现 |
+| 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
+|---|---|---|---|---|---|---|
+| LEARN-001 开始/暂停/恢复/完成 | P0 | L2 | 状态流转正确 | 已覆盖 | kf_learning::startCreatesRecordAndSetsInProgress / completeSetsCompletedAndDuration |
+| LEARN-002 跳过 / 重复打开 | P1 | L2 | 重复开始被拒 | 已覆盖 | kf_learning::doubleStartRejected |
+| LEARN-003 中途退出 / 程序崩溃后恢复 | P0 | L2 | 记录可恢复 | 部分 | kf_learning::recordsPersistAcrossRestart |
+| LEARN-004 重复完成不重复生成记录 | P0 | L2 | 幂等 | 已覆盖 | kf_learning::completedTaskCannotStart |
+| LEARN-005 有效学习时间非墙钟时间 | P0 | L2 | 负值被拒 | 已覆盖 | kf_learning::negativeDurationRejected |
+| LEARN-006 非活跃时间处理 | P1 | L2 | — | 待补测 | — |
+| LEARN-007 记录持久化与历史查询 | P1 | L2 | 重启保留、汇总正确 | 已覆盖 | kf_learning::recordsPersistAcrossRestart / summaryAggregatesCorrectly |
+| LEARN-008 完成任务重新打开 | P2 | L2 | 拒绝 | 已覆盖 | kf_learning::completedTaskCannotStart |
+| LEARN-009 跨日学习 | P1 | L2 | 按日期过滤 | 已覆盖 | kf_learning::planTodayTasksFilteredByDate |
+| LEARN-010 计划变更后历史保护 | P0 | L2 | 已完成不被回退 | 已覆盖 | kf_learning::abandonCompletedTaskRejectedKeepsRecord；kf_integration::planRegenerateKeepsCompletedAcrossRestart |
+| LEARN-011 时长无负值/无重复累加 | P1 | L2 | — | 部分 | kf_learning::negativeDurationRejected |
+| LEARN-012 放弃任务状态机（FIX-01 F-03） | P0 | L2 | 已完成任务被拒且记录保留；pending 幂等 | 已覆盖 | kf_learning::abandonCompletedTaskRejectedKeepsRecord / abandonPendingTaskIsIdempotentNoOp / abandonDeletesPendingRecord |
 
-## 10. 题库与测试系统（QUIZ）— 全部待实现（A11）
+## 10. 题库与测试系统（QUIZ）— A11 已实现（UI 仍为占位页）；FIX-01 改为 JSON 评分契约
 
-| 编号 | 用例 | 优先级 | 状态 |
-|---|---|---|---|
-| QUIZ-001 单选唯一正确答案 | P0 | 待实现 |
-| QUIZ-002 多选答案集合比较 | P0 | 待实现 |
-| QUIZ-003 判断 / 填空评分 | P1 | 待实现 |
-| QUIZ-004 空答案 / 错误答案 | P1 | 待实现 |
-| QUIZ-005 大小写、空格、标点标准化 | P1 | 待实现 |
-| QUIZ-006 缺答案 / 缺解析 / 缺知识点映射 | P1 | 待实现 |
-| QUIZ-007 证据缺失不得发布正式题 | P0 | 待实现 |
-| QUIZ-008 重复题目识别 | P2 | 待实现 |
-| QUIZ-009 随机组卷固定种子 | P1 | 待实现 |
-| QUIZ-010 难度分布 / 知识点覆盖率 | P1 | 待实现 |
-| QUIZ-011 题目数量不足明确提示 | P1 | 待实现 |
-| QUIZ-012 重复提交幂等 | P1 | 待实现 |
-| QUIZ-013 中途退出与恢复 | P1 | 待实现 |
-| QUIZ-014 成绩计算 | P1 | 待实现 |
-| QUIZ-015 历史测试记录 | P2 | 待实现 |
+| 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
+|---|---|---|---|---|---|---|
+| QUIZ-001 单选唯一正确答案 | P0 | L2 | JSON 单选判定正确 | 已覆盖 | kf_quiz::singleChoiceJsonGrading / submitCorrectAnswer |
+| QUIZ-002 多选答案集合比较 | P0 | L2 | 多选集合判定 | 已覆盖 | kf_quiz::multipleChoiceGrading |
+| QUIZ-003 判断 / 填空评分 | P1 | L2 | 判断别名、填空规范化 | 已覆盖 | kf_quiz::trueFalseJsonGradingAcceptsAliases / fillBlankJsonGradingNormalizesText |
+| QUIZ-004 空答案 / 错误答案 | P1 | L2 | 空答案数组报错；错答判错 | 已覆盖 | kf_quiz::emptyAnswerArrayReturnsError / submitWrongAnswer |
+| QUIZ-005 大小写、空格、标点标准化 | P1 | L2 | 折叠空白、忽略大小写 | 已覆盖 | kf_quiz::fillBlankJsonGradingNormalizesText |
+| QUIZ-006 缺答案 / 缺解析 / 缺知识点映射 | P1 | L2 | — | 待补测 | — |
+| QUIZ-007 证据缺失不得发布正式题 | P0 | L2 | 未审核题不进正式卷 | 已覆盖 | kf_quiz::emptyVerificationStatusDefaultsToDraft / draftQuestionExcludedFromVerifiedPool |
+| QUIZ-008 重复题目识别 | P2 | L2 | — | 待补测 | — |
+| QUIZ-009 随机组卷固定种子 | P1 | L2 | 确定性组卷 | 部分 | kf_quiz::composeQuizRandomSelection（`ORDER BY RANDOM()` 待 FIX-05 F-21 改确定性） |
+| QUIZ-010 难度分布 / 知识点覆盖率 | P1 | L2 | — | 待实现 | B09 |
+| QUIZ-011 题目数量不足明确提示 | P1 | L2 | 给提示 | 已覆盖 | kf_quiz::noVerifiedQuestionsReturnsHint |
+| QUIZ-012 重复提交幂等 | P1 | L2 | 幂等 | 已覆盖 | kf_quiz::sessionIdempotentPerQuestion |
+| QUIZ-013 中途退出与恢复 | P1 | L2 | — | 待补测 | — |
+| QUIZ-014 成绩计算 | P1 | L2 | 会话汇总 | 已覆盖 | kf_quiz::sessionAggregation |
+| QUIZ-015 历史测试记录 | P2 | L2 | 重启保留 | 已覆盖 | kf_integration::quizStatsAfterRestart |
+| QUIZ-016 题目数据损坏必须报错而非判错（FIX-01 F-02） | P0 | L2 | ParseError | 已覆盖 | kf_quiz::invalidJsonReturnsParseError |
+| QUIZ-017 作答下标越界 / 格式非法报错（FIX-01 F-02） | P0 | L2 | InvalidArgument | 已覆盖 | kf_quiz::answerIndexOutOfRangeReturnsError / userAnswerOutOfRangeReturnsError / userAnswerMalformedReturnsError |
+| QUIZ-018 审核状态词表与默认值（FIX-01 F-01/F-43） | P0 | L2 | 空→draft；非法→拒绝 | 已覆盖 | kf_quiz::emptyVerificationStatusDefaultsToDraft / invalidVerificationStatusRejected / explicitVerifiedStatusKept |
 
-## 11. 错题、复习和掌握度（REVIEW）— 全部待实现（A12/B06/B07）
+## 11. 错题、复习和掌握度（REVIEW）— A12 错题本已实现；B06 SM-2 / B07 掌握度待实现
 
-| 编号 | 用例 | 优先级 | 状态 |
-|---|---|---|---|
-| REVIEW-001 错题自动记录 / 重复错误 | P1 | 待实现 |
-| REVIEW-002 答对后状态更新 / 再次答错 | P1 | 待实现 |
-| REVIEW-003 重复练习不覆盖历史 | P0 | 待实现 |
-| REVIEW-004 SM-2 评分边界与 EF 下限 | P1 | 待实现 |
-| REVIEW-005 复习间隔与到期计算 | P1 | 待实现 |
-| REVIEW-006 时区变化 | P2 | 待实现 |
-| REVIEW-007 学习记录缺失 | P1 | 待实现 |
-| REVIEW-008 历史题目删除后的引用 | P1 | 待实现 |
-| REVIEW-009 掌握度变化 | P1 | 待实现 |
-| REVIEW-010 复习历史保护 | P0 | 待实现 |
-| REVIEW-011 算法版本升级可追溯 | P1 | 待实现 |
-| REVIEW-012 固定输入验证（禁随机结果） | P1 | 待实现 |
+| 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
+|---|---|---|---|---|---|---|
+| REVIEW-001 错题自动记录 / 重复错误 | P1 | L2 | 错题聚合正确 | 已覆盖 | kf_stats::wrongQuestionsAggregated |
+| REVIEW-002 答对后状态更新 / 再次答错 | P1 | L2 | 状态可更新 | 部分 | kf_stats::wrongQuestionsAggregated |
+| REVIEW-003 重复练习不覆盖历史 | P0 | L2 | 历史不被覆盖 | 部分 | kf_stats::wrongQuestionsAggregated / kf_integration::quizStatsAfterRestart |
+| REVIEW-004 SM-2 评分边界与 EF 下限 | P1 | L2 | — | 待实现 | B06 |
+| REVIEW-005 复习间隔与到期计算 | P1 | L2 | — | 待实现 | B06 |
+| REVIEW-006 时区变化 | P2 | L2 | — | 待实现 | — |
+| REVIEW-007 学习记录缺失 | P1 | L2 | 空数据不报错 | 部分 | kf_stats::emptySubjectReturnsZero |
+| REVIEW-008 历史题目删除后的引用 | P1 | L2 | 级联清理 | 已覆盖 | kf_quiz::deleteCascades |
+| REVIEW-009 掌握度变化 | P1 | L2 | — | 待实现 | B07 |
+| REVIEW-010 复习历史保护 | P0 | L2 | — | 待实现 | B06 / B07 |
+| REVIEW-011 算法版本升级可追溯 | P1 | L2 | — | 待实现 | B06 |
+| REVIEW-012 固定输入验证（禁随机结果） | P1 | L2 | 相同输入→相同输出 | 已覆盖 | kf_stats::summaryAggregates |
 
 ## 12. LEDA / Adaptive Pacing（PACING）— 待实现（B12，算法文档先行）
 
@@ -288,19 +299,19 @@
 
 全仓无实现：仅 `ErrorCode::LlmUnavailable` 与 `userMessage()` 空文案（`test_smoke.cpp:81-83` 已覆盖该错误码语义）。**不为测试引入新功能**。若后续批次实现 LLM，按需求清单补齐 18 项（默认关闭、无凭据、凭据错误、网络不可用、超时、429、500、空内容、非法 JSON、Schema 不符、无/错证据锚点、超长、模型不可用、取消、重试、降级、不改变知识存在性、不覆盖用户数据），编号预留 `LLM-001`～`LLM-018`。
 
-## 14. 统计和报告（STAT）— 待实现（A12/B10/C06）
+## 14. 统计和报告（STAT）— A12 基础统计已实现；B10 可视化 / C06 导出待实现
 
-| 编号 | 用例 | 优先级 | 状态 |
-|---|---|---|---|
-| STAT-001 日/周/月统计与边界日期 | P1 | 待实现 |
-| STAT-002 学习时长 / 完成率 / 正确率 | P1 | 待实现 |
-| STAT-003 掌握度 / 错题变化 | P1 | 待实现 |
-| STAT-004 无数据状态 | P1 | 待实现 |
-| STAT-005 大数据量汇总 | P2 | 待实现 |
-| STAT-006 与底层学习记录可核对 | P0 | 待实现 |
-| STAT-007 PDF / CSV 导出 | P2 | 待实现 |
-| STAT-008 中文字体与特殊字符 | P2 | 待实现 |
-| STAT-009 导出文件损坏 / 中断 | P2 | 待实现 |
+| 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
+|---|---|---|---|---|---|---|
+| STAT-001 日/周/月统计与边界日期 | P1 | L2 | — | 部分 | kf_stats::summaryAggregates（仅日维度） |
+| STAT-002 学习时长 / 完成率 / 正确率 | P1 | L2 | 汇总正确 | 已覆盖 | kf_stats::summaryAggregates |
+| STAT-003 掌握度 / 错题变化 | P1 | L2 | 错题聚合 | 部分 | kf_stats::wrongQuestionsAggregated（掌握度属 B07） |
+| STAT-004 无数据状态 | P1 | L2 | 返回零值而非报错 | 已覆盖 | kf_stats::emptySubjectReturnsZero |
+| STAT-005 大数据量汇总 | P2 | L2 | — | 待补测 | — |
+| STAT-006 与底层学习记录可核对 | P0 | L2 | 与记录表一致 | 已覆盖 | kf_stats::summaryAggregates / kf_integration::quizStatsAfterRestart |
+| STAT-007 PDF / CSV 导出 | P2 | L2 | — | 待实现 | C06 |
+| STAT-008 中文字体与特殊字符 | P2 | L2 | — | 待实现 | C06 |
+| STAT-009 导出文件损坏 / 中断 | P2 | L2 | — | 待实现 | C06 |
 
 ## 15. 文件导入（IMPORT）— 待实现（C01–C03）
 
@@ -360,7 +371,7 @@
 | PLAT-010 DMG 安装 / Gatekeeper / 应用目录运行 | P1 | mac | 待补测 |
 | PLAT-011 文件访问权限 / Retina / 深色模式 | P1 | mac | 待补测 |
 | PLAT-012 退出清理 / 应用升级 / 数据目录权限 | P1 | mac | 待补测 |
-| PLAT-013 三车道 CI 编译 + CTest | P0 | 全部 | 部分（ac9b57d 待回填） |
+| PLAT-013 三车道 CI 编译 + CTest | P0 | 全部 | 部分（B01 验收 run 49188063642 全 success；FIX-01 待回填） |
 
 ## 19. 性能与稳定性（PERF）
 
@@ -402,13 +413,13 @@
 
 | 编号 | 旅程 | 前置 | 数据 | 关键预期 | DB / 日志验证 | 自动化 | 平台 | 状态 |
 |---|---|---|---|---|---|---|---|---|
-| E2E-001 | 首次启动→建主题→搜索→采集→解析→提取→确认→建树 | 空数据目录 | 本地 HTTP fixture + 固定语料 | 候选均可追溯，树结构合法 | resources/status、knowledge_points/source、采集任务日志 | 待建 | mac/win | 部分：前 7 步底层已实现，UI 无采集入口；待实现 |
-| E2E-002 | 生成计划→今日任务→开始→暂停→恢复→完成→重启验证 | 已确认知识库 | 固定知识点集 | 任务不丢，时长正确，重启后状态一致 | daily_tasks/status、study_records | 待建 | mac/win | 待实现（A09/A10） |
-| E2E-003 | 学习→测试→答错→错题本→再练→掌握度变化 | 题库可用 | 固定题目集 | 错题记录准确，历史不覆盖 | question_records、review_records | 待建 | mac/win | 待实现（A11/A12） |
+| E2E-001 | 首次启动→建主题→搜索→采集→解析→提取→确认→建树 | 空数据目录 | 本地 HTTP fixture + 固定语料 | 候选均可追溯，树结构合法 | resources/status、knowledge_points/source、采集任务日志 | 部分自动化 | mac/win | 部分：采集/解析/提取底层已实现（kf_acquisition / kf_parsing / kf_nlp），UI 无采集入口 |
+| E2E-002 | 生成计划→今日任务→开始→暂停→恢复→完成→重启验证 | 已确认知识库 | 固定知识点集 | 任务不丢，时长正确，重启后状态一致 | daily_tasks/status、study_records | 已自动化（部分） | mac/win | 部分：kf_integration::planRegenerateKeepsCompletedAcrossRestart + kf_plan / kf_learning 覆盖；UI 仍为占位页 |
+| E2E-003 | 学习→测试→答错→错题本→再练→掌握度变化 | 题库可用 | 固定题目集 | 错题记录准确，历史不覆盖 | question_records、review_records | 已自动化（部分） | mac/win | 部分：kf_integration::happyPath_quizAfterLearning / quizStatsAfterRestart + kf_quiz / kf_stats 覆盖；掌握度变化属 B07 |
 | E2E-004 | 连续多日→LEDA 分析→建议→用户确认→调计划 | ≥14 天行为数据 | 固定 Clock 数据 | 建议可解释，已完成任务不动 | 评估记录、daily_tasks | 待建 | mac/win | 待实现（B12） |
-| E2E-005 | 采集中断网→失败/暂停→恢复重试→不重复 | 本地 fixture 可控断网 | 同一 URL | 失败有因，恢复后不重复入库 | resources/status、error_message | 待建 | mac/win | 待实现 |
+| E2E-005 | 采集中断网→失败/暂停→恢复重试→不重复 | 本地 fixture 可控断网 | 同一 URL | 失败有因，恢复后不重复入库 | resources/status、error_message | 已自动化（部分） | mac/win | 部分：kf_acquisition 覆盖状态码/超时/取消/重试/去重 |
 | E2E-006 | 多主题→分别导入→建树→切换→隔离 | 多主题 | 每主题独立资料 | 数据不串主题 | 按 subject_id 核对 | 待建 | mac/win | 待实现（C01） |
-| E2E-007 | 升级旧库→迁移→历史数据→正常学习 | v1/v2 真实旧库文件 | 含历史记录 | 数据一致，学习可用 | user_version、逐表比对 | 待建 | mac/win | 待实现 |
+| E2E-007 | 升级旧库→迁移→历史数据→正常学习 | v1/v2 真实旧库文件 | 含历史记录 | 数据一致，学习可用 | user_version、逐表比对 | 已自动化（部分） | mac/win | 部分：kf_database::v1DatabaseIsUpgradedToV5 / v4DatabaseIsUpgradedToV5 覆盖迁移路径；真机升级演练与回滚未做 |
 | E2E-008 | 完整备份→删数据→恢复→全量核对 | 有完整知识库 | 备份文件 | 资料/树/计划/记录全部恢复 | 逐表 checksum | 待建 | mac/win | 待实现（C07） |
 | E2E-009 | LLM 不可用→核心流程继续 | — | — | 传统算法降级 | — | N/A | — | N/A（无 LLM 实现） |
 | E2E-010 | 双平台安装→启动→主要流程→退出→重启 | 安装包 | 固定主题 | 数据持久化，无崩溃 | DB + 日志 | 人工+脚本 | mac/win | 待实现（真机未执行） |
@@ -417,11 +428,11 @@
 
 | 状态 | 数量 | 说明 |
 |---|---:|---|
-| 已覆盖 | 59 | 有真实断言且当前提交 `ac9b57d` 实测通过 |
-| 部分 | 19 | 功能已实现但验收子项不全 |
-| 待补测 | 87 | 功能已实现、无自动化测试（含带括号说明的行） |
-| 待实现 | 127 | 对应批次未交付（含 E2E 中依赖 A09–A12 的条目） |
+| 已覆盖 | 106 | 有真实断言，且在 FIX-01 整改后的当前提交实测通过 |
+| 部分 | 39 | 功能已实现但验收子项不全（如组卷确定性、B06/B07 未交付） |
+| 待补测 | 95 | 功能已实现、无自动化测试（含带括号说明的行） |
+| 待实现 | 63 | 对应批次未交付（B02–B12、C00–C10 及 E2E 剩余旅程） |
 | N/A | 2 | LLM 模块、E2E-009 等当前无实现且不引入 |
-| 合计登记 | 294 | 唯一编号，含 E2E 10 条；随 T3 补测滚动更新 |
+| 合计登记 | 305 | 唯一编号，含 E2E 10 条；随 T3 补测与各批次交付滚动更新 |
 
 统计口径：按本文档表格中唯一编号行计数；`LLM-001`～`LLM-018` 为预留编号，未计入。

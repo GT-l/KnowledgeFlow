@@ -112,30 +112,44 @@
 | C09 | 体验与性能优化 | 大数据量、无障碍、快捷键、启动、内存和响应优化 | C01-C08 | 未开始 |
 | C10 | 最终发布验收 | Windows/macOS 安装包、升级、回滚、文档和发布检查 | C00-C09 | 未开始 |
 
+### 修复批次（FIX）：审查发现整改链（2026-12-14 起）
+
+> 来源：根目录 `错误与优化建议.md`（43 项发现：P0 10 / P1 23 / P2 10）。
+> §8 纪律「不得带着已知严重缺陷推进」→ 先整改再进入 B02 及后续批次。
+> 每批统一流水线：本地全量门禁（0 warning + 全部套件）→ push → CI 三车道 → 回填本文件与测试计划 → 再进下一批。
+
+| 批次 | 名称 | 覆盖发现 | 依赖 | 状态 |
+|---|---|---|---|---|
+| FIX-01 | P0 语义与契约整改 | F-01 F-02 F-03 F-04 F-05 F-06 F-43 | 审查报告 | 待验收（本地 15/15、0 warning；CI 待回填） |
+| FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | 未开始 |
+| FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | 未开始 |
+| FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | 未开始 |
+| FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | 未开始 |
+
 ## 5. 当前项目状态（每次必须更新）
 
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
-- 当前阶段：**阶段二（B01 已验收，B02 待指令）**
-- 当前批次：**B01 知识点去重与相似度**（验收通过）
-- 当前批次状态：**验收通过**（本地 15/15、0 warning；CI run `49188063642` 三车道 Build + CTest + 打包全 success）
-- 已通过批次：A00–A13、**B00**
-- 当前阻塞项：无（B01 CI 三车道全绿；B02 待用户指令）
-- 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，按既有做法在纯英文预检目录执行同一门禁脚本）
-- 最近一次测试结果：本地 `bash scripts/run_tests.sh` → **15/15 套件全过**（新增 `kf_dedup` 10 项；计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
+- 当前批次：**FIX-01 P0 语义与契约整改**（F-01 F-02 F-03 F-04 F-05 F-06 F-43）
+- 当前批次状态：**待验收**（本地 15/15 套件、0 warning、186 项用例全过；CI 三车道结果待回填）
+- 已通过批次：A00–A13、**B00**、**B01**
+- 当前阻塞项：无
+- 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:\KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁）
+- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 12.34s；FIX-01 后 186 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
 - 发版能力：**v0.3.0 已发布**（tag commit `4c23fa0`）；A13/B00/B01 只 push 未发版（本轮按用户指令不做发版）
-- 最近更新日期：2026-12-14（B01 去重与相似度验收通过：本地 15/15 + CI run `49188063642` 三车道全绿）
+- 最近更新日期：2026-12-14（FIX-01 实现完成：本地门禁 15/15、0 warning、186 项用例；schema 升到 v5；CI 待回填）
 
 ### 当前批次详细记录
 
 | 字段 | 内容 |
 |---|---|
-| 批次 | B01 知识点去重与相似度（验收通过） |
-| 前置 | B00 已验收（`49061655460` 三车道全绿）；阶段一 A01–A13 完成，v0.3.0 已发版 |
-| 已完成 | ① `Domain/Dedup.h`（状态/参数/归一对/相似度/候选）；② `Infrastructure/TermNormalizer.*`（b01-norm-v1）；③ `Infrastructure/TextSimilarity.*`（b01-sim-v1）；④ `Infrastructure/DuplicateDetector.*`（b01-dedup-v1）；⑤ schema v4 `knowledge_duplicates` 表 + `DuplicateRepository.*`；⑥ `Application/DuplicateService.*`（检测/排除/确认合并/历史）；⑦ `kf_dedup` 10 项；⑧ B00 样本抽为 `src/tests/EvaluationSample.h` 单一副本；⑨ 文档 `docs/B01_DEDUP_SIMILARITY.md` |
-| 未完成 | B01 未发版（按用户指令只 push 不发包）；未提供 UI 审核入口 |
-| 断点 | 无。B02 自动分类与聚类待用户指令后开始 |
-| 验证状态 | 本地 `bash scripts/run_tests.sh` 15/15 套件全过、0 warning；`kf_dedup` 10/10；CI run `49188063642` 三车道（macOS Intel x64 / macOS arm64 / Windows x64）Build + CTest + 打包全 success；B00 对照 1 组别名重复，强行删除变体 F1 由 0.2703 降到 0.1714，B01 不改动 A07 输出 |
+| 批次 | FIX-01 P0 语义与契约整改（待验收） |
+| 前置 | B01 已验收（CI run `49188063642` 三车道全 success）；阶段一 A01–A13 完成，v0.3.0 已发版 |
+| 已完成 | ① F-01/F-43：`Domain/Question.h` 新增 `VerificationStatus` 枚举与 toString/fromString/normalize（单一词表来源），仓储空状态落 `draft`，Service 校验非法值；② F-02：`QuizService::checkAnswer` 改为 JSON 契约评分（Single/Multiple/TrueFalse/FillBlank），数据损坏 → ParseError、用户作答非法 → InvalidArgument，不再退化为判错；③ F-03：`LearningService::abandonTask` 拒绝已完成任务、错误码不再吞、状态与记录同事务；④ F-04：schema v5（study_plans 用户设置 + knowledge_points 审核痕迹）、regenerate 排除已完成知识点、skippedCount 非负、extendedDays 用 ceil、用户配置读回；⑤ F-05：`edit()` 拒绝 archived、`updateNode()` 不再改写 review_status/source_type；⑥ F-06：`confirm()` 不再写 confidence=1，改为 reviewed_at/reviewed_by，界面分两行显示；⑦ 新增 23 项回归用例（163 → 186） |
+| 未完成 | 本地门禁已全绿，**CI 三车道结果待回填**；FIX-02~FIX-05 未开始；B01 未发版（按用户指令只 push 不发包） |
+| 断点 | 无。CI 全绿后进入 FIX-02（F-07 F-08 F-09 F-10 F-12） |
+| 验证状态 | 本地 `BUILD_DIR=build-fix01 bash scripts/run_tests.sh` → **15/15 套件全过、0 warning**（Total Test time 12.34s；186 项 Qt Test 用例：quiz 24 / knowledge 19 / plan 16 / database 15 / learning 14 / dedup 10 / 其余不变）；schema 版本 4→5（`kf_database::v4DatabaseIsUpgradedToV5`、`v5ColumnsCarryPlanSettingsAndReviewMarks` 覆盖）；CI 三车道待回填 |
 
 **用户确认记录（2026-12-09）**
 
@@ -169,6 +183,10 @@
 | D33 | （2026-12-13 用户指令「先检查最新的代码和文档充分理解后开始 B 计划」）① 先核对远端/本地最新状态：阶段一 A01–A13 已完成、v0.3.0 已发版、14 个测试文件；发现 §4 批次表 A11–A13 状态陈旧且与 §5 冲突，已修正；② 跑基线门禁发现 `StatsService::markResolved` 无调用点空实现触发 `-Wunused-parameter`，删除死桩（不新增功能）；③ 按批次纪律只启动 B00：新增指标/数据审计/评估套件与文档，**不改动 A07 算法**；④ README、TEST_AUTOMATION 同步到 0.3.0/14 套件。原因=阶段二入口需要可对照的评估基线；影响=Domain/Infrastructure 新增 6 个文件、1 个测试套件、4 份文档、1 处死桩删除、1 处计划测试悬空引用修复与 1 处主题时间戳竞态修复；验证=本地 14/14 套件全过、0 warning，`kf_plan`/`kf_database` 各连续 5 次稳定；CI run `49061136323` 的 Intel 车道曾抓出毫秒差缺陷，修复后 run `49061655460` 三车道全 success；B01 仍未开始 |
 | D34 | （2026-12-14 用户指令「拉取最新的代码，然后做计划的测试，测试通过后，继续做一个阶段的 B 计划」）① github.com 经本机代理持续 502，改用 GitHub API/快照补齐 16 个提交的 Git 对象并 `merge --ff-only` 到远端 `6311606`，未伪造历史；② 基线门禁实测 14/14、0 warning；③ 按批次纪律只启动 B01，不碰 A07 与 B00 标注；④ schema v3→v4 新增重复审核表，算法只给 suggested，用户 accept 才复用 A08 合并；⑤ 中文路径触发 moc 限制，按既有做法在纯英文预检目录跑同一 `run_tests.sh`。原因=阶段二需要可人工审核的去重能力；影响=新增 9 个源码/测试文件、1 个迁移、1 份算法文档、套件口径 14→15；验证=本地 15/15、0 warning；CI 待回填，未把本地通过冒充验收通过 |
 | D35 | （2026-12-14 B01 CI 门禁）run `49186803861`：Windows x64 全 success，但两个 macOS 车道在 Full regression gate 失败（Apple clang `-Wunused-private-field`：`DuplicateService::m_db` 未使用）；删除该成员后本地 15/15 复验通过，run `49188063642` 三车道（Intel x64 / arm64 / Windows x64）Build + CTest + 打包全 success。原因=0-warning 门禁对编译器差异有效；影响=仅删除未使用成员引用，无业务行为变化；验证=B01 标记验收通过，本轮只 push 不发包 |
+| D36 | （2026-12-14 用户指令「拉取最新的代码，审查一下有没有什么问题，以及做一下代码审核和实现，检查代码是否有问题以及如何优化，整理出一个错误与优化建议.md在项目中」）① **只做审查与文档产出，不改业务代码、不进入下一批次**；② 审查以 `be503e5` 为基线，覆盖 Domain/Application/Infrastructure/Presentation/tests 全量 + CI + 规范一致性；③ 三路并行阅读（Infrastructure+算法、Application+Presentation 两路子代理 + 主会话逐条复核行号与文档契约），并对 2 项疑点写探针在预检目录内复现；④ 产出根目录 `错误与优化建议.md`：43 项发现（P0 10 / P1 23 / P2 10），每条含 文件:行号、代码片段、**具体失败场景**、修复建议、**验证状态**（已实测复现 / 代码走读确认 / 代码走读推断）；⑤ 基线门禁实测 15/15 套件全过、0 warning。原因=审查不属批次开发，故单独记为跨批次 QA 工作；影响=新增 1 个根目录文档，业务源码零改动；验证=本地构建 0 warning、ctest 15/15；§5 已更新 |
+
+| D37 | （2026-12-14 用户指令「根据优化建议修改，同时推进项目到 C 阶段结束，每一个小阶段结束都要推送到 GitHub 的 CI 做编译，以及集成测试，同时更新项目中的测试计划当前进度，以及更新 GitHub 主页的 readme 介绍，编译测试全通过后再进入下一个小阶段，每一个 大阶段之间都要做整阶段整项目的集成测试，如果当前积分小于 200 则记录下当前进度并推送代码」）① **授权连续推进**：不再逐批等待确认，按 §8 纪律执行——每批必须真实构建 + 全量测试通过才进下一批；② 先整改 `错误与优化建议.md` 43 项发现（新增 FIX-01~FIX-05 整改链），再依次推进 B02→B12、C00→C10；③ 每个小批次结束必须 push 到 GitHub 触发 CI 编译 + 集成测试，并把测试计划当前进度与 GitHub 主页 README 同步更新；④ 阶段之间做整阶段整项目集成测试；⑤ 积分/用量低于 200 时先记录当前进度再推送代码；原因=用户要求一次性推进到阶段三结束并保证每步有 CI 证据；影响=批次流水线改为「实现→本地门禁→push→CI→回填文档→下一批」，CI 结果未回填前不推进；验证=本轮基线门禁 15/15、0 warning 先行复验通过 |
+| D38 | （2026-12-14 本机构建环境）中文工作区路径触发 Qt moc 相对 include 失败，且工作区策略禁止在工作区外做递归写/删（`robocopy /MIR` 被拦截）→ 改用 `subst K: C:\Users\26959\WorkBuddy\开干吧` 把工作区映射成纯 ASCII 盘符，在 `K:\KnowledgeFlow` 下执行同一 `scripts/run_tests.sh` 门禁；构建目录按批次隔离（如 `build-fix01`）避免并发构建互相污染。原因=本地门禁是 CI 之前的必经环节；影响=本地路径写法变更，不涉及业务代码；验证=基线 15/15 套件全过、0 warning、14.98s |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -497,6 +515,46 @@
 - 已知风险：别名表覆盖有限；O(n²) 检测未做分批；B00 指标按原文匹配，不能把去重输出直接塞回 A07 候选集；macOS 真机 UI 仍归 A13 人工验收
 - 是否允许进入下一批次：**待用户指令**（B01 已验收；按批次纪律不擅自进入 B02）
 - 用户确认情况：用户指令「拉取最新的代码，然后做计划的测试，测试通过后，继续做一个阶段的 B 计划」
+
+### [QA-2026-12-14-审查] 全量代码审核与实现检查（跨批次质量工作）
+
+- 完成日期：2026-12-14
+- 状态：**审查完成，产出报告；业务代码未修改**
+- 实际交付：根目录 `错误与优化建议.md`（43 项发现：P0 严重 10 / P1 高 23 / P2 中 10；每条含 文件:行号、代码片段、具体失败场景、修复建议、验证状态）
+- 新增文件：`错误与优化建议.md`
+- 修改文件：`PROJECT_PLAN.md`（§5 最近更新日期、§5 D36 决策记录、§7 本条记录）
+- 数据库迁移：无
+- 接口变化：无（**业务源码、测试、CI 全部零改动**）
+- 变更原因（D36）：用户指令要求审查全量代码并把错误与优化建议整理成文档；属审查而非批次开发，故不进入 B02
+- 审查范围：`src/` 全量（Domain / Application / Infrastructure / Presentation / tests）、`.github/workflows/ci.yml`、`scripts/`、`docs/` 规范一致性
+- 审查方法：三路并行阅读（Infrastructure+算法层、Application+Presentation 层各一名只读子代理 + 主会话逐条回源码复核行号与文档契约）；对 2 项疑点编写探针程序，在预检目录内以项目自身 Qt Test harness 实际复现
+- 基线验证：预检目录 `C:\kf-preflight`（MSYS2 / Qt 6.9.1 / Ninja）→ `cmake --build build --parallel` **成功，0 error 0 warning**；`ctest --test-dir build --output-on-failure --timeout 180` → **15/15 套件全过**（33.21 s）
+- 已实测复现的关键缺陷：① **术语归一化折叠符号**——`C++ 多线程` 与 `C 多线程` 归一化后同为 `c 多线程`，相似度 1.00 / `normalized-exact`，超过 0.72 阈值产生满分「可能重复」建议（同 `C#`/`C`、`F#`/`F`、`.NET`/`NET`）；② **`Database::close()` 不注销线程私有连接**——重开换路径后 `acquireForCurrentThread()` 返回旧库连接，写入静默落到旧文件（预检目录内已复现：期望 99 实得 42）
+- 未完成项：43 项发现**均未修复**（本轮按用户指令只审查）；未接入静态分析工具（cppcheck / clang-tidy）；未做压力与内存实测；未在 Windows / macOS 真机做 UI 验收；`git fetch` 因本机到 github.com:443 超时失败，基线以 `git rev-list --left-right --count HEAD...origin/main` = `0 0` 判定与本地 origin/main 同步
+- 已知风险：① 基线测试 15/15 全绿**不代表行为正确**——10 项 P0 中除 F-10（CI 配置）外 9 项现有测试都无法发现，回归缺口清单见报告 §5；② F-28（主题列表按行号回映射）可能造成**不可逆用户数据丢失**，建议最先处理；③ 报告中的性能类结论（F-32/F-34/F-35/F-39）标注为「代码走读推断」，未实测，接入压测前不应据此改动算法结构
+- 是否允许进入下一批次：**否**（B02 仍待用户指令；且 PROJECT_PLAN §8 要求「不得带着已知严重缺陷推进」，建议先按报告 §7 的批次顺序修复 P0/P1 再启动 B02）
+- 用户确认情况：**已确认**（2026-12-14 用户指令「拉取最新的代码，审查一下有没有什么问题……整理出一个错误与优化建议.md在项目中」）
+### [FIX-01] P0 语义与契约整改（F-01 F-02 F-03 F-04 F-05 F-06 F-43）
+
+- 完成日期：2026-12-14
+- 状态：**待验收**（本地 15/15 套件全过、0 warning、186 项用例；CI 三车道待回填）
+- 实际交付：
+  - **F-01 + F-43（审核状态词表三处不一致）**：`src/Domain/Question.h` 新增 `enum class VerificationStatus{Draft,PendingReview,Verified,Disabled}` 与 `verificationStatusToString/fromString/Normalize/Label`（非法值返回 false，**不静默回落**）；`QuestionRepository::createQuestion/updateQuestion` 空状态落 `draft`（不再默认 `verified`），非法词表值 → `InvalidArgument`；`QuizService::createQuestion` 校验「空→draft、仅显式 verified 才保留」；schema CHECK 词表与 Domain 注释统一为 `draft/pending_review/verified/disabled`。
+  - **F-02（JSON 答案契约被纯文本比较）**：`QuizService::checkAnswer` 改为按 JSON 解析评分（Single 下标 / Multiple 下标集合 / TrueFalse 布尔 / FillBlank 规范化文本）；**题目数据不可解析 → `ParseError`**，**用户作答格式非法（下标越界/非数字/非布尔）→ `InvalidArgument`**，一律不退化为「判错」、不落记录；作答格式写入 Domain 契约注释；`test_quiz` / `test_integration` / `test_stats` 题目数据全量迁 JSON。
+  - **F-03（放弃任务回退已完成任务）**：`LearningService::abandonTask` 先读状态，`completed` → `InvalidArgument` 且**不删记录、不改状态**，`skipped` → `InvalidArgument`，`pending` 幂等无操作，`in_progress` → `pending`；`abandonRecord()` 错误码不再丢弃；状态变更与记录删除同事务（同连接）。
+  - **F-04（重排重复排课 / 计数为负 / 覆盖用户配置）**：schema v5 持久化 `study_plans.allowed_weekdays/allow_weekend/max_new_per_day`；regenerate **读回**用户配置（不再硬编码 `{1..5}`/不允许周末），重建队列排除本计划内已有 completed 任务的知识点，`skippedCount` 按本次未安排数并 `qMax(0,…)`，`extendedDays` 按本次新建任务数 `ceil`，`dailyMinutesNeeded` 真正赋值，新增回执 `preservedCompletedCount`。
+  - **F-05（编辑静默取消归档）**：`KnowledgeService::edit()` 拒绝 `Archived`；`KnowledgeRepository::updateNode()` **不再**改写 `review_status`/`source_type`（状态迁移只由显式确认动作触发）。
+  - **F-06（人工确认伪装成算法置信度 1.00）**：`confirm()` 不再写 `confidence=1`，改为写 `reviewed_at/reviewed_by='user'`，`score/confidence` 原样保留；知识树详情页把「算法置信度」与「人工已确认」分成两行显示。
+- 新增文件：无（未新增源文件，仅新增测试用例与文档）
+- 修改文件：`src/Domain/Question.h`、`src/Domain/Knowledge.h`、`src/Domain/StudyPlan.h`、`src/Application/QuizService.h/.cpp`、`src/Application/LearningService.h/.cpp`、`src/Application/KnowledgeService.cpp`、`src/Application/StudyPlanService.cpp`、`src/Infrastructure/QuestionRepository.cpp`、`src/Infrastructure/PlanRepository.h/.cpp`、`src/Infrastructure/KnowledgeRepository.cpp`、`src/Infrastructure/Database.h/.cpp`、`src/Presentation/pages/KnowledgePage.cpp`、`src/tests/test_quiz.cpp`、`src/tests/test_plan.cpp`、`src/tests/test_learning.cpp`、`src/tests/test_knowledge.cpp`、`src/tests/test_database.cpp`、`src/tests/test_stats.cpp`、`src/tests/test_integration.cpp`、`src/tests/test_dedup.cpp`、`CMakeLists.txt`（无需新增目标）、`.gitignore`（新增 `build-*/`）、`PROJECT_PLAN.md`、`README.md`、`docs/TEST_AUTOMATION.md`、`docs/FINAL_ACCEPTANCE_TEST_PLAN.md`、`docs/FINAL_ACCEPTANCE_TEST_CASES.md`
+- 数据库迁移：**v4→v5**（`study_plans` 增 `allowed_weekdays TEXT NOT NULL DEFAULT '1,2,3,4,5'`、`allow_weekend INTEGER NOT NULL DEFAULT 0`、`max_new_per_day INTEGER NOT NULL DEFAULT 0`；`knowledge_points` 增 `reviewed_at TEXT`、`reviewed_by TEXT`）；逐级事务执行，失败回滚
+- 接口变化：`QuizService::checkAnswer` 签名改为 `AppError checkAnswer(const Question&, const QString&, bool*)`；新增 `domain::VerificationStatus` 与转换函数；`StudyPlanService` 结果结构新增 `preservedCompletedCount`；`domain::KnowledgeNode` 新增 `reviewedAt/reviewedBy`
+- 构建命令与结果：`cd K:/KnowledgeFlow && PATH=/c/msys64/ucrt64/bin:$PATH BUILD_DIR=build-fix01 bash scripts/run_tests.sh` → 配置/构建成功，**0 warning**（warnings.txt 0 字节）
+- 测试命令与结果：同一脚本内 `ctest --output-on-failure` → **15/15 套件全过、0 failed**（Total Test time 12.34s）；Qt Test 明细 **186 项**（原 163，+23）：quiz 24 / knowledge 19 / plan 16 / database 15 / learning 14 / dedup 10，其余不变
+- 未完成项：CI 三车道结果未回填；FIX-02~FIX-05 未开始；B02 及之后批次未开始
+- 已知风险：① 本地 Qt 为 **6.9.1**（CI 为 6.9.3），小版本差异未覆盖；② F-05 的取舍——编辑候选时 `KnowledgeService::edit()` 会**显式**调用一次 `confirm()`（状态迁移统一走显式确认动作），若要求「编辑永不改变状态」需同步调整既有断言；③ 题目答案 JSON 契约变更后，**任何按纯文本写 answerData 的外部调用方都会拿到 ParseError**（这是有意的显式失败，不是回归）；④ 本批未覆盖 F-11~F-43 中的事务、错误吞掉与性能类问题
+- 是否允许进入下一批次：**否**（按 D37 纪律，CI 三车道未全绿前不进入 FIX-02）
+- 用户确认情况：**D37**（2026-12-14 用户指令「根据优化建议修改，同时推进项目到 C 阶段结束，每一个小阶段结束都要推送到 GitHub 的 CI 做编译，以及集成测试…」）
 
 ## 8. 进入下一批次的规则
 

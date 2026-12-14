@@ -149,7 +149,8 @@ void TestIntegration::happyPath_quizAfterLearning()
         q.subjectId = sid;
         q.questionType = domain::QuestionType::Single;
         q.content = QString("Q%1").arg(i);
-        q.answerData = QString::number(i * 100);
+        // answerData 按 Domain/Question.h 的 JSON 契约构造
+        q.answerData = QStringLiteral(R"({"options":["A","B"],"answer":0})");
         q.verificationStatus = "verified";
         quiz->createQuestion(q, nullptr);
     }
@@ -159,8 +160,9 @@ void TestIntegration::happyPath_quizAfterLearning()
     QVERIFY(quiz->composeQuiz(sid, 2, &sessionId, &questions).isOk());
     QCOMPARE(questions.size(), 2);
 
-    quiz->submitAnswer(sessionId, questions[0].id, questions[0].answerData, 5, nullptr);
-    quiz->submitAnswer(sessionId, questions[1].id, QStringLiteral("bad"), 5, nullptr);
+    // 用户作答按契约：单选=选项下标；"0" 正确、"1" 错误
+    quiz->submitAnswer(sessionId, questions[0].id, QStringLiteral("0"), 5, nullptr);
+    quiz->submitAnswer(sessionId, questions[1].id, QStringLiteral("1"), 5, nullptr);
 
     domain::QuizSession session;
     QVERIFY(quiz->getSession(sessionId, &session).isOk());
@@ -245,8 +247,10 @@ void TestIntegration::quizStatsAfterRestart()
     domain::Question q1, q2;
     q1.subjectId = q2.subjectId = sid;
     q1.questionType = q2.questionType = domain::QuestionType::Single;
-    q1.content = "Q1"; q1.answerData = "10"; q1.verificationStatus = "verified";
-    q2.content = "Q2"; q2.answerData = "20"; q2.verificationStatus = "verified";
+    q1.content = "Q1"; q1.answerData = R"({"options":["A","B"],"answer":0})";
+    q1.verificationStatus = "verified";
+    q2.content = "Q2"; q2.answerData = R"({"options":["A","B"],"answer":1})";
+    q2.verificationStatus = "verified";
     quiz->createQuestion(q1, nullptr);
     quiz->createQuestion(q2, nullptr);
 
@@ -254,8 +258,8 @@ void TestIntegration::quizStatsAfterRestart()
     QList<domain::Question> questions;
     QVERIFY(quiz->composeQuiz(sid, 2, &sessionId, &questions).isOk());
     QVERIFY(questions.size() == 2);
-    quiz->submitAnswer(sessionId, questions[0].id, questions[0].answerData, 5, nullptr);
-    quiz->submitAnswer(sessionId, questions[1].id, QStringLiteral("bad"), 5, nullptr);
+    quiz->submitAnswer(sessionId, questions[0].id, QStringLiteral("0"), 5, nullptr);
+    quiz->submitAnswer(sessionId, questions[1].id, QStringLiteral("0"), 5, nullptr);
 
     db->close();
     db->open(tmp.path() + "/stats-restart.db");

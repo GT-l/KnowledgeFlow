@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QComboBox>
+#include <QLabel>
 #include <QPushButton>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -36,6 +37,9 @@ private slots:
     void mergeCombinesEvidenceAndMarksSource();
     void mergeIntoDescendantRejected();
     void archiveIsProtectedAndHiddenFromTree();
+    void editArchivedRejectedKeepsArchivedStatus();
+    void confirmKeepsAlgorithmScoreAndConfidence();
+    void knowledgePageSeparatesConfidenceFromManualConfirmation();
     void parentChildClassificationPersists();
     void selfAndCycleParentRejected();
     void crossSubjectParentRejected();
@@ -65,7 +69,7 @@ void TestKnowledge::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/knowledge-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 4);
+    QCOMPARE(m_db->schemaVersion(), 5);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_service = std::make_unique<application::KnowledgeService>(*m_db);
     m_repo = std::make_unique<infra::KnowledgeRepository>(*m_db);
@@ -464,6 +468,122 @@ void TestKnowledge::knowledgePageRendersAndConfirms()
     domain::KnowledgeNode node;
     QVERIFY(m_service->find(id, &node).isOk());
     QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Confirmed);
+}
+
+void TestKnowledge::editArchivedRejectedKeepsArchivedStatus()
+{
+    const qint64 subject = newSubject(QStringLiteral("归档后编辑主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("归档后编辑"),
+                                      {QStringLiteral("old")}, QStringLiteral("归档证据"));
+    QVERIFY(id > 0);
+    QVERIFY(m_service->archive(id).isOk());
+
+    // 已归档的知识点不得编辑（否则「编辑一次」就静默撤销归档）
+    const domain::AppError err =
+        m_service->edit(id, QStringLiteral("改名尝试"), QStringLiteral("新简介"),
+                        QStringLiteral("新内容"), 5, 60, 3);
+    QCOMPARE(err.code(), domain::ErrorCode::InvalidArgument);
+
+    // 状态与内容都不得被改写
+    domain::KnowledgeNode node;
+    QVERIFY(m_service->find(id, &node).isOk());
+    QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Archived);
+    QCOMPARE(node.name, QStringLiteral("归档后编辑"));
+    QCOMPARE(node.description, QStringLiteral("系统整理摘要：归档后编辑"));
+    QCOMPARE(node.difficulty, 2);
+    QCOMPARE(node.estimatedMinutes, 20);
+    QCOMPARE(node.importance, 2);
+}
+
+void TestKnowledge::confirmKeepsAlgorithmScoreAndConfidence()
+{
+    const qint64 subject = newSubject(QStringLiteral("确认不改算法分主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("算法评分保持"),
+                                      {QStringLiteral("kw")}, QStringLiteral("算法证据"));
+    QVERIFY(id > 0);
+
+    domain::KnowledgeNode before;
+    QVERIFY(m_service->find(id, &before).isOk());
+    QCOMPARE(before.score, 0.5);
+    QCOMPARE(before.confidence, 0.4);
+    QVERIFY(before.reviewedAt.isEmpty());
+
+    QVERIFY(m_service->confirm(id).isOk());
+
+    // 人工确认只改审核状态与来源标记，算法评分必须原样保留
+    domain::KnowledgeNode after;
+    QVERIFY(m_service->find(id, &after).isOk());
+    QCOMPARE(after.reviewStatus, domain::KnowledgeReviewStatus::Confirmed);
+    QCOMPARE(after.sourceType, QStringLiteral("user"));
+    QCOMPARE(after.score, before.score);
+    QCOMPARE(after.confidence, before.confidence);
+    QVERIFY2(after.confidence != 1.0, "人工确认不得把算法置信度改成 1");
+
+    // 人工审核痕迹必须落库
+    QVERIFY2(!after.reviewedAt.isEmpty(), "reviewed_at 必须记录人工确认时间");
+    QCOMPARE(after.reviewedBy, QStringLiteral("user"));
+}
+
+void TestKnowledge::knowledgePageSeparatesConfidenceFromManualConfirmation()
+{
+    const qint64 subject = newSubject(QStringLiteral("UI 置信度主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("UI 置信度候选"), {},
+                                      QStringLiteral("证据"));
+    QVERIFY(id > 0);
+
+    presentation::MainWindow win(m_subjects.get(), m_service.get());
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));
+    QVERIFY(combo != nullptr);
+    const int subjectIndex = combo->findData(subject);
+    QVERIFY(subjectIndex >= 0);
+    combo->setCurrentIndex(subjectIndex);
+
+    QTreeWidget *tree = win.findChild<QTreeWidget *>(QStringLiteral("knowledgeTree"));
+    QVERIFY(tree != nullptr);
+    QTreeWidgetItem *item = tree->topLevelItem(0);
+    QVERIFY(item != nullptr);
+    tree->setCurrentItem(item);
+
+    QLabel *status = win.findChild<QLabel *>(QStringLiteral("knowledgeStatus"));
+    QVERIFY(status != nullptr);
+    QVERIFY(status->text().contains(QStringLiteral("算法置信度 0.40")));
+    QVERIFY2(!status->text().contains(QStringLiteral("人工已确认")),
+             "未确认前不得显示人工已确认");
+
+    QPushButton *confirmBtn = nullptr;
+    for (QPushButton *b : win.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("确认候选"))
+            confirmBtn = b;
+    QVERIFY(confirmBtn != nullptr);
+    QTest::mouseClick(confirmBtn, Qt::LeftButton);
+
+    const QString text = status->text();
+    QVERIFY2(text.contains(QStringLiteral("人工已确认")),
+             "人工确认必须单独显示，不得混入算法置信度");
+    QVERIFY2(text.contains(QStringLiteral("算法置信度 0.40")),
+             "算法置信度必须保持算法真实值");
+    QVERIFY2(!text.contains(QStringLiteral("置信度 1.00")),
+             "人工确认不得渲染成算法置信度 1.00");
+
+    // 两行分别显示：算法置信度行不含「人工已确认」，反之亦然
+    QString confidenceLine;
+    QString reviewedLine;
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    for (const QString &line : lines)
+    {
+        if (line.contains(QStringLiteral("算法置信度")))
+            confidenceLine = line;
+        if (line.contains(QStringLiteral("人工已确认")))
+            reviewedLine = line;
+    }
+    QVERIFY(!confidenceLine.isEmpty());
+    QVERIFY(!reviewedLine.isEmpty());
+    QVERIFY(!confidenceLine.contains(QStringLiteral("人工已确认")));
+    QVERIFY(!reviewedLine.contains(QStringLiteral("算法置信度")));
 }
 
 QTEST_MAIN(TestKnowledge)

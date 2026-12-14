@@ -103,7 +103,7 @@ inline TaskStatus taskStatusFromString(const QString &text)
  *  - startDate / endDate 或学习天数
  *  - dailyMinutes：每日可用分钟数
  *  - reviewRatio：每日复习时间比例（默认 0.3）
- *  - allowedWeekdays：每周学习日（0=周日 … 6=周六；默认周一至周五）
+ *  - allowedWeekdays：每周学习日（按 Qt::dayOfWeek：1=周一 … 7=周日；默认周一至周五）
  *  - allowWeekend：是否允许周末学习（覆盖 allowedWeekdays 中的 Sat/Sun）
  *  - maxNewPerDay：每日新知识点上限（0=不限制）
  */
@@ -115,7 +115,7 @@ struct PlanConfig
     int days = 0;           ///< 学习天数（startDate + days - 1 = endDate）
     int dailyMinutes = 45;
     double reviewRatio = 0.3;
-    QList<int> allowedWeekdays; ///< 默认 [1,2,3,4,5]（周一至周五）
+    QList<int> allowedWeekdays; ///< 默认 [1,2,3,4,5]（周一至周五，Qt::dayOfWeek 取值）
     bool allowWeekend = false;
     int maxNewPerDay = 0;        ///< 0 = 不限制
 
@@ -152,6 +152,10 @@ struct StudyPlan
     double reviewRatio = 0.3;
     PlanStatus status = PlanStatus::Active;
     QString createdAt;
+    // ---- 用户设置（schema v5 起持久化，重新生成计划时必须读回，禁止硬编码覆盖）----
+    QList<int> allowedWeekdays;  ///< 每周学习日（Qt::dayOfWeek：1=周一 … 7=周日；默认周一至周五）
+    bool allowWeekend = false;   ///< 是否允许周末学习
+    int maxNewPerDay = 0;        ///< 每日新知识点上限（0=不限制）
 };
 
 /**
@@ -166,10 +170,11 @@ struct PlanGenerationResult
     qint64 planId = 0;
     QList<DailyTask> tasks;
     int totalKnowledgePoints = 0;
-    int scheduledCount = 0;         ///< 成功分配的新知识任务数
-    int skippedCount = 0;           ///< 因容量限制未能分配的知识点数
+    int scheduledCount = 0;         ///< 本次成功分配的新知识任务数
+    int skippedCount = 0;           ///< 本次因容量限制未能分配的知识点数（恒 >= 0）
     int extendedDays = 0;           ///< 预计需要延长的天数
     int dailyMinutesNeeded = 0;     ///< 若不延长则需要的每日分钟数
+    int preservedCompletedCount = 0; ///< 重新生成时保留下来的已完成任务数
     QList<QDate> overloadedDates;   ///< 超载日期列表
     bool hasOverload = false;
     QString errorMessage;           ///< 无知识点等提示

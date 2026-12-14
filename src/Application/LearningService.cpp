@@ -8,7 +8,7 @@ namespace application
 {
 
 LearningService::LearningService(infra::Database &db)
-    : m_planRepo(db), m_recordRepo(db)
+    : m_db(db), m_planRepo(db), m_recordRepo(db)
 {
 }
 
@@ -91,21 +91,58 @@ domain::AppError LearningService::completeTask(qint64 taskId, int durationSecond
 
 domain::AppError LearningService::abandonTask(qint64 taskId)
 {
-    QList<domain::StudyRecord> records;
-    domain::AppError err = m_recordRepo.listByTask(taskId, &records);
+    // 1. 先读取任务状态：已完成的任务不得回退，也不得删除学习记录。
+    domain::DailyTask task;
+    domain::AppError err = m_planRepo.findTask(taskId, &task);
     if (!err.isOk()) return err;
 
-    // 删除未完成的 records
+    if (task.status == domain::TaskStatus::Completed)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("completed task cannot be abandoned"));
+    }
+    if (task.status == domain::TaskStatus::Skipped)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("skipped task cannot be abandoned"));
+    }
+
+    // 2. 状态变更与记录删除必须在**同一事务**（同一连接）内完成：
+    //    任一步失败即整体回滚，不允许出现「记录删了但状态没改」的中间态。
+    infra::DbTransaction tx(m_db.connection());
+    if (!tx.isActive())
+    {
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("cannot begin transaction for abandon task"));
+    }
+
+    QList<domain::StudyRecord> records;
+    err = m_recordRepo.listByTask(taskId, &records);
+    if (!err.isOk()) return err;
+
+    // 删除未完成的 records；删除失败必须向上返回（不得吞掉错误码）。
     for (const domain::StudyRecord &r : records)
     {
         if (r.completedAt.isEmpty())
         {
-            m_recordRepo.abandonRecord(r.id); // 忽略单个失败，继续处理
+            err = m_recordRepo.abandonRecord(r.id);
+            if (!err.isOk()) return err;
         }
     }
 
-    // 任务状态回退（从 in_progress → pending；如果已经是 completed 则不回退）
-    return m_planRepo.updateTaskStatus(taskId, domain::TaskStatus::Pending);
+    // 3. 只有 in_progress → pending；pending 本身就是幂等无操作。
+    if (task.status == domain::TaskStatus::InProgress)
+    {
+        err = m_planRepo.updateTaskStatus(taskId, domain::TaskStatus::Pending);
+        if (!err.isOk()) return err;
+    }
+
+    if (!tx.commit())
+    {
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("abandon task commit failed"));
+    }
+    return domain::AppError::ok();
 }
 
 domain::AppError LearningService::todayTasks(qint64 planId,

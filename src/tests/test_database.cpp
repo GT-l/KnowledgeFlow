@@ -30,7 +30,9 @@ private slots:
     void newerSchemaVersionRejected();
     void v2ColumnsCarryAlgorithmMetadata();
     void v3ColumnsCarryTreeMetadata();
-    void v1DatabaseIsUpgradedToV4();
+    void v5ColumnsCarryPlanSettingsAndReviewMarks();
+    void v1DatabaseIsUpgradedToV5();
+    void v4DatabaseIsUpgradedToV5();
 
 private:
     QString dbPath() { return m_dir.path() + QStringLiteral("/test-%1.db").arg(m_seq++); }
@@ -44,7 +46,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 4);
+    QCOMPARE(db.schemaVersion(), 5);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -251,17 +253,50 @@ void TestDatabase::v3ColumnsCarryTreeMetadata()
     QVERIFY(columns.contains(QStringLiteral("merged_into_id")));
 }
 
-void TestDatabase::v1DatabaseIsUpgradedToV4()
+void TestDatabase::v5ColumnsCarryPlanSettingsAndReviewMarks()
+{
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+
+    QStringList planColumns;
+    QSqlQuery p(db.connection());
+    p.prepare(QStringLiteral("SELECT name FROM pragma_table_info('study_plans')"));
+    QVERIFY(p.exec());
+    while (p.next())
+        planColumns.append(p.value(0).toString());
+    for (const QString &column : {QStringLiteral("allowed_weekdays"),
+                                  QStringLiteral("allow_weekend"),
+                                  QStringLiteral("max_new_per_day")})
+    {
+        QVERIFY2(planColumns.contains(column), qPrintable(column));
+    }
+
+    QStringList pointColumns;
+    QSqlQuery k(db.connection());
+    k.prepare(QStringLiteral("SELECT name FROM pragma_table_info('knowledge_points')"));
+    QVERIFY(k.exec());
+    while (k.next())
+        pointColumns.append(k.value(0).toString());
+    QVERIFY(pointColumns.contains(QStringLiteral("reviewed_at")));
+    QVERIFY(pointColumns.contains(QStringLiteral("reviewed_by")));
+}
+
+void TestDatabase::v1DatabaseIsUpgradedToV5()
 {
     const QString path = dbPath();
     {
         infra::Database db;
         QVERIFY(db.open(path).isOk());
-        // 把库「降级」成 v1 形态：删掉 A07/A08 新增列并把 user_version 改回 1
+        // 把库「降级」成 v1 形态：删掉 A07/A08 及 FIX-01 新增列并把 user_version 改回 1
         QSqlQuery q(db.connection());
         for (const QString &statement : {
                  QStringLiteral("DROP TABLE knowledge_duplicates"),
                  QStringLiteral("DROP INDEX idx_kp_order"),
+                 QStringLiteral("ALTER TABLE study_plans DROP COLUMN max_new_per_day"),
+                 QStringLiteral("ALTER TABLE study_plans DROP COLUMN allow_weekend"),
+                 QStringLiteral("ALTER TABLE study_plans DROP COLUMN allowed_weekdays"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN reviewed_by"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN reviewed_at"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN merged_into_id"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN sort_order"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN keywords"),
@@ -281,7 +316,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV4()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 4);
+    QCOMPARE(upgraded.schemaVersion(), 5);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -301,6 +336,84 @@ void TestDatabase::v1DatabaseIsUpgradedToV4()
         "VALUES (:s,'升级验证','tfidf','1.0.0',0.5,0.4,'auto','t','t')"));
     q.bindValue(QStringLiteral(":s"), subjectId);
     QVERIFY2(q.exec(), qPrintable(q.lastError().text()));
+}
+
+void TestDatabase::v4DatabaseIsUpgradedToV5()
+{
+    const QString path = dbPath();
+    qint64 subjectId = 0;
+    {
+        infra::Database db;
+        QVERIFY(db.open(path).isOk());
+        infra::SubjectRepository repo(db);
+        QVERIFY(repo.create(QStringLiteral("升级验证主题"), QString(), QString(), &subjectId)
+                    .isOk());
+
+        QSqlQuery q(db.connection());
+        // 旧版本数据：一个知识点 + 一个学习计划
+        q.prepare(QStringLiteral(
+            "INSERT INTO knowledge_points (subject_id,name,description,content,difficulty,"
+            "estimated_minutes,importance,review_status,keywords,algorithm,algorithm_version,"
+            "score,confidence,source_type,sort_order,created_at,updated_at) "
+            "VALUES (:s,'旧知识点','旧描述','',2,20,2,'confirmed','kw','tfidf','1.0.0',"
+            "0.5,0.4,'auto',0,'t','t')"));
+        q.bindValue(QStringLiteral(":s"), subjectId);
+        QVERIFY2(q.exec(), qPrintable(q.lastError().text()));
+
+        q.prepare(QStringLiteral(
+            "INSERT INTO study_plans (subject_id,start_date,end_date,daily_minutes,review_ratio,"
+            "status,created_at) "
+            "VALUES (:s,'2026-12-15','2026-12-19',45,0.3,'active','t')"));
+        q.bindValue(QStringLiteral(":s"), subjectId);
+        QVERIFY2(q.exec(), qPrintable(q.lastError().text()));
+
+        // 降级成 v4 形态：删掉 v5 新增列并把 user_version 改回 4
+        for (const QString &statement : {
+                 QStringLiteral("ALTER TABLE study_plans DROP COLUMN max_new_per_day"),
+                 QStringLiteral("ALTER TABLE study_plans DROP COLUMN allow_weekend"),
+                 QStringLiteral("ALTER TABLE study_plans DROP COLUMN allowed_weekdays"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN reviewed_by"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN reviewed_at"),
+                 QStringLiteral("PRAGMA user_version = 4")})
+        {
+            QVERIFY2(q.exec(statement), qPrintable(statement));
+        }
+    }
+
+    infra::Database upgraded;
+    const domain::AppError err = upgraded.open(path);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QCOMPARE(upgraded.schemaVersion(), 5);
+
+    QSqlQuery q(upgraded.connection());
+    // 旧数据必须完整保留
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT name,score,confidence FROM knowledge_points WHERE id=1")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toString(), QStringLiteral("旧知识点"));
+    QCOMPARE(q.value(1).toDouble(), 0.5);
+    QCOMPARE(q.value(2).toDouble(), 0.4);
+
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT start_date,end_date,daily_minutes FROM study_plans WHERE id=1")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toString(), QStringLiteral("2026-12-15"));
+    QCOMPARE(q.value(1).toString(), QStringLiteral("2026-12-19"));
+    QCOMPARE(q.value(2).toInt(), 45);
+
+    // 新列必须存在且带默认值
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT allowed_weekdays,allow_weekend,max_new_per_day FROM study_plans WHERE id=1")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toString(), QStringLiteral("1,2,3,4,5"));
+    QCOMPARE(q.value(1).toInt(), 0);
+    QCOMPARE(q.value(2).toInt(), 0);
+
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT reviewed_at,reviewed_by FROM knowledge_points WHERE id=1")));
+    QVERIFY(q.next());
+    QVERIFY(q.value(0).toString().isEmpty());
+    QVERIFY(q.value(1).toString().isEmpty());
 }
 
 QTEST_MAIN(TestDatabase)

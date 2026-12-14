@@ -37,6 +37,8 @@ private slots:
     void completeSetsCompletedAndDuration();
     void completeWithoutStartCreatesPendingRecord();
     void abandonDeletesPendingRecord();
+    void abandonCompletedTaskRejectedKeepsRecord();
+    void abandonPendingTaskIsIdempotentNoOp();
     void doubleStartRejected();
     void completedTaskCannotStart();
     void negativeDurationRejected();      // complete 时自动 max(0, d)
@@ -69,7 +71,7 @@ void TestLearning::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/learn-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 4);
+    QCOMPARE(m_db->schemaVersion(), 5);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);
     m_planner = std::make_unique<application::StudyPlanService>(*m_db);
@@ -188,6 +190,51 @@ void TestLearning::abandonDeletesPendingRecord()
     // 任务状态回退
     QList<domain::DailyTask> tasks;
     m_planner->listTasks(f.planId, &tasks);
+    for (const domain::DailyTask &t : tasks)
+        if (t.id == f.taskId)
+        {
+            QCOMPARE(t.status, domain::TaskStatus::Pending);
+            break;
+        }
+}
+
+void TestLearning::abandonCompletedTaskRejectedKeepsRecord()
+{
+    LearningFixture f = setup();
+    QVERIFY(f.taskId > 0);
+    QVERIFY(m_service->startTask(f.taskId, nullptr).isOk());
+    QVERIFY(m_service->completeTask(f.taskId, 90, QStringLiteral("已完成")).isOk());
+
+    // 已完成任务不得被 abandon 回退：必须报错，且不删记录、不改状态。
+    const domain::AppError err = m_service->abandonTask(f.taskId);
+    QCOMPARE(err.code(), domain::ErrorCode::InvalidArgument);
+
+    QList<domain::DailyTask> tasks;
+    QVERIFY(m_planner->listTasks(f.planId, &tasks).isOk());
+    for (const domain::DailyTask &t : tasks)
+        if (t.id == f.taskId)
+        {
+            QCOMPARE(t.status, domain::TaskStatus::Completed);
+            break;
+        }
+
+    // 学习记录必须仍在
+    QList<domain::StudyRecord> records;
+    QVERIFY(m_service->recordsByTask(f.taskId, &records).isOk());
+    QCOMPARE(records.size(), 1);
+    QVERIFY(!records.first().completedAt.isEmpty());
+}
+
+void TestLearning::abandonPendingTaskIsIdempotentNoOp()
+{
+    LearningFixture f = setup();
+    QVERIFY(f.taskId > 0);
+
+    // pending 任务没有进行中的学习：放弃是幂等无操作，不得报错、不得改状态。
+    QVERIFY(m_service->abandonTask(f.taskId).isOk());
+
+    QList<domain::DailyTask> tasks;
+    QVERIFY(m_planner->listTasks(f.planId, &tasks).isOk());
     for (const domain::DailyTask &t : tasks)
         if (t.id == f.taskId)
         {

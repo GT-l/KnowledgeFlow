@@ -3,6 +3,8 @@
 #include <QDate>
 #include <QSet>
 
+#include <cmath>
+
 namespace kf
 {
 namespace application
@@ -81,15 +83,17 @@ domain::AppError StudyPlanService::regenerate(qint64 planId,
     err = m_repo.deleteIncompleteTasks(planId);
     if (!err.isOk()) return err;
 
-    // 3. 构建新配置（从现有计划）
+    // 3. 构建新配置：**从既有计划读回用户设置**，绝不硬编码覆盖
+    //    （旧实现写死 {1..5} / allowWeekend=false，用户的周末/工作日设置直接丢失）。
     domain::PlanConfig config;
     config.subjectId = plan.subjectId;
     config.startDate = plan.startDate;
     config.endDate = plan.endDate;
     config.dailyMinutes = plan.dailyMinutes;
     config.reviewRatio = plan.reviewRatio;
-    config.allowedWeekdays = {1, 2, 3, 4, 5}; // 重新生成默认工作日
-    config.allowWeekend = false;
+    config.allowedWeekdays = plan.allowedWeekdays;
+    config.allowWeekend = plan.allowWeekend;
+    config.maxNewPerDay = plan.maxNewPerDay;
 
     // 4. 查询知识点
     int totalConfirmed = 0;
@@ -153,19 +157,30 @@ domain::AppError StudyPlanService::buildTasks(
     domain::PlanGenerationResult *out)
 {
     QList<QDate> dates = config.resolvedDates();
+
+    // 计划内去重：本计划内已有 completed 任务的知识点不再重复排课
+    // （保留已完成任务的同时，不允许同一知识点出现第二条任务）。
+    QList<qint64> completedKnowledgeIds;
+    domain::AppError err = m_repo.listCompletedKnowledgeIds(planId, &completedKnowledgeIds);
+    if (!err.isOk()) return err;
+    const QSet<qint64> completedSet(completedKnowledgeIds.begin(), completedKnowledgeIds.end());
+
     if (out)
     {
         out->planId = planId;
         out->totalKnowledgePoints = totalConfirmed;
+        out->preservedCompletedCount = completedKnowledgeIds.size();
     }
 
     const double newRatio = 1.0 - config.reviewRatio;
     const int dailyNewMinutes = qMax(1, static_cast<int>(config.dailyMinutes * newRatio));
 
-    // 构建待分配知识点队列（按 importance/score 已排序）
+    // 构建待分配知识点队列（按 importance/score 已排序；排除已完成任务的知识点）
     QList<domain::DailyTask> pending;
     for (const domain::KnowledgeNode &k : knowledge)
     {
+        if (completedSet.contains(k.id))
+            continue;
         domain::DailyTask t;
         t.taskType = domain::TaskType::New;
         t.knowledgeId = k.id;
@@ -239,30 +254,48 @@ domain::AppError StudyPlanService::buildTasks(
     }
 
     // 持久化
-    domain::AppError err = m_repo.addTasks(planId, allTasks);
+    err = m_repo.addTasks(planId, allTasks);
     if (!err.isOk()) return err;
 
-    // 从数据库取回带完整 ID 的任务列表
+    // 本次新建任务数（不含保留下来的 completed 任务）
+    const int newTaskCount = allTasks.size();
+
+    // 从数据库取回带完整 ID 的任务列表（含保留下来的 completed 任务）
     QList<domain::DailyTask> persisted;
     err = m_repo.listTasks(planId, &persisted);
     if (!err.isOk()) return err;
+
+    // 本次未安排数 = 待分配队列 - 本次新建任务数（恒 >= 0，不会出现负数）
+    const int skipped = qMax(0, pending.size());
 
     // 回填结果
     if (out)
     {
         out->tasks = persisted;
-        out->scheduledCount = persisted.size();
-        out->skippedCount = totalConfirmed - persisted.size();
+        out->scheduledCount = newTaskCount;
+        out->skippedCount = skipped;
         out->hasOverload = !overloaded.isEmpty();
         out->overloadedDates = overloaded.values();
+        out->extendedDays = 0;
+        out->dailyMinutesNeeded = 0;
 
-        // 计算延长天数
-        if (out->skippedCount > 0 && !persisted.isEmpty())
+        if (skipped > 0)
         {
-            double ratio = static_cast<double>(totalConfirmed) / persisted.size();
-            out->extendedDays = static_cast<int>(
-                (totalConfirmed - persisted.size()) / ratio);
-            out->extendedDays = qMax(1, out->extendedDays);
+            const int studyDays = qMax(1, dates.size());
+            // 预计延长天数：以本次新建任务数推导每日可安排数量，向上取整。
+            const int dailyCapacity =
+                qMax(1, (newTaskCount + studyDays - 1) / studyDays);
+            out->extendedDays = qMax(1, (skipped + dailyCapacity - 1) / dailyCapacity);
+
+            // 若不延长计划，则需要的每日分钟数：把未安排知识点摊到现有学习日上，
+            // 再按复习比例反推每日总时长。
+            int pendingMinutes = 0;
+            for (const domain::DailyTask &t : pending)
+                pendingMinutes += t.estimatedMinutes;
+            const int dailyNewNeeded = (pendingMinutes + studyDays - 1) / studyDays;
+            const int dailyTotalNeeded = static_cast<int>(
+                std::ceil(static_cast<double>(dailyNewNeeded) / qMax(0.01, newRatio)));
+            out->dailyMinutesNeeded = qMax(config.dailyMinutes, dailyTotalNeeded);
         }
     }
 

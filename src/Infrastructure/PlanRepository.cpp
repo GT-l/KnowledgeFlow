@@ -17,6 +17,41 @@ using domain::planStatusToString;
 using domain::planStatusFromString;
 using domain::knowledgeReviewStatusFromString;
 
+namespace
+{
+
+/// 每周学习日 → 落库文本（逗号分隔）。空列表按默认周一至周五落库，
+/// 与 PlanConfig::resolvedDates() 的默认保持一致。
+QString weekdayListToText(const QList<int> &weekdays)
+{
+    QList<int> effective = weekdays;
+    if (effective.isEmpty())
+        effective = {1, 2, 3, 4, 5};
+    QStringList parts;
+    for (int day : effective)
+        parts.append(QString::number(day));
+    return parts.join(QLatin1Char(','));
+}
+
+/// 落库文本 → 每周学习日；无法解析时回落到默认周一至周五。
+QList<int> weekdayListFromText(const QString &text)
+{
+    QList<int> days;
+    const QStringList parts = text.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString &part : parts)
+    {
+        bool ok = false;
+        const int day = part.trimmed().toInt(&ok);
+        if (ok && day >= 1 && day <= 7)
+            days.append(day);
+    }
+    if (days.isEmpty())
+        days = {1, 2, 3, 4, 5};
+    return days;
+}
+
+} // namespace
+
 PlanRepository::PlanRepository(Database &db) : m_db(db)
 {
 }
@@ -35,15 +70,21 @@ AppError PlanRepository::createPlan(const domain::PlanConfig &config, qint64 *ou
                         QStringLiteral("no valid study dates in config"));
 
     QSqlQuery q(m_db.connection());
+    // 用户设置一并落库（schema v5 起）：没有这三个列，用户的每周学习日 /
+    // 是否允许周末 / 每日新知识点上限在第一次生成后就永久丢失。
     q.prepare(R"(INSERT INTO study_plans
-        (subject_id, start_date, end_date, daily_minutes, review_ratio, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?))");
+        (subject_id, start_date, end_date, daily_minutes, review_ratio, status,
+         allowed_weekdays, allow_weekend, max_new_per_day, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?))");
     q.addBindValue(config.subjectId);
     q.addBindValue(dates.first().toString(Qt::ISODate));
     q.addBindValue(dates.last().toString(Qt::ISODate));
     q.addBindValue(config.dailyMinutes);
     q.addBindValue(config.reviewRatio);
     q.addBindValue(QStringLiteral("active"));
+    q.addBindValue(weekdayListToText(config.allowedWeekdays));
+    q.addBindValue(config.allowWeekend ? 1 : 0);
+    q.addBindValue(qMax(0, config.maxNewPerDay));
     q.addBindValue(Database::nowIsoUtc());
 
     if (!q.exec())
@@ -60,7 +101,8 @@ AppError PlanRepository::findPlan(qint64 id, domain::StudyPlan *out)
 {
     QSqlQuery q(m_db.connection());
     q.prepare(R"(SELECT id, subject_id, start_date, end_date, daily_minutes,
-                        review_ratio, status, created_at
+                        review_ratio, status, allowed_weekdays, allow_weekend,
+                        max_new_per_day, created_at
                  FROM study_plans WHERE id = ?)");
     q.addBindValue(id);
     if (!q.exec() || !q.next())
@@ -77,7 +119,10 @@ AppError PlanRepository::findPlan(qint64 id, domain::StudyPlan *out)
         out->dailyMinutes = q.value(4).toInt();
         out->reviewRatio = q.value(5).toDouble();
         out->status = planStatusFromString(q.value(6).toString());
-        out->createdAt = q.value(7).toString();
+        out->allowedWeekdays = weekdayListFromText(q.value(7).toString());
+        out->allowWeekend = q.value(8).toInt() != 0;
+        out->maxNewPerDay = q.value(9).toInt();
+        out->createdAt = q.value(10).toString();
     }
     return AppError::ok();
 }
@@ -88,7 +133,8 @@ AppError PlanRepository::listPlansBySubject(qint64 subjectId,
     if (out) out->clear();
     QSqlQuery q(m_db.connection());
     q.prepare(R"(SELECT id, subject_id, start_date, end_date, daily_minutes,
-                        review_ratio, status, created_at
+                        review_ratio, status, allowed_weekdays, allow_weekend,
+                        max_new_per_day, created_at
                  FROM study_plans
                  WHERE subject_id = ?
                  ORDER BY created_at DESC)");
@@ -111,7 +157,10 @@ AppError PlanRepository::listPlansBySubject(qint64 subjectId,
             p.dailyMinutes = q.value(4).toInt();
             p.reviewRatio = q.value(5).toDouble();
             p.status = planStatusFromString(q.value(6).toString());
-            p.createdAt = q.value(7).toString();
+            p.allowedWeekdays = weekdayListFromText(q.value(7).toString());
+            p.allowWeekend = q.value(8).toInt() != 0;
+            p.maxNewPerDay = q.value(9).toInt();
+            p.createdAt = q.value(10).toString();
             out->append(p);
         }
     }
@@ -356,6 +405,28 @@ AppError PlanRepository::deleteIncompleteTasks(qint64 planId)
     {
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("delete incomplete tasks commit failed"));
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::listCompletedKnowledgeIds(qint64 planId, QList<qint64> *out)
+{
+    if (out) out->clear();
+    QSqlQuery q(m_db.connection());
+    // 计划内去重依据：只统计本计划内**已完成**任务涉及的知识点。
+    q.prepare(R"(SELECT DISTINCT knowledge_id FROM daily_tasks
+                 WHERE plan_id = ? AND status = 'completed' AND knowledge_id IS NOT NULL)");
+    q.addBindValue(planId);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("list completed knowledge ids failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (out)
+    {
+        while (q.next())
+            out->append(q.value(0).toLongLong());
     }
     return AppError::ok();
 }

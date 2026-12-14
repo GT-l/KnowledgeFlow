@@ -1,5 +1,11 @@
 #include "QuizService.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
+#include <QSet>
 #include <QUuid>
 
 namespace kf
@@ -7,13 +13,103 @@ namespace kf
 namespace application
 {
 
+namespace
+{
+
+/// 审核状态归一：空 → draft；非法词表值 → InvalidArgument。
+/// **不**自动升级为 verified：只有显式传入 verified 才算已审核（F-01）。
+domain::AppError normalizeVerificationStatus(domain::Question &question)
+{
+    domain::VerificationStatus status = domain::VerificationStatus::Draft;
+    if (!domain::verificationStatusNormalize(question.verificationStatus, &status))
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("invalid verification_status: %1")
+                                    .arg(question.verificationStatus));
+    }
+    question.verificationStatus = domain::verificationStatusToString(status);
+    return domain::AppError::ok();
+}
+
+/// 文本规范化（填空题比较用）：折叠内部空白 + 去首尾空白 + 忽略大小写。
+QString normalizeText(const QString &text)
+{
+    return text.simplified().toLower();
+}
+
+/// 解析单个选项下标；非法返回 false。
+bool parseIndex(const QString &text, int *out)
+{
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    bool ok = false;
+    const int value = trimmed.toInt(&ok);
+    if (!ok || value < 0)
+        return false;
+    if (out)
+        *out = value;
+    return true;
+}
+
+/// 解析布尔作答：true/false、1/0、是/否（忽略大小写）。
+bool parseBool(const QString &text, bool *out)
+{
+    const QString value = text.trimmed().toLower();
+    if (value == QStringLiteral("true") || value == QStringLiteral("1")
+        || value == QStringLiteral("是"))
+    {
+        if (out)
+            *out = true;
+        return true;
+    }
+    if (value == QStringLiteral("false") || value == QStringLiteral("0")
+        || value == QStringLiteral("否"))
+    {
+        if (out)
+            *out = false;
+        return true;
+    }
+    return false;
+}
+
+/// 读取 JSON 里的整数下标；非整数返回 false。
+bool readIndex(const QJsonValue &value, int *out)
+{
+    if (!value.isDouble())
+        return false;
+    const double raw = value.toDouble(-1.0);
+    const int index = static_cast<int>(raw);
+    if (qAbs(raw - static_cast<double>(index)) > 1e-9)
+        return false;
+    if (out)
+        *out = index;
+    return true;
+}
+
+domain::AppError parseError(const QString &detail)
+{
+    return domain::AppError(domain::ErrorCode::ParseError, detail);
+}
+
+domain::AppError invalidAnswer(const QString &detail)
+{
+    return domain::AppError(domain::ErrorCode::InvalidArgument, detail);
+}
+
+} // namespace
+
 QuizService::QuizService(infra::Database &db) : m_repo(db)
 {
 }
 
 domain::AppError QuizService::createQuestion(const domain::Question &q, qint64 *outId)
 {
-    return m_repo.createQuestion(q, outId);
+    domain::Question normalized = q;
+    const domain::AppError err = normalizeVerificationStatus(normalized);
+    if (!err.isOk())
+        return err;
+    return m_repo.createQuestion(normalized, outId);
 }
 
 domain::AppError QuizService::findQuestion(qint64 id, domain::Question *out)
@@ -23,7 +119,11 @@ domain::AppError QuizService::findQuestion(qint64 id, domain::Question *out)
 
 domain::AppError QuizService::updateQuestion(qint64 id, const domain::Question &q)
 {
-    return m_repo.updateQuestion(id, q);
+    domain::Question normalized = q;
+    const domain::AppError err = normalizeVerificationStatus(normalized);
+    if (!err.isOk())
+        return err;
+    return m_repo.updateQuestion(id, normalized);
 }
 
 domain::AppError QuizService::deleteQuestion(qint64 id)
@@ -59,23 +159,121 @@ domain::AppError QuizService::composeQuiz(qint64 subjectId, int questionCount,
     return domain::AppError::ok();
 }
 
-bool QuizService::checkAnswer(const domain::Question &q, const QString &userAnswer)
+domain::AppError QuizService::checkAnswer(const domain::Question &q, const QString &userAnswer,
+                                           bool *outCorrect)
 {
-    // 简化评分：直接字符串比较（answerData 可能是 JSON 或简单值）
-    // 后续可以引入 QJsonDocument 做结构化比较
-    if (q.questionType == domain::QuestionType::Multiple)
+    if (outCorrect)
+        *outCorrect = false;
+
+    // answerData 是 JSON 契约：解析失败必须报错，**不得**退化成「判错」
+    // （数据问题伪装成学生答错会让正确率统计全部失真）。
+    QJsonParseError jsonError{};
+    const QJsonDocument doc = QJsonDocument::fromJson(q.answerData.toUtf8(), &jsonError);
+    if (jsonError.error != QJsonParseError::NoError)
     {
-        // 多选：集合比较
-        QStringList correct = q.answerData.split(',', Qt::SkipEmptyParts);
-        QStringList user = userAnswer.split(',', Qt::SkipEmptyParts);
-        if (correct.size() != user.size()) return false;
-        for (const QString &c : correct)
-            if (!user.contains(c)) return false;
-        return true;
+        return parseError(QStringLiteral("answer_data is not valid JSON: %1")
+                              .arg(jsonError.errorString()));
     }
-    // Single / TrueFalse / FillBlank: 大小写不敏感比较
-    return q.answerData.trimmed().compare(userAnswer.trimmed(),
-                                          Qt::CaseInsensitive) == 0;
+    if (!doc.isObject())
+    {
+        return parseError(QStringLiteral("answer_data must be a JSON object"));
+    }
+    const QJsonObject object = doc.object();
+    if (!object.contains(QStringLiteral("answer")))
+    {
+        return parseError(QStringLiteral("answer_data misses the 'answer' field"));
+    }
+    const QJsonValue answerValue = object.value(QStringLiteral("answer"));
+
+    switch (q.questionType)
+    {
+    case domain::QuestionType::Single:
+    {
+        const QJsonValue optionsValue = object.value(QStringLiteral("options"));
+        if (!optionsValue.isArray() || optionsValue.toArray().isEmpty())
+            return parseError(QStringLiteral("single question requires a non-empty options array"));
+        const int optionCount = optionsValue.toArray().size();
+
+        int correctIndex = 0;
+        if (!readIndex(answerValue, &correctIndex))
+            return parseError(QStringLiteral("single answer must be an option index"));
+        if (correctIndex < 0 || correctIndex >= optionCount)
+            return parseError(QStringLiteral("single answer index out of range"));
+
+        int userIndex = 0;
+        if (!parseIndex(userAnswer, &userIndex))
+            return invalidAnswer(QStringLiteral("user answer must be a single option index"));
+        if (userIndex < 0 || userIndex >= optionCount)
+            return invalidAnswer(QStringLiteral("user answer index out of range"));
+
+        if (outCorrect)
+            *outCorrect = (userIndex == correctIndex);
+        return domain::AppError::ok();
+    }
+    case domain::QuestionType::Multiple:
+    {
+        const QJsonValue optionsValue = object.value(QStringLiteral("options"));
+        if (!optionsValue.isArray() || optionsValue.toArray().isEmpty())
+            return parseError(QStringLiteral("multiple question requires a non-empty options array"));
+        const int optionCount = optionsValue.toArray().size();
+
+        if (!answerValue.isArray())
+            return parseError(QStringLiteral("multiple answer must be an index array"));
+        const QJsonArray answerArray = answerValue.toArray();
+        if (answerArray.isEmpty())
+            return parseError(QStringLiteral("multiple answer array must not be empty"));
+
+        QSet<int> correctIndexes;
+        for (const QJsonValue &item : answerArray)
+        {
+            int index = 0;
+            if (!readIndex(item, &index))
+                return parseError(QStringLiteral("multiple answer must contain option indexes"));
+            if (index < 0 || index >= optionCount)
+                return parseError(QStringLiteral("multiple answer index out of range"));
+            correctIndexes.insert(index);
+        }
+
+        const QStringList parts = userAnswer.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        if (parts.isEmpty())
+            return invalidAnswer(QStringLiteral("user answer must list option indexes"));
+        QSet<int> userIndexes;
+        for (const QString &part : parts)
+        {
+            int index = 0;
+            if (!parseIndex(part, &index))
+                return invalidAnswer(QStringLiteral("user answer must list option indexes"));
+            if (index < 0 || index >= optionCount)
+                return invalidAnswer(QStringLiteral("user answer index out of range"));
+            userIndexes.insert(index);
+        }
+
+        if (outCorrect)
+            *outCorrect = (userIndexes == correctIndexes);
+        return domain::AppError::ok();
+    }
+    case domain::QuestionType::TrueFalse:
+    {
+        if (!answerValue.isBool())
+            return parseError(QStringLiteral("judge answer must be a boolean"));
+        bool userValue = false;
+        if (!parseBool(userAnswer, &userValue))
+            return invalidAnswer(QStringLiteral("user answer must be true/false"));
+        if (outCorrect)
+            *outCorrect = (userValue == answerValue.toBool());
+        return domain::AppError::ok();
+    }
+    case domain::QuestionType::FillBlank:
+    {
+        if (!answerValue.isString())
+            return parseError(QStringLiteral("blank answer must be a string"));
+        if (outCorrect)
+            *outCorrect = (normalizeText(userAnswer) == normalizeText(answerValue.toString()));
+        return domain::AppError::ok();
+    }
+    }
+
+    return parseError(QStringLiteral("unsupported question type"));
 }
 
 domain::AppError QuizService::submitAnswer(const QString &sessionId, qint64 questionId,
@@ -92,12 +290,16 @@ domain::AppError QuizService::submitAnswer(const QString &sessionId, qint64 ques
     domain::AppError err = m_repo.findQuestion(questionId, &q);
     if (!err.isOk()) return err;
 
-    // 评分
+    // 评分（JSON 契约）：数据/输入异常直接返回错误，不落记录。
+    bool correct = false;
+    err = checkAnswer(q, userAnswer, &correct);
+    if (!err.isOk()) return err;
+
     domain::QuestionRecord rec;
     rec.questionId = questionId;
     rec.sessionId = sessionId;
     rec.userAnswer = userAnswer;
-    rec.isCorrect = checkAnswer(q, userAnswer);
+    rec.isCorrect = correct;
     rec.durationSeconds = qMax(0, durationSeconds);
 
     qint64 rid = 0;

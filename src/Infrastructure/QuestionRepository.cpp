@@ -12,6 +12,7 @@ namespace infra
 
 using domain::questionTypeToString;
 using domain::questionTypeFromString;
+using domain::verificationStatusToString;
 
 QuestionRepository::QuestionRepository(Database &db) : m_db(db)
 {
@@ -48,6 +49,16 @@ AppError QuestionRepository::hydrateRecord(const QSqlQuery &q, domain::QuestionR
 
 AppError QuestionRepository::createQuestion(const domain::Question &q, qint64 *outId)
 {
+    // 审核状态归一：空值 → draft（与 schema DEFAULT 一致），仓储层不发明业务语义
+    // （不再自动升级为 verified）；非法词表值直接报错，避免撞 CHECK 约束。
+    domain::VerificationStatus status = domain::VerificationStatus::Draft;
+    if (!domain::verificationStatusNormalize(q.verificationStatus, &status))
+    {
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("invalid verification_status: %1")
+                            .arg(q.verificationStatus));
+    }
+
     QSqlQuery query(m_db.connection());
     query.prepare(R"(INSERT INTO questions
         (subject_id, knowledge_id, question_type, content, answer_data,
@@ -62,8 +73,7 @@ AppError QuestionRepository::createQuestion(const domain::Question &q, qint64 *o
     query.addBindValue(q.explanation.isEmpty() ? QStringLiteral("") : q.explanation);
     query.addBindValue(q.difficulty);
     query.addBindValue(q.sourceId ? QVariant(q.sourceId) : QVariant());
-    query.addBindValue(q.verificationStatus.isEmpty()
-                        ? QStringLiteral("verified") : q.verificationStatus);
+    query.addBindValue(verificationStatusToString(status));
     query.addBindValue(Database::nowIsoUtc()); // created_at
     query.addBindValue(Database::nowIsoUtc()); // updated_at
     if (!query.exec())
@@ -88,6 +98,15 @@ AppError QuestionRepository::findQuestion(qint64 id, domain::Question *out)
 
 AppError QuestionRepository::updateQuestion(qint64 id, const domain::Question &q)
 {
+    // 同 createQuestion：绑定前归一，空状态按 draft 落库，避免撞 CHECK 约束。
+    domain::VerificationStatus status = domain::VerificationStatus::Draft;
+    if (!domain::verificationStatusNormalize(q.verificationStatus, &status))
+    {
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("invalid verification_status: %1")
+                            .arg(q.verificationStatus));
+    }
+
     QSqlQuery query(m_db.connection());
     query.prepare(R"(UPDATE questions SET knowledge_id=?, question_type=?, content=?,
                          answer_data=?, explanation=?, difficulty=?,
@@ -98,7 +117,7 @@ AppError QuestionRepository::updateQuestion(qint64 id, const domain::Question &q
     query.addBindValue(q.answerData);
     query.addBindValue(q.explanation.isEmpty() ? QStringLiteral("") : q.explanation);
     query.addBindValue(q.difficulty);
-    query.addBindValue(q.verificationStatus);
+    query.addBindValue(verificationStatusToString(status));
     query.addBindValue(id);
     if (!query.exec())
         return AppError(ErrorCode::DatabaseError,

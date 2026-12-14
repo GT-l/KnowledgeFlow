@@ -51,6 +51,9 @@ public:
     /// 删除计划下未完成的任务（保留 completed）；重新生成时调用。
     AppError deleteIncompleteTasks(qint64 planId);
 
+    /// 取计划内**已完成**任务涉及的知识点 ID 集合（重新生成时用于计划内去重）。
+    AppError listCompletedKnowledgeIds(qint64 planId, QList<qint64> *out);
+
     // ---- 辅助：为计划生成提供数据 ----
     /// 取主题下所有已确认且未合并未归档的知识点（按 importance DESC, score DESC 排序）。
     AppError listConfirmedKnowledge(qint64 subjectId,

@@ -16,16 +16,20 @@ namespace infra
 namespace
 {
 
-/// 固定种子洗牌：std::mt19937 + swapItemsAt。
-/// 不用 std::shuffle（算法实现由标准库决定，跨平台顺序不保证）。
+/// 固定种子洗牌：std::mt19937 + 取模 + swapItemsAt。
+///
+/// 刻意**不用** `std::shuffle`，也不用 `std::uniform_int_distribution`：
+/// 标准只保证引擎（mt19937）的序列可复现，**分布适配器**与 shuffle 的具体算法
+/// 由标准库实现决定（libstdc++ 与 libc++ 结果不同）。用同一份试卷 seed 在
+/// Windows / macOS 上应当得到同一份卷面，因此这里只依赖引擎输出与取模。
 template <typename T>
 void shuffleWithSeed(QList<T> &items, int seed)
 {
     std::mt19937 rng(static_cast<std::mt19937::result_type>(static_cast<quint32>(seed)));
     for (int i = items.size() - 1; i > 0; --i)
     {
-        std::uniform_int_distribution<int> dist(0, i);
-        const int j = dist(rng);
+        const quint32 raw = static_cast<quint32>(rng());
+        const int j = static_cast<int>(raw % static_cast<quint32>(i + 1));
         if (i != j)
             items.swapItemsAt(i, j);
     }
@@ -207,13 +211,25 @@ domain::ComposedPaper QuizComposer::compose(QList<domain::Question> pool,
     }
 
     // ---- 2. 规范化顺序 + 种子洗牌 ----
-    // 先按 id 排序，使输入顺序（SQL/内存）不影响结果：同 seed + 同题池 → 同卷。
-    std::sort(candidates.begin(), candidates.end(),
-              [](const domain::Question &a, const domain::Question &b) { return a.id < b.id; });
-    shuffleWithSeed(candidates, options.seed);
+    // 错题强化例外：题池顺序本身就是语义（错次↓、最后错↓、id↑），
+    // 洗牌会把这个优先级打散。此时按题池顺序取前 N，seed 只做记录不做排序。
+    const bool preservePoolOrder = options.mode == domain::QuizMode::WrongRetry;
+    if (!preservePoolOrder)
+    {
+        // 先按 id 排序，使输入顺序（SQL/内存）不影响结果：同 seed + 同题池 → 同卷。
+        std::sort(candidates.begin(), candidates.end(),
+                  [](const domain::Question &a, const domain::Question &b) { return a.id < b.id; });
+        shuffleWithSeed(candidates, options.seed);
+    }
 
     QList<domain::Question> selected;
-    if (!options.coverageFirst)
+    if (preservePoolOrder)
+    {
+        const int take = qMin(options.count, candidates.size());
+        for (int i = 0; i < take; ++i)
+            selected.append(candidates.at(i));
+    }
+    else if (!options.coverageFirst)
     {
         const int take = qMin(options.count, candidates.size());
         for (int i = 0; i < take; ++i)

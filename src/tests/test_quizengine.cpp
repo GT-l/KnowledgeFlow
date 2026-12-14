@@ -364,6 +364,12 @@ void TestQuizEngine::wrongRetryOrdersByWrongCount()
     QVERIFY(m_service->preview(options, &paper).isOk());
     QCOMPARE(paper.actualCount, 2);
     QCOMPARE(idsOf(paper).first(), manyWrong); // 错得多的先做
+
+    // 错题强化的顺序来自「错情」而不是洗牌：换 seed 不改变顺序。
+    options.seed = 99;
+    domain::ComposedPaper otherSeed;
+    QVERIFY(m_service->preview(options, &otherSeed).isOk());
+    QCOMPARE(idsOf(otherSeed), idsOf(paper));
 }
 
 void TestQuizEngine::poolTooSmallIsReported()

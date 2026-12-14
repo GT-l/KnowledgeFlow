@@ -3,6 +3,9 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+
+#include <future>
+#include <thread>
 #include <QTemporaryDir>
 
 #include "Domain/Knowledge.h"
@@ -42,6 +45,8 @@ private slots:
     void queryFailureIsNotReportedAsNotFound();
     void foreignKeysPragmaIsVerifiedOnOpen();
     void upsertCandidateIsAtomicWithEvidence();
+    // ---- FIX-05 F-45：线程私有连接只由归属线程回收 ----
+    void foreignThreadConnectionIsNotTouchedOnClose();
 
 private:
     QString dbPath() { return m_dir.path() + QStringLiteral("/test-%1.db").arg(m_seq++); }
@@ -577,6 +582,59 @@ void TestDatabase::upsertCandidateIsAtomicWithEvidence()
     QVERIFY(q.exec());
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toInt(), 0); // 事务回滚，知识点未落库
+}
+
+void TestDatabase::foreignThreadConnectionIsNotTouchedOnClose()
+{
+    // FIX-05 F-45：旧实现 releaseAllThreadConnections() 会遍历**所有** -t 连接并
+    // isOpen()/close()，等于从主线程操作工作线程的 QSqlDatabase——Qt 会报
+    // "requested database does not belong to the calling thread"，并发时还可能
+    // 拿到失效句柄。现在只有归属线程能回收，主线程的 close() 必须跳过别人的连接。
+    infra::Database db;
+    QVERIFY(db.open(dbPath()).isOk());
+
+    QString workerName;
+    std::promise<void> workerReady;
+    std::promise<void> mainReleased;
+    bool workerQueryOkAfterRelease = false;
+    bool workerNameStillRegistered = false;
+
+    std::thread worker([&] {
+        const QSqlDatabase conn = db.acquireForCurrentThread();
+        workerName = conn.connectionName();
+        {
+            QSqlQuery q(conn);
+            QVERIFY(q.exec(QStringLiteral("SELECT 1")));
+        }
+        workerReady.set_value();
+        mainReleased.get_future().wait();
+
+        // 主线程 releaseAllThreadConnections() 之后，本线程的连接必须仍然可用
+        QSqlQuery q(conn);
+        workerQueryOkAfterRelease = q.exec(QStringLiteral("SELECT 1")) && q.next();
+        workerNameStillRegistered = QSqlDatabase::contains(workerName);
+        db.releaseThreadConnection(); // 归属线程自己回收
+    });
+
+    workerReady.get_future().wait();
+    QVERIFY(!workerName.isEmpty());
+    QStringList names = db.threadConnectionNames();
+    QVERIFY2(names.contains(workerName), "worker connection must be registered");
+
+    // close() 内部先调 releaseAllThreadConnections()：不得触碰 worker 的连接。
+    db.close();
+
+    mainReleased.set_value();
+    worker.join();
+
+    QVERIFY2(workerQueryOkAfterRelease,
+             "closing from another thread must not break the owner's connection");
+    QVERIFY2(workerNameStillRegistered,
+             "worker connection must still be registered after a foreign close()");
+    // 归属线程回收后彻底消失（主线程 release 早先调用过，也不应留下残条目）
+    QVERIFY2(!QSqlDatabase::contains(workerName),
+             "owner thread release must remove the connection");
+    QVERIFY(!db.threadConnectionNames().contains(workerName));
 }
 
 QTEST_MAIN(TestDatabase)

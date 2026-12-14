@@ -61,6 +61,11 @@ public:
     /// 避免 Windows 上已关闭的连接继续占用 -wal/-shm 文件。
     void releaseThreadConnection();
 
+    /// FIX-05 F-45：回收**当前线程**建立的全部连接（实例无关）。
+    /// 供工作线程在任务结束时调用：线程池线程会长期存活，若不在任务收尾时回收，
+    /// 它持有的连接会一直占住数据库文件的 -wal/-shm。线程退出时由 TLS 守卫调用。
+    static void releaseCurrentThreadConnections();
+
     /// FIX-02 F-08：本实例的线程私有连接名（诊断/测试用；close() 后应为空）。
     QStringList threadConnectionNames() const;
 

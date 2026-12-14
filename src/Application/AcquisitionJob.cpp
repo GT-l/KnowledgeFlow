@@ -5,6 +5,8 @@
 
 #include <QtConcurrent/QtConcurrentRun>
 
+#include "Infrastructure/Database.h"
+
 namespace kf
 {
 namespace application
@@ -69,6 +71,13 @@ void AcquisitionJob::start(const domain::SearchRequest &request)
     const domain::CancellationToken token = m_token;
 
     m_future = QtConcurrent::run([useCase, mailbox, token, request]() {
+        // FIX-05 F-45：任务结束时回收本线程的数据库连接。线程池线程会长期存活，
+        // 不回收会把 -wal/-shm 一直占住（Windows 上表现为库文件删不掉）。
+        struct ThreadConnectionGuard
+        {
+            ~ThreadConnectionGuard() { infra::Database::releaseCurrentThreadConnections(); }
+        } threadConnections;
+
         Outcome outcome;
         if (!useCase)
         {

@@ -5,6 +5,9 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -19,6 +22,61 @@ namespace infra
 
 namespace
 {
+
+/// FIX-05 F-45：线程私有连接的**归属线程**登记。
+///
+/// 旧实现只按连接名判断「是否已存在」，于是主线程 close() 时
+/// releaseAllThreadConnections() 会遍历到工作线程建立的连接并对它调用
+/// isOpen() / close()——Qt 明确禁止跨线程操作 QSqlDatabase（运行期报
+/// "requested database does not belong to the calling thread"），并发时还可能
+/// 拿到已失效的句柄。这里给每条连接记录归属线程，只有归属者才能复用它或回收它。
+QMutex &connectionOwnerMutex()
+{
+    static QMutex mutex;
+    return mutex;
+}
+
+QHash<QString, Qt::HANDLE> &connectionOwners()
+{
+    static QHash<QString, Qt::HANDLE> owners;
+    return owners;
+}
+
+void rememberConnectionOwner(const QString &name)
+{
+    QMutexLocker locker(&connectionOwnerMutex());
+    connectionOwners().insert(name, QThread::currentThreadId());
+}
+
+void forgetConnectionOwner(const QString &name)
+{
+    QMutexLocker locker(&connectionOwnerMutex());
+    connectionOwners().remove(name);
+}
+
+bool connectionOwnedByCurrentThread(const QString &name)
+{
+    QMutexLocker locker(&connectionOwnerMutex());
+    const auto it = connectionOwners().constFind(name);
+    return it == connectionOwners().constEnd() ? false
+                                              : it.value() == QThread::currentThreadId();
+}
+
+/// FIX-05 F-45：本线程建立过的连接名（按建立顺序），供任务收尾时回收。
+///
+/// 刻意**不**用 thread_local 对象析构来兜底回收：主线程退出时 Qt 的 SQL 驱动
+/// 注册表可能已先销毁，析构里再碰 QSqlDatabase 会偶发段错误（实测 1/3 概率）。
+/// 因此由真正知道「这段工作结束」的调用方显式回收（如采集 Job 的线程收尾）。
+QStringList &threadLocalConnectionNames()
+{
+    static thread_local QStringList names;
+    return names;
+}
+
+void forgetThreadLocalConnectionName(const QString &name)
+{
+    threadLocalConnectionNames().removeAll(name);
+}
 
 /// FIX-02 F-08：全局自增实例 ID。
 /// 每次 open() 取一个新值并写进连接名：换库 / 重开必然换名，
@@ -483,13 +541,23 @@ QSqlDatabase Database::acquireForCurrentThread() const
 
     const QString name = threadConnectionName();
     if (QSqlDatabase::contains(name))
-        return QSqlDatabase::database(name);
+    {
+        // FIX-05 F-45：只复用**本线程**建立的连接。连接名里带线程标识，但线程句柄
+        // 可能被系统复用（线程结束后新线程拿到同一个值），此时旧连接仍登记在
+        // QSqlDatabase 里，直接返回就会跨线程使用别人的连接——先丢弃再重建。
+        if (connectionOwnedByCurrentThread(name))
+            return QSqlDatabase::database(name);
+        QSqlDatabase::removeDatabase(name);
+        forgetConnectionOwner(name);
+        forgetThreadLocalConnectionName(name);
+    }
 
     QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
     db.setDatabaseName(m_path);
     if (!db.open())
     {
         QSqlDatabase::removeDatabase(name);
+        forgetConnectionOwner(name);
         return QSqlDatabase();
     }
 
@@ -506,9 +574,14 @@ QSqlDatabase Database::acquireForCurrentThread() const
             pragma.clear();
             db.close();
             QSqlDatabase::removeDatabase(name);
+            forgetConnectionOwner(name);
             return QSqlDatabase();
         }
     }
+    rememberConnectionOwner(name);
+    QStringList &ownedNames = threadLocalConnectionNames();
+    if (!ownedNames.contains(name))
+        ownedNames.append(name);
     return db;
 }
 
@@ -532,12 +605,18 @@ void Database::releaseAllThreadConnections()
     {
         if (!name.startsWith(prefix))
             continue;
+        // FIX-05 F-45：其它线程的连接不能在这里关——Qt 禁止跨线程操作 QSqlDatabase，
+        // 而且工作线程可能正在用。由其归属线程通过 releaseThreadConnection() 回收。
+        if (!connectionOwnedByCurrentThread(name))
+            continue;
         {
             QSqlDatabase db = QSqlDatabase::database(name, false);
             if (db.isValid() && db.isOpen())
                 db.close();
         }
         QSqlDatabase::removeDatabase(name);
+        forgetConnectionOwner(name);
+        forgetThreadLocalConnectionName(name);
     }
 }
 
@@ -547,6 +626,12 @@ void Database::releaseThreadConnection()
         return;
     const QString name = threadConnectionName();
     if (!QSqlDatabase::contains(name))
+    {
+        forgetConnectionOwner(name);
+        return;
+    }
+    // FIX-05 F-45：只由归属线程回收；非归属者调用视为 no-op（不得跨线程关闭）。
+    if (!connectionOwnedByCurrentThread(name))
         return;
     {
         QSqlDatabase db = QSqlDatabase::database(name, false);
@@ -554,6 +639,26 @@ void Database::releaseThreadConnection()
             db.close();
     }
     QSqlDatabase::removeDatabase(name);
+    forgetConnectionOwner(name);
+    forgetThreadLocalConnectionName(name);
+}
+
+void Database::releaseCurrentThreadConnections()
+{
+    QStringList &names = threadLocalConnectionNames();
+    for (const QString &name : names)
+    {
+        if (!QSqlDatabase::contains(name) || !connectionOwnedByCurrentThread(name))
+            continue;
+        {
+            QSqlDatabase db = QSqlDatabase::database(name, false);
+            if (db.isValid() && db.isOpen())
+                db.close();
+        }
+        QSqlDatabase::removeDatabase(name);
+        forgetConnectionOwner(name);
+    }
+    names.clear();
 }
 
 QStringList Database::threadConnectionNames() const

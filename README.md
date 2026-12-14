@@ -42,9 +42,10 @@
 
 - A13 端到端集成测试：完整闭环 + 重启恢复 + 并发防重，5 用例
 - B00 数据与算法评估：只读数据质量审计器、固定评估样本与指标基线（A07 算法未改动），详见 [`docs/B00_DATA_ALGORITHM_EVALUATION.md`](docs/B00_DATA_ALGORITHM_EVALUATION.md)
-- 自动化门禁：14 个 CTest 套件、0 编译告警硬门禁、JUnit 报告；任何 push / PR 强制全量回归（见 [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)）
+- B01 知识点去重与相似度：术语归一、相似度、重复候选与人工合并历史，详见 [`docs/B01_DEDUP_SIMILARITY.md`](docs/B01_DEDUP_SIMILARITY.md)
+- 自动化门禁：15 个 CTest 套件、0 编译告警硬门禁、JUnit 报告；任何 push / PR 强制全量回归（见 [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)）
 
-**仍未实现（阶段二起）：** 知识点去重聚类、知识关系与 DAG、SM-2 复习引擎、掌握度模型、自适应计划、学习状态识别。
+**仍未实现（阶段二起）：** 自动分类聚类、知识关系与 DAG、SM-2 复习引擎、掌握度模型、自适应计划、学习状态识别。
 
 ---
 

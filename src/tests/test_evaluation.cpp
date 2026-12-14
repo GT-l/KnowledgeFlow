@@ -6,13 +6,9 @@
 
 #include "Domain/AppPaths.h"
 #include "Domain/Evaluation.h"
+#include "tests/EvaluationSample.h"
 #include "Infrastructure/DataQualityAudit.h"
 #include "Infrastructure/Database.h"
-#include "Infrastructure/EvaluationMetrics.h"
-#include "Infrastructure/HybridTermExtractor.h"
-#include "Infrastructure/RuleTokenizer.h"
-#include "Infrastructure/StopWordList.h"
-#include "Infrastructure/TermCorpusBuilder.h"
 
 using namespace kf;
 
@@ -40,101 +36,26 @@ private:
     domain::EvaluationConfusion baselineMetrics() const;
 
     QTemporaryDir m_dir;
-    std::unique_ptr<infra::StopWordList> m_stopWords;
-    std::unique_ptr<infra::RuleTokenizer> m_tokenizer;
-    std::unique_ptr<infra::HybridTermExtractor> m_extractor;
 };
 
 void TestEvaluation::initTestCase()
 {
     domain::AppPaths::setOverrideRoot(m_dir.path());
-    m_stopWords = std::make_unique<infra::StopWordList>();
-    m_tokenizer = std::make_unique<infra::RuleTokenizer>(*m_stopWords);
-    m_extractor = std::make_unique<infra::HybridTermExtractor>();
-    QVERIFY(m_stopWords->size() > 100);
 }
-
-namespace
-{
-
-domain::EvaluationLabel labelIn(const QString &docId, const QString &text, const QString &term,
-                                bool isKnowledgePoint = true)
-{
-    domain::EvaluationLabel label;
-    label.docId = docId;
-    label.term = term;
-    label.start = text.indexOf(term, Qt::CaseInsensitive);
-    label.length = term.size();
-    label.isKnowledgePoint = isKnowledgePoint;
-    return label;
-}
-
-} // namespace
 
 QList<domain::EvaluationDocument> TestEvaluation::sampleDocuments() const
 {
-    const struct Raw
-    {
-        const char *id;
-        const char *text;
-        QStringList labels;
-    } raw[] = {
-        {"d1", "线程同步依赖互斥锁保护共享数据，避免数据竞争。",
-         {QStringLiteral("互斥锁"), QStringLiteral("数据竞争"), QStringLiteral("共享数据")}},
-        {"d2", "互斥锁通过锁定机制保护共享数据，避免数据竞争。",
-         {QStringLiteral("互斥锁"), QStringLiteral("数据竞争"), QStringLiteral("锁定机制")}},
-        {"d3", "Mutex protects shared data by locking the critical section.",
-         {QStringLiteral("Mutex"), QStringLiteral("critical section")}},
-        {"d4", "The mutex protects the shared data inside the critical section.",
-         {QStringLiteral("mutex"), QStringLiteral("critical section")}},
-        {"d5", "复习引擎根据评分更新复习间隔与难度因子。",
-         {QStringLiteral("复习引擎"), QStringLiteral("复习间隔"), QStringLiteral("难度因子")}},
-        {"d6", "这是一个噪声页面，包含广告和导航，没有知识点。", {}},
-    };
-
-    QList<domain::EvaluationDocument> documents;
-    for (const Raw &item : raw)
-    {
-        const QString text = QString::fromUtf8(item.text);
-        domain::EvaluationDocument document;
-        document.id = QString::fromUtf8(item.id);
-        document.text = text;
-        for (const QString &term : item.labels)
-            document.labels.append(labelIn(document.id, text, term));
-        documents.append(document);
-    }
-    return documents;
+    return kftest::b00Documents();
 }
 
 QList<domain::EvaluationLabel> TestEvaluation::allLabels() const
 {
-    QList<domain::EvaluationLabel> labels;
-    for (const domain::EvaluationDocument &document : sampleDocuments())
-        labels.append(document.labels);
-    return labels;
+    return kftest::b00Labels();
 }
 
 domain::EvaluationConfusion TestEvaluation::baselineMetrics() const
 {
-    const QList<domain::EvaluationDocument> documents = sampleDocuments();
-    QList<domain::TermDocument> termDocuments;
-    for (const domain::EvaluationDocument &document : documents)
-    {
-        domain::TermDocument termDocument;
-        termDocument.id = document.id;
-        termDocument.text = document.text;
-        termDocument.tokens = m_tokenizer->tokenize(document.text);
-        termDocuments.append(termDocument);
-    }
-
-    domain::TermExtractionOptions options;
-    options.minTermFrequency = 2;
-    options.minCompoundDocs = 2;
-    const domain::TermStatistics statistics =
-        infra::TermCorpusBuilder::build(termDocuments, options, m_stopWords.get());
-    const QList<domain::TermScore> predicted = m_extractor->extract(statistics, options);
-    return infra::EvaluationMetrics::evaluateTerms(termDocuments, statistics, predicted,
-                                                   allLabels());
+    return kftest::b00BaselineMetrics();
 }
 
 void TestEvaluation::confusionMetricsHandleEmptyAndPartialCases()

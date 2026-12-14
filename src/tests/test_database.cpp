@@ -30,7 +30,7 @@ private slots:
     void newerSchemaVersionRejected();
     void v2ColumnsCarryAlgorithmMetadata();
     void v3ColumnsCarryTreeMetadata();
-    void v1DatabaseIsUpgradedToV3();
+    void v1DatabaseIsUpgradedToV4();
 
 private:
     QString dbPath() { return m_dir.path() + QStringLiteral("/test-%1.db").arg(m_seq++); }
@@ -44,13 +44,13 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 3);
+    QCOMPARE(db.schemaVersion(), 4);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
         "knowledge_sources", "knowledge_relations", "study_plans", "daily_tasks",
         "questions", "question_records", "study_records", "review_records",
-        "user_settings"
+        "user_settings", "knowledge_duplicates"
     };
     QSqlQuery q(db.connection());
     for (const char *t : tables)
@@ -251,7 +251,7 @@ void TestDatabase::v3ColumnsCarryTreeMetadata()
     QVERIFY(columns.contains(QStringLiteral("merged_into_id")));
 }
 
-void TestDatabase::v1DatabaseIsUpgradedToV3()
+void TestDatabase::v1DatabaseIsUpgradedToV4()
 {
     const QString path = dbPath();
     {
@@ -260,6 +260,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV3()
         // 把库「降级」成 v1 形态：删掉 A07/A08 新增列并把 user_version 改回 1
         QSqlQuery q(db.connection());
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE knowledge_duplicates"),
                  QStringLiteral("DROP INDEX idx_kp_order"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN merged_into_id"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN sort_order"),
@@ -280,7 +281,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV3()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 3);
+    QCOMPARE(upgraded.schemaVersion(), 4);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -288,6 +289,12 @@ void TestDatabase::v1DatabaseIsUpgradedToV3()
     QVERIFY(repo.create(QStringLiteral("升级验证主题"), QString(), QString(), &subjectId).isOk());
 
     QSqlQuery q(upgraded.connection());
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' "
+        "AND name='knowledge_duplicates'")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 1);
+
     q.prepare(QStringLiteral(
         "INSERT INTO knowledge_points (subject_id,name,algorithm,algorithm_version,score,"
         "confidence,source_type,created_at,updated_at) "

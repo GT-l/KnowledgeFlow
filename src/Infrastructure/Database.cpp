@@ -220,6 +220,28 @@ const char *const kMigrationV3[] = {
     R"(CREATE INDEX idx_kp_order ON knowledge_points(subject_id, parent_id, sort_order))",
 };
 
+// ---- v4 迁移（B01）：重复候选审核与合并历史 ----
+// suggested/confirmed/rejected 区分「可能重复」与用户结论；merged 行保留合并去向，
+// 与 knowledge_points.merged_into_id 共同构成可追溯历史。算法元数据必须落库（ARCHITECTURE §9）。
+const char *const kMigrationV4[] = {
+    R"(CREATE TABLE knowledge_duplicates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        source_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        target_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        score REAL NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'suggested'
+            CHECK (status IN ('suggested','confirmed','rejected','merged')),
+        merged_into_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        reviewed_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE UNIQUE INDEX idx_kdup_pair ON knowledge_duplicates(source_id, target_id))",
+    R"(CREATE INDEX idx_kdup_subject_status ON knowledge_duplicates(subject_id, status))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -417,6 +439,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 3;
+    }
+    if (current < 4)
+    {
+        const AppError err = runMigration(db, 4, kMigrationV4,
+                                          sizeof(kMigrationV4) / sizeof(kMigrationV4[0]));
+        if (!err.isOk())
+            return err;
+        current = 4;
     }
     return AppError::ok();
 }

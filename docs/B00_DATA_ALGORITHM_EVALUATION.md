@@ -24,7 +24,7 @@
 
 | 字段 | 含义 |
 |---|---|
-| `schemaVersion` | `PRAGMA user_version`，期望等于 `Database::latestSchemaVersion()`（当前 3） |
+| `schemaVersion` | `PRAGMA user_version`，期望等于 `Database::latestSchemaVersion()`（B00 当时为 3；B01 起为 4） |
 | `rowCounts` | 13 张表各自行数 |
 | `orphanCounts` | resources.subject、segments.resource、knowledge.subject/parent、evidence.knowledge/resource、relations.source/target、tasks.plan、questions.subject、records.question、study/review.knowledge |
 | `pointsWithoutEvidence` | 无 `knowledge_sources` 的知识点数（观察项，不直接判失败） |

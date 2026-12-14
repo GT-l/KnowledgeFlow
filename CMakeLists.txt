@@ -41,6 +41,7 @@ add_library(kf_core STATIC
     src/Domain/Stats.h
     src/Domain/Evaluation.h
     src/Domain/Evaluation.cpp
+    src/Domain/Dedup.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -62,6 +63,8 @@ add_library(kf_core STATIC
     src/Application/QuizService.cpp
     src/Application/StatsService.h
     src/Application/StatsService.cpp
+    src/Application/DuplicateService.h
+    src/Application/DuplicateService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -70,6 +73,14 @@ add_library(kf_core STATIC
     src/Infrastructure/DataQualityAudit.cpp
     src/Infrastructure/EvaluationMetrics.h
     src/Infrastructure/EvaluationMetrics.cpp
+    src/Infrastructure/TermNormalizer.h
+    src/Infrastructure/TermNormalizer.cpp
+    src/Infrastructure/TextSimilarity.h
+    src/Infrastructure/TextSimilarity.cpp
+    src/Infrastructure/DuplicateDetector.h
+    src/Infrastructure/DuplicateDetector.cpp
+    src/Infrastructure/DuplicateRepository.h
+    src/Infrastructure/DuplicateRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -302,3 +313,14 @@ add_executable(kf_evaluation_tests
 target_link_libraries(kf_evaluation_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_evaluation COMMAND kf_evaluation_tests)
+
+# ---------------------------------------------------------------
+# kf_dedup_tests：B01 术语归一、相似度、重复候选与人工审核
+# ---------------------------------------------------------------
+add_executable(kf_dedup_tests
+    src/tests/test_dedup.cpp
+    src/tests/EvaluationSample.h
+)
+target_link_libraries(kf_dedup_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_dedup COMMAND kf_dedup_tests)

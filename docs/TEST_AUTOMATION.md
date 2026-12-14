@@ -16,7 +16,7 @@
 
 约束：测试用 `QTemporaryDir` 隔离数据库；网络测试一律用本地 fixture；禁止依赖真实外网、真实用户目录或执行顺序耦合。
 
-## 2. 现有套件（本地实测 2026-12-13）
+## 2. 现有套件（本地实测 2026-12-14）
 
 | CTest 名 | 目标 | QTest 输出项数（含 init/cleanup） | 主要验收映射 |
 |---|---|---:|---|
@@ -34,7 +34,8 @@
 | `kf_stats` | `kf_stats_tests` | 5 | A12 错题本、统计摘要、无样本处理 |
 | `kf_integration` | `kf_integration_tests` | 7 | A13 端到端闭环、重启恢复、并发防重 |
 | `kf_evaluation` | `kf_evaluation_tests` | 7 | B00 指标边界、基线复现、数据质量审计 |
-| **合计** | **14 套件** | **153** | **14/14 passed，0 failed，0 warning** |
+| `kf_dedup` | `kf_dedup_tests` | 10 | B01 术语归一、相似度、重复候选、人工审核与合并历史 |
+| **合计** | **15 套件** | **163** | **15/15 passed，0 failed，0 warning** |
 
 口径：按 Qt Test `Totals:` 原始输出统计；数字随批次滚动更新，历史口径不再复述。
 

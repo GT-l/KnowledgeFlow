@@ -42,7 +42,7 @@ public:
     int schemaVersion() const;
 
     /// 当前迁移框架支持的最新 schema 版本（B00 数据审计用于核对）。
-    static constexpr int latestSchemaVersion() { return 3; }
+    static constexpr int latestSchemaVersion() { return 4; }
 
     /// 当前连接。仅限 isOpen() 为真时调用；属调用 Database 的线程。
     QSqlDatabase connection() const;

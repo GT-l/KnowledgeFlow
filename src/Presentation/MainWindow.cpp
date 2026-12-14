@@ -11,9 +11,14 @@
 #include "pages/DependencyPage.h"
 #include "pages/HomePage.h"
 #include "pages/KnowledgePage.h"
+#include "pages/MyLearningPage.h"
 #include "pages/PlaceholderPage.h"
+#include "pages/PlanPage.h"
 #include "pages/QuizPage.h"
+#include "pages/StatsPage.h"
 #include "pages/SubjectsPage.h"
+#include "pages/TodayPage.h"
+#include "pages/WrongPage.h"
 
 namespace kf
 {
@@ -26,15 +31,7 @@ QString pageBatch(int id)
 {
     switch (id)
     {
-    case MainWindow::PageMyLearning: return QStringLiteral("A10 · 每日学习与学习记录");
-    case MainWindow::PageKnowledge:  return QStringLiteral("A07/A08 · 知识点与知识体系");
-    case MainWindow::PageDependency: return QStringLiteral("B04 · 知识依赖图与 DAG");
-    case MainWindow::PagePlan:       return QStringLiteral("A09 · 学习计划生成");
-    case MainWindow::PageToday:      return QStringLiteral("A10 · 今日任务");
-    case MainWindow::PageQuiz:       return QStringLiteral("B09 · 组卷测试");
-    case MainWindow::PageWrong:      return QStringLiteral("A11/A12 · 错题本");
-    case MainWindow::PageStats:      return QStringLiteral("A12 · 学习统计");
-    case MainWindow::PageSettings:   return QStringLiteral("C07 · 设置与备份（外观/提醒/来源/备份）");
+    case MainWindow::PageSettings: return QStringLiteral("C07 · 设置与备份（外观/提醒/来源/备份）");
     default: return QString();
     }
 }
@@ -43,37 +40,19 @@ QString placeholderTitle(int id)
 {
     switch (id)
     {
-    case MainWindow::PageMyLearning: return QStringLiteral("我的学习");
-    case MainWindow::PageKnowledge:  return QStringLiteral("知识体系");
-    case MainWindow::PageDependency: return QStringLiteral("知识依赖图");
-    case MainWindow::PagePlan:       return QStringLiteral("学习计划");
-    case MainWindow::PageToday:      return QStringLiteral("今日任务");
-    case MainWindow::PageQuiz:       return QStringLiteral("组卷测试");
-    case MainWindow::PageWrong:      return QStringLiteral("错题本");
-    case MainWindow::PageStats:      return QStringLiteral("学习统计");
-    case MainWindow::PageSettings:   return QStringLiteral("设置");
+    case MainWindow::PageSettings: return QStringLiteral("设置");
+    default: return QString();
     }
-    return QString();
 }
 } // namespace
 
-MainWindow::MainWindow(application::SubjectService *subjectService,
-                       application::KnowledgeService *knowledgeService,
-                       const QString &dataError,
-                       std::function<bool(QString *)> retry,
-                       application::DependencyService *dependencyService,
-                       application::QuizCompositionService *quizCompositionService,
-                       application::QuizService *quizService,
-                       QWidget *parent)
+MainWindow::MainWindow(const AppServices &services, const QString &dataError,
+                       std::function<bool(QString *)> retry, QWidget *parent)
     : QMainWindow(parent)
-    , m_subjectService(subjectService)
-    , m_knowledgeService(knowledgeService)
-    , m_dependencyService(dependencyService)
-    , m_quizCompositionService(quizCompositionService)
-    , m_quizService(quizService)
+    , m_services(services)
     , m_retry(std::move(retry))
     , m_dataReason(dataError)
-    , m_dataAvailable(dataError.isEmpty() && subjectService != nullptr)
+    , m_dataAvailable(dataError.isEmpty() && services.subjects != nullptr)
 {
     setWindowTitle(QStringLiteral("KnowledgeFlow"));
     resize(1280, 800);
@@ -106,6 +85,27 @@ MainWindow::MainWindow(application::SubjectService *subjectService,
     navigateTo(PageHome);
 }
 
+MainWindow::MainWindow(application::SubjectService *subjectService,
+                       application::KnowledgeService *knowledgeService,
+                       const QString &dataError,
+                       std::function<bool(QString *)> retry,
+                       application::DependencyService *dependencyService,
+                       application::QuizCompositionService *quizCompositionService,
+                       application::QuizService *quizService,
+                       QWidget *parent)
+    : MainWindow([&] {
+          AppServices services;
+          services.subjects = subjectService;
+          services.knowledge = knowledgeService;
+          services.dependencies = dependencyService;
+          services.quizComposition = quizCompositionService;
+          services.quiz = quizService;
+          return services;
+      }(),
+      dataError, std::move(retry), parent)
+{
+}
+
 QWidget *MainWindow::makeErrorBanner(QWidget *parent)
 {
     auto *banner = new QWidget(parent);
@@ -133,8 +133,22 @@ QWidget *MainWindow::makeErrorBanner(QWidget *parent)
 void MainWindow::buildPages()
 {
     // 数据不可用时页面拿到 nullptr：各页面必须显示「读不到数据」而不是假装空数据。
-    application::SubjectService *subjects = m_dataAvailable ? m_subjectService : nullptr;
-    application::KnowledgeService *knowledge = m_dataAvailable ? m_knowledgeService : nullptr;
+    AppServices live = m_services;
+    if (!m_dataAvailable)
+    {
+        live.subjects = nullptr;
+        live.knowledge = nullptr;
+        live.dependencies = nullptr;
+        live.quizComposition = nullptr;
+        live.quiz = nullptr;
+        live.plans = nullptr;
+        live.learning = nullptr;
+        live.stats = nullptr;
+        live.review = nullptr;
+        live.mastery = nullptr;
+        live.analysis = nullptr;
+        live.adaptive = nullptr;
+    }
 
     while (m_stack->count() > 0)
     {
@@ -144,11 +158,16 @@ void MainWindow::buildPages()
     }
     m_homePage = nullptr;
     m_subjectsPage = nullptr;
+    m_myLearningPage = nullptr;
     m_knowledgePage = nullptr;
     m_dependencyPage = nullptr;
+    m_planPage = nullptr;
+    m_todayPage = nullptr;
     m_quizPage = nullptr;
+    m_wrongPage = nullptr;
+    m_statsPage = nullptr;
 
-    m_homePage = new HomePage(subjects, m_stack);
+    m_homePage = new HomePage(live.subjects, m_stack);
     connect(m_homePage, &HomePage::requestCreateSubject, this, [this] {
         navigateTo(PageSubjects);
         if (m_subjectsPage)
@@ -156,46 +175,35 @@ void MainWindow::buildPages()
     });
     connect(m_homePage, &HomePage::requestRetry, this, &MainWindow::onRetryClicked);
 
-    m_subjectsPage = new SubjectsPage(subjects, m_stack);
+    m_subjectsPage = new SubjectsPage(live.subjects, m_stack);
     connect(m_subjectsPage, &SubjectsPage::dataChanged, this, [this] {
         if (m_homePage)
             m_homePage->refresh();
     });
 
-    m_stack->addWidget(m_homePage);           // PageHome
-    m_stack->addWidget(m_subjectsPage);       // PageSubjects
-    for (int id = PageMyLearning; id <= PageSettings; ++id)
-    {
-        if (id == PageKnowledge)
-        {
-            // A08：真实知识体系页（候选整理 / 知识树 / 来源查看）。
-            m_knowledgePage = new KnowledgePage(subjects, knowledge, m_stack);
-            m_stack->addWidget(m_knowledgePage);
-            continue;
-        }
-        if (id == PageQuiz)
-        {
-            // B09：真实组卷与答题页（四种模式 / 难度区间 / 种子 / 覆盖与缺口）。
-            m_quizPage = new QuizPage(subjects,
-                                      knowledge,
-                                      m_dataAvailable ? m_quizCompositionService : nullptr,
-                                      m_dataAvailable ? m_quizService : nullptr,
-                                      m_stack);
-            m_stack->addWidget(m_quizPage);
-            continue;
-        }
-        if (id == PageDependency)
-        {
-            // B04：真实依赖图页（分层 DAG / 学习顺序 / 环冲突与修复入口）。
-            m_dependencyPage = new DependencyPage(subjects,
-                                                  m_dataAvailable ? m_dependencyService : nullptr,
-                                                  m_stack);
-            m_stack->addWidget(m_dependencyPage);
-            continue;
-        }
-        auto *ph = new PlaceholderPage(placeholderTitle(id), pageBatch(id), m_stack);
-        m_stack->addWidget(ph);
-    }
+    m_myLearningPage = new MyLearningPage(live.subjects, live.plans, live.learning, m_stack);
+    m_knowledgePage = new KnowledgePage(live.subjects, live.knowledge, m_stack);
+    m_dependencyPage = new DependencyPage(live.subjects, live.dependencies, m_stack);
+    m_planPage = new PlanPage(live.subjects, live.plans, live.adaptive, m_stack);
+    m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, m_stack);
+    m_quizPage = new QuizPage(live.subjects, live.knowledge, live.quizComposition, live.quiz,
+                              m_stack);
+    m_wrongPage = new WrongPage(live.subjects, live.stats, m_stack);
+    m_statsPage = new StatsPage(live.subjects, live.analysis, m_stack);
+
+    // 顺序必须与 PageId 一致（PageHome … PageSettings）。
+    m_stack->addWidget(m_homePage);        // PageHome
+    m_stack->addWidget(m_subjectsPage);    // PageSubjects
+    m_stack->addWidget(m_myLearningPage);  // PageMyLearning
+    m_stack->addWidget(m_knowledgePage);   // PageKnowledge
+    m_stack->addWidget(m_dependencyPage);  // PageDependency
+    m_stack->addWidget(m_planPage);        // PagePlan
+    m_stack->addWidget(m_todayPage);       // PageToday
+    m_stack->addWidget(m_quizPage);        // PageQuiz
+    m_stack->addWidget(m_wrongPage);       // PageWrong
+    m_stack->addWidget(m_statsPage);       // PageStats
+    m_stack->addWidget(                                    // PageSettings（C07 前仍为占位）
+        new PlaceholderPage(placeholderTitle(PageSettings), pageBatch(PageSettings), m_stack));
 }
 
 void MainWindow::applyDataAvailability()

@@ -43,11 +43,14 @@
 | `kf_mastery` | `kf_mastery_tests` | 17 | B07 掌握度：无证据→先验 0.5/置信 0/证据不足、5 次全对收缩后 0.75–0.9、2 次全对仍不确定、近期连错拉低、只复习不测验仍不确定、高质量复习加分、120 天未活动衰减、置信度随样本增长、等级阈值、重算幂等单行、候选/归档排除、跨主题隔离、NotFound/参数错误、薄弱项排序与 limit、重启持久化 |
 | `kf_adaptive` | `kf_adaptive_tests` | 16 | B08 自适应计划：已完成/锁定保留且不改期、前置强制先后、已掌握跳过、到期复习只排一次且不重复新学、复习超载标记、差异计数自洽、apply 写任务+历史、preview 不改库、循环依赖阻塞、容量不足计数、每日上限、锁定任务占预算、非 active 拒绝、二次 apply 幂等且历史累加 |
 | `kf_quizengine` | `kf_quizengine_tests` | 20 | B09 组卷：覆盖优先铺满知识点、同 seed 复现/异 seed 不同序、章节子树不外溢、综合难度蓝图 4/4/2、错题池只含错题且已掌握跳过、错得多的先做、题池不足/未审核/难度区间空/题型过滤空/覆盖率不可达逐项如实报告、落库按原顺序还原、历史新→旧、preview 不落库、参数非法清单、`questionOptions` 只对选择题返回选项 |
-| **合计** | **23 套件** | **355** | **23/23 passed，0 failed，0 warning**（B09 后实测，2026-12-14） |
+| `kf_analysis` | `kf_analysis_tests` | 14 | B10 学习分析：空区间如实说明无记录（30 天全 0 且 gaps 命中）、热力图按 UTC 日期聚合学习/答题且区间外记录不计入、正确率趋势样本 ≥3 才出点（2 次样本跳过并登记缺口）、薄弱项复用 B07 判定（5 错→薄弱、6 对→不薄弱、证据不足不入列）、复习状态未登记 gap 与 enroll 后消失、参数校验（days 0/366、日期非法、out=null、主题不存在 NotFound）、同库双服务实例结果一致；界面：五个原占位页接入后不再含「尚未实现」且设置页仍显式占位、计划页真实生成（已排 3 项 + 任务列表 3 行）、今日页开始→完成写入 25 分钟真实耗时、统计页热力图 30 格 + 缺口文案 + 复习「已登记 0」、分析服务缺失时 `statsUnavailable` 明确说明不可用 |
+| **合计** | **24 套件** | **369** | **24/24 passed，0 failed，0 warning**（B10 后实测，2026-12-14） |
 
 口径：按 Qt Test `Totals:` 原始输出统计（含每个套件的 init/cleanupTestCase）；数字随批次滚动更新，历史口径不再复述。
 
 > B09 同口径复查时修正了三处历史少记：`kf_review` 18→20、`kf_mastery` 15→17、`kf_adaptive` 14→16（此前表格按槽位数记，漏了 init/cleanup）。因此 327 → 355 的差额为：新增 `kf_quizengine` 20 + `kf_ui` 2 + 复查修正 6。
+
+> B10 之后：355 → **369**，全部来自新增 `kf_analysis` 14 项（服务 7 + 界面 5 + 恢复/边界 2）；`kf_ui` 的占位页断言同步收窄为「仅设置页仍占位」，用例数不变。
 
 ## 3. 怎么跑
 
@@ -109,3 +112,4 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 - **2026-12-14（B02 自动分类与聚类）**：新增 `kf_classification` 套件（13 项）——TF-IDF 文档向量（L2 归一、同族余弦高于跨族）、贪心 leader 聚类（两族各 3 成员且不混族、两次运行完全一致）、建议持久化（置信度区间/reason/evidence/名称回填、重复检测 `newCount=0`）、确认保护（改父节点 + confirmed、重跑不改写、重复确认幂等）、排除保护（不动树、不再重提、不能确认）、降级（2 个知识点→「样本不足」、停用词名称→`skippedSparse=3`）、人工归类节点跳过、成环确认事务回滚、缺失建议返回 NotFound。schema v6 → v7（`knowledge_classifications`），`kf_database` 同步验证 v1→v7/v4→v7 升级与新表存在；数据质量审计纳入新表行数 + `classifications.knowledge/parent` 孤儿检查。套件口径 **215 → 228**，本地门禁 **16/16、0 warning**（Qt 6.9.1/MSYS2，`K:/KnowledgeFlow/build-fix05`）；CI run `49235592199` 三车道（windows-latest x64 / macos-15-intel x64 / macos-latest arm64）Build + CTest + 打包全 success。
 - **2026-12-14（F-45 收尾，FIX-05 补充项）**：跨线程 `QSqlDatabase` 告警归零——连接归属登记 + `releaseAllThreadConnections` 只回收本线程 + `AcquisitionJob` 工作线程任务收尾调用 `releaseCurrentThreadConnections`（F-45）。新增 `test_database::foreignThreadConnectionIsNotTouchedOnClose`，套件口径 **214 → 215**；本地门禁 15/15、0 warning（`kf_dedup` 连续 6 次单跑稳定，此前一次 1/3 概率的退出段错误由 thread_local 析构兜底引起，已改为显式回收）；CI run `49228464129` 三车道全 success（macOS Intel 的 DMG 步骤首轮 `hdiutil: Resource busy` 属 runner 偶发，重跑通过）。
 - **2026-12-13（B00）**：新增 `kf_evaluation` 7 项；基线 `tp=5 fp=19 fn=8 P=0.2083 R=0.3846 F1=0.2703`。本地全量门禁跑出 `kf_plan` 偶发 SIGSEGV（重启用例未重建服务引用），CI run `49061136323` 的 Intel 车道又抓出 `SubjectRepository::create` 两次取时间导致 `created_at`/`updated_at` 相差 1ms 的随机失败。两处均已修复，`kf_plan`/`kf_database` 各连续 5 次单跑稳定；最终 CI run `49061655460` 三车道全 success；详见 `docs/B00_DATA_ALGORITHM_EVALUATION.md`。
+- **2026-12-14（B10 学习分析可视化）**：新增 `kf_analysis` 套件（14 项）——空区间（30 天全 0 + 「没有已完成的学习记录」gap）、热力图聚合（600s+120s=12 分钟、区间外 300s 不计、当日答题 3 对 2）、趋势样本门（3 次出 66.67%，2 次跳过并登记缺口）、薄弱项复用 B07（5 错入列 <0.55、6 对不入列、uncertain 排除）、复习 gap（未登记→提示；enroll 后 stateCount=1 dueCount=1 且提示消失）、参数校验（days 0/366、非法日期、out=null、主题 999999→NotFound）、同库两个 AnalysisService 实例结果一致；界面 5 项（五页接入后不含「尚未实现」且设置页仍占位、计划页真实生成「已排 3 项」+3 行任务、今日页开始→完成写 25 分钟、统计页热力图 30 格 + 缺口文案、分析服务缺失→`statsUnavailable`）。实现侧新增 `Domain/Analysis.h`、`Infrastructure/AnalysisRepository.{h,cpp}`、`Application/AnalysisService.{h,cpp}`、`Presentation/pages/{ActivityHeatmap,MyLearningPage,PlanPage,TodayPage,WrongPage,StatsPage}.{h,cpp}`；`MainWindow` 改为 `AppServices` 聚合注入（旧签名保留给既有测试），**5 个占位页清零，仅设置页留待 C07**；`test_ui::placeholderPagesAreExplicit` 收窄为仅设置页。**无 schema 变更**（v13 不变）。套件口径 **355 → 369**，本地门禁 **24/24、0 warning**（Qt 6.9.1/MSYS2，`K:/KnowledgeFlow/build-b10`）。

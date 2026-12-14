@@ -15,10 +15,17 @@ namespace kf
 {
 namespace application
 {
+class AdaptivePlanService;
+class AnalysisService;
 class DependencyService;
 class KnowledgeService;
+class LearningService;
+class MasteryService;
 class QuizCompositionService;
 class QuizService;
+class ReviewService;
+class StatsService;
+class StudyPlanService;
 class SubjectService;
 }
 }
@@ -31,14 +38,43 @@ namespace presentation
 class DependencyPage;
 class HomePage;
 class KnowledgePage;
+class MyLearningPage;
+class PlanPage;
 class QuizPage;
+class StatsPage;
 class SubjectsPage;
+class TodayPage;
+class WrongPage;
+
+/**
+ * @brief 主窗口可用的应用服务集合。
+ *
+ * 页面只持有自己需要的服务指针；数据层不可用时这里全部传 nullptr，
+ * 页面必须渲染「读不到数据」，不得伪装成空数据（FIX-04 F-26/F-27 的延伸）。
+ */
+struct AppServices
+{
+    application::SubjectService *subjects = nullptr;
+    application::KnowledgeService *knowledge = nullptr;
+    application::DependencyService *dependencies = nullptr;
+    application::QuizCompositionService *quizComposition = nullptr;
+    application::QuizService *quiz = nullptr;
+    application::StudyPlanService *plans = nullptr;
+    application::LearningService *learning = nullptr;
+    application::StatsService *stats = nullptr;
+    application::ReviewService *review = nullptr;
+    application::MasteryService *mastery = nullptr;
+    application::AnalysisService *analysis = nullptr;
+    application::AdaptivePlanService *adaptive = nullptr;
+};
 
 /**
  * @brief 主窗口（UI_UX_SPEC §2：左侧导航 + 顶部上下文栏 + 主内容区）。
  *
  * A03：骨架 + 导航 + 首页空状态 + 未实现页面的"开发中"占位（不伪装完成）。
  * A04：学习主题页接入真实 SubjectService。
+ * A07/A08：知识体系页；B04：依赖图页；B09：组卷测试页。
+ * B10：我的学习 / 学习计划 / 今日任务 / 错题本 / 学习统计接入真实服务。
  * FIX-04 F-26：数据库不可用时给出持续可见的错误横幅（原因 + 重试），
  * 并禁用数据相关导航/页面，禁止「按钮点了没反应」。
  */
@@ -52,21 +88,23 @@ public:
     {
         PageHome = 0,
         PageSubjects,   ///< A04
-        PageMyLearning, ///< A10
+        PageMyLearning, ///< B10 学习记录
         PageKnowledge,  ///< A07/A08
         PageDependency, ///< B04 知识依赖图与 DAG
-        PagePlan,       ///< A09
-        PageToday,      ///< A10
+        PagePlan,       ///< B10 学习计划
+        PageToday,      ///< B10 今日任务
         PageQuiz,       ///< B09 组卷测试
-        PageWrong,      ///< A11/A12
-        PageStats,      ///< A12
-        PageSettings
+        PageWrong,      ///< B10 错题本
+        PageStats,      ///< B10 学习统计
+        PageSettings    ///< C07 设置与备份（当前仍为占位页）
     };
 
-    /**
-     * @param dataError  非空表示启动时数据层不可用（展示原因并禁用数据页面）
-     * @param retry      重试回调：成功返回 true；失败时把新原因写入出参
-     */
+    explicit MainWindow(const AppServices &services,
+                        const QString &dataError = QString(),
+                        std::function<bool(QString *)> retry = nullptr,
+                        QWidget *parent = nullptr);
+
+    /// 兼容旧签名（A03/A04 起的测试只注入主题/知识服务）。
     explicit MainWindow(application::SubjectService *subjectService = nullptr,
                         application::KnowledgeService *knowledgeService = nullptr,
                         const QString &dataError = QString(),
@@ -95,11 +133,7 @@ private:
     void applyDataAvailability();
     void onRetryClicked();
 
-    application::SubjectService *m_subjectService = nullptr;
-    application::KnowledgeService *m_knowledgeService = nullptr;
-    application::DependencyService *m_dependencyService = nullptr;
-    application::QuizCompositionService *m_quizCompositionService = nullptr;
-    application::QuizService *m_quizService = nullptr;
+    AppServices m_services;
     std::function<bool(QString *)> m_retry;
     QString m_dataReason;
     bool m_dataAvailable = true;
@@ -111,9 +145,14 @@ private:
     QList<QPushButton *> m_navButtons;
     HomePage *m_homePage = nullptr;
     SubjectsPage *m_subjectsPage = nullptr;
+    MyLearningPage *m_myLearningPage = nullptr;
     KnowledgePage *m_knowledgePage = nullptr;
     DependencyPage *m_dependencyPage = nullptr;
+    PlanPage *m_planPage = nullptr;
+    TodayPage *m_todayPage = nullptr;
     QuizPage *m_quizPage = nullptr;
+    WrongPage *m_wrongPage = nullptr;
+    StatsPage *m_statsPage = nullptr;
 };
 
 } // namespace presentation

@@ -1,11 +1,17 @@
 #include <QApplication>
 #include <QCoreApplication>
-#include <QMessageBox>
 
+#include "Application/AdaptivePlanService.h"
+#include "Application/AnalysisService.h"
 #include "Application/DependencyService.h"
 #include "Application/KnowledgeService.h"
+#include "Application/LearningService.h"
+#include "Application/MasteryService.h"
 #include "Application/QuizCompositionService.h"
 #include "Application/QuizService.h"
+#include "Application/ReviewService.h"
+#include "Application/StatsService.h"
+#include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AppError.h"
 #include "Domain/AppPaths.h"
@@ -47,12 +53,34 @@ int main(int argc, char *argv[])
             QStringLiteral("open failed: %1 (%2)").arg(dbPath, dbErr.message()));
     }
 
-    // ---- 主窗口（A03/A04） ----
+    // ---- 应用服务（B10 起页面全部依赖服务，不再有「占位页假装可用」） ----
     kf::application::SubjectService subjects(db);
     kf::application::KnowledgeService knowledge(db);
     kf::application::DependencyService dependencies(db);
     kf::application::QuizCompositionService quizComposition(db);
     kf::application::QuizService quiz(db);
+    kf::application::StudyPlanService plans(db);
+    kf::application::LearningService learning(db);
+    kf::application::StatsService stats(db);
+    kf::application::ReviewService review(db);
+    kf::application::MasteryService mastery(db);
+    kf::application::AnalysisService analysis(db);
+    kf::application::AdaptivePlanService adaptive(db);
+
+    kf::presentation::AppServices services;
+    services.subjects = &subjects;
+    services.knowledge = &knowledge;
+    services.dependencies = &dependencies;
+    services.quizComposition = &quizComposition;
+    services.quiz = &quiz;
+    services.plans = &plans;
+    services.learning = &learning;
+    services.stats = &stats;
+    services.review = &review;
+    services.mastery = &mastery;
+    services.analysis = &analysis;
+    services.adaptive = &adaptive;
+
     kf::infra::Database *const dbPtr = &db;
     const auto retryDb = [dbPtr, dbPath](QString *outReason) -> bool {
         const kf::domain::AppError again = dbPtr->open(dbPath);
@@ -69,8 +97,8 @@ int main(int argc, char *argv[])
             QStringLiteral("retry open failed: %1").arg(again.message()));
         return false;
     };
-    kf::presentation::MainWindow window(&subjects, &knowledge, dataError, retryDb,
-                                        &dependencies, &quizComposition, &quiz);
+
+    kf::presentation::MainWindow window(services, dataError, retryDb);
     window.show();
 
     const int rc = app.exec();

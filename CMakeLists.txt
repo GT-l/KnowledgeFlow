@@ -50,6 +50,7 @@ add_library(kf_core STATIC
     src/Domain/Mastery.h
     src/Domain/AdaptivePlan.h
     src/Domain/QuizComposition.h
+    src/Domain/Analysis.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -89,6 +90,8 @@ add_library(kf_core STATIC
     src/Application/AdaptivePlanService.cpp
     src/Application/QuizCompositionService.h
     src/Application/QuizCompositionService.cpp
+    src/Application/AnalysisService.h
+    src/Application/AnalysisService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -135,6 +138,8 @@ add_library(kf_core STATIC
     src/Infrastructure/QuizComposer.cpp
     src/Infrastructure/QuizPaperRepository.h
     src/Infrastructure/QuizPaperRepository.cpp
+    src/Infrastructure/AnalysisRepository.h
+    src/Infrastructure/AnalysisRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -194,6 +199,18 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/DependencyPage.cpp
     src/Presentation/pages/QuizPage.h
     src/Presentation/pages/QuizPage.cpp
+    src/Presentation/pages/MyLearningPage.h
+    src/Presentation/pages/MyLearningPage.cpp
+    src/Presentation/pages/PlanPage.h
+    src/Presentation/pages/PlanPage.cpp
+    src/Presentation/pages/TodayPage.h
+    src/Presentation/pages/TodayPage.cpp
+    src/Presentation/pages/WrongPage.h
+    src/Presentation/pages/WrongPage.cpp
+    src/Presentation/pages/StatsPage.h
+    src/Presentation/pages/StatsPage.cpp
+    src/Presentation/pages/ActivityHeatmap.h
+    src/Presentation/pages/ActivityHeatmap.cpp
     src/Presentation/pages/DependencyGraphView.h
     src/Presentation/pages/DependencyGraphView.cpp
     src/Presentation/pages/PlaceholderPage.h
@@ -465,3 +482,13 @@ add_executable(kf_quizengine_tests
 target_link_libraries(kf_quizengine_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_quizengine COMMAND kf_quizengine_tests)
+
+# ---------------------------------------------------------------
+# kf_analysis_tests：B10 学习分析（热力图 / 正确率趋势 / 薄弱项 / 复习统计 + 真实页面）
+# ---------------------------------------------------------------
+add_executable(kf_analysis_tests
+    src/tests/test_analysis.cpp
+)
+target_link_libraries(kf_analysis_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_analysis COMMAND kf_analysis_tests)

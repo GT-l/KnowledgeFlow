@@ -112,13 +112,10 @@ void TestUi::placeholderPagesAreExplicit()
     QVERIFY(QTest::qWaitForWindowExposed(&win));
 
     const int pages[] = {
-        presentation::MainWindow::PageMyLearning,
-        // A08 知识体系页已接入真实 KnowledgePage，不再是占位页（见 test_knowledge）。
-        // B04 知识依赖图页已接入真实 DependencyPage（见 test_dependency）。
-        presentation::MainWindow::PagePlan,
-        presentation::MainWindow::PageToday,
-        presentation::MainWindow::PageWrong,
-        presentation::MainWindow::PageStats,
+        // A08 知识体系页已接入真实 KnowledgePage（见 test_knowledge）。
+        // B04 依赖图页已接入真实 DependencyPage（见 test_dependency）。
+        // B09 组卷页已接入真实 QuizPage（见本文件）。
+        // B10 我的学习/学习计划/今日任务/错题本/学习统计已接入真实页面（见 test_analysis）。
         presentation::MainWindow::PageSettings,
     };
     for (int page : pages)

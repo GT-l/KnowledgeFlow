@@ -103,6 +103,7 @@ void TestUi::placeholderPagesAreExplicit()
     const int pages[] = {
         presentation::MainWindow::PageMyLearning,
         // A08 知识体系页已接入真实 KnowledgePage，不再是占位页（见 test_knowledge）。
+        // B04 知识依赖图页已接入真实 DependencyPage（见 test_dependency）。
         presentation::MainWindow::PagePlan,
         presentation::MainWindow::PageToday,
         presentation::MainWindow::PageWrong,
@@ -133,7 +134,7 @@ void TestUi::allNavButtonsNavigable()
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
-    QCOMPARE(navButtons.size(), 9); // 8 主导航 + 设置
+    QCOMPARE(navButtons.size(), 10); // 9 主导航 + 设置（B04 新增「知识依赖图」）
 
     for (QPushButton *btn : navButtons)
     {
@@ -177,7 +178,7 @@ void TestUi::dataUnavailableDisablesDataPagesAndShowsRetry()
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
-    QCOMPARE(navButtons.size(), 9);
+    QCOMPARE(navButtons.size(), 10);
     QVERIFY2(!navButtons.at(presentation::MainWindow::PageHome)->isEnabled(),
              "data pages must be disabled while the database is unavailable");
     QVERIFY2(navButtons.at(presentation::MainWindow::PageSettings)->isEnabled(),

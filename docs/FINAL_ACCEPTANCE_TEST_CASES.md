@@ -174,7 +174,7 @@
 | KP-022 | 人工确认不得改写算法分数（FIX-01 F-06） | P0 | L2 | score/confidence 不变，reviewed_at 非空 | 已覆盖 | kf_knowledge::confirmKeepsAlgorithmScoreAndConfidence |
 | KP-023 | 界面区分算法置信度与人工确认（FIX-01 F-06） | P1 | L3 | 两行分别显示，不出现「置信度 1.00」 | 已覆盖 | kf_knowledge::knowledgePageSeparatesConfidenceFromManualConfirmation |
 
-## 7. 去重、分类与关系图（DEDUP）— B01 已实现；B02–B04 待实现
+## 7. 去重、分类与关系图（DEDUP）— B01–B04 已实现
 
 | 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
 |---|---|---|---|---|---|---|
@@ -188,8 +188,8 @@
 | DEDUP-008 包含 / 前置 / 后续 / 对比 / 应用关系 | P1 | L2 | — | 待实现 | B03 |
 | DEDUP-009 关系证据与错误关系 | P1 | L2 | — | 待实现 | B03 |
 | DEDUP-010 自环与多节点环检测 | P0 | L2 | 拒绝 | 已覆盖 | kf_knowledge::selfAndCycleParentRejected（知识树层级；关系图环检测属 B04） |
-| DEDUP-011 DAG 拓扑排序 | P0 | L2 | — | 待实现 | B04 |
-| DEDUP-012 孤立节点 / 多依赖路径 | P2 | L2 | — | 待实现 | B04 |
+| DEDUP-011 DAG 拓扑排序 | P0 | L2 | — | 已覆盖 | kf_dependency::topologicalOrderAndLevelsAreDeterministic、cycleIsReportedWithRepairSuggestion |
+| DEDUP-012 孤立节点 / 多依赖路径 | P2 | L2 | — | 已覆盖 | kf_dependency::isolatedAndMultiPrerequisiteAreReported |
 | DEDUP-013 节点删除后关系清理 | P1 | L2 | 无悬空引用 | 部分 | kf_knowledge::mergeCombinesEvidenceAndMarksSource |
 | DEDUP-014 真实知识数据中的关系正确性 | P0 | L2 | 与 B00 基线对照 | 已覆盖 | kf_dedup::b00SampleReportsBaselineComparison（FIX-02 后：基线 F1=0.2703 未变；去重对照 4/18/9 → F1=0.2286） |
 

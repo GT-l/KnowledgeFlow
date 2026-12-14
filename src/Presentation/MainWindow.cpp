@@ -8,6 +8,7 @@
 #include <QWidget>
 
 #include "Theme.h"
+#include "pages/DependencyPage.h"
 #include "pages/HomePage.h"
 #include "pages/KnowledgePage.h"
 #include "pages/PlaceholderPage.h"
@@ -26,6 +27,7 @@ QString pageBatch(int id)
     {
     case MainWindow::PageMyLearning: return QStringLiteral("A10 · 每日学习与学习记录");
     case MainWindow::PageKnowledge:  return QStringLiteral("A07/A08 · 知识点与知识体系");
+    case MainWindow::PageDependency: return QStringLiteral("B04 · 知识依赖图与 DAG");
     case MainWindow::PagePlan:       return QStringLiteral("A09 · 学习计划生成");
     case MainWindow::PageToday:      return QStringLiteral("A10 · 今日任务");
     case MainWindow::PageWrong:      return QStringLiteral("A11/A12 · 错题本");
@@ -41,6 +43,7 @@ QString placeholderTitle(int id)
     {
     case MainWindow::PageMyLearning: return QStringLiteral("我的学习");
     case MainWindow::PageKnowledge:  return QStringLiteral("知识体系");
+    case MainWindow::PageDependency: return QStringLiteral("知识依赖图");
     case MainWindow::PagePlan:       return QStringLiteral("学习计划");
     case MainWindow::PageToday:      return QStringLiteral("今日任务");
     case MainWindow::PageWrong:      return QStringLiteral("错题本");
@@ -55,10 +58,12 @@ MainWindow::MainWindow(application::SubjectService *subjectService,
                        application::KnowledgeService *knowledgeService,
                        const QString &dataError,
                        std::function<bool(QString *)> retry,
+                       application::DependencyService *dependencyService,
                        QWidget *parent)
     : QMainWindow(parent)
     , m_subjectService(subjectService)
     , m_knowledgeService(knowledgeService)
+    , m_dependencyService(dependencyService)
     , m_retry(std::move(retry))
     , m_dataReason(dataError)
     , m_dataAvailable(dataError.isEmpty() && subjectService != nullptr)
@@ -133,6 +138,7 @@ void MainWindow::buildPages()
     m_homePage = nullptr;
     m_subjectsPage = nullptr;
     m_knowledgePage = nullptr;
+    m_dependencyPage = nullptr;
 
     m_homePage = new HomePage(subjects, m_stack);
     connect(m_homePage, &HomePage::requestCreateSubject, this, [this] {
@@ -157,6 +163,15 @@ void MainWindow::buildPages()
             // A08：真实知识体系页（候选整理 / 知识树 / 来源查看）。
             m_knowledgePage = new KnowledgePage(subjects, knowledge, m_stack);
             m_stack->addWidget(m_knowledgePage);
+            continue;
+        }
+        if (id == PageDependency)
+        {
+            // B04：真实依赖图页（分层 DAG / 学习顺序 / 环冲突与修复入口）。
+            m_dependencyPage = new DependencyPage(subjects,
+                                                  m_dataAvailable ? m_dependencyService : nullptr,
+                                                  m_stack);
+            m_stack->addWidget(m_dependencyPage);
             continue;
         }
         auto *ph = new PlaceholderPage(placeholderTitle(id), pageBatch(id), m_stack);
@@ -221,6 +236,7 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
         {"学习主题", PageSubjects},
         {"我的学习", PageMyLearning},
         {"知识体系", PageKnowledge},
+        {"知识依赖图", PageDependency},
         {"学习计划", PagePlan},
         {"今日任务", PageToday},
         {"错题本", PageWrong},

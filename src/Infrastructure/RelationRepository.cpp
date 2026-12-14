@@ -350,6 +350,28 @@ domain::AppError RelationRepository::countByStatus(
     return domain::AppError::ok();
 }
 
+domain::AppError RelationRepository::resetToPending(qint64 id, int *affected)
+{
+    if (affected)
+        *affected = 0;
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no thread-local sqlite connection for relations"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_relations SET review_status='pending', reviewed_at='' "
+            "WHERE id=:id AND review_status='confirmed'")))
+        return sqlError(QStringLiteral("prepare reset relation to pending"), q.lastError());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("reset relation to pending"), q.lastError());
+    if (affected)
+        *affected = q.numRowsAffected();
+    return domain::AppError::ok();
+}
+
 domain::AppError RelationRepository::setReview(
     qint64 id, domain::RelationReviewStatus status, const QString &reviewedAt)
 {

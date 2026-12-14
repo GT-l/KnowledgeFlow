@@ -44,6 +44,7 @@ add_library(kf_core STATIC
     src/Domain/Dedup.h
     src/Domain/Classification.h
     src/Domain/Relation.h
+    src/Domain/DependencyGraph.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -71,6 +72,8 @@ add_library(kf_core STATIC
     src/Application/ClassificationService.cpp
     src/Application/RelationService.h
     src/Application/RelationService.cpp
+    src/Application/DependencyService.h
+    src/Application/DependencyService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -97,6 +100,8 @@ add_library(kf_core STATIC
     src/Infrastructure/RelationExtractor.cpp
     src/Infrastructure/RelationRepository.h
     src/Infrastructure/RelationRepository.cpp
+    src/Infrastructure/DependencyGraphBuilder.h
+    src/Infrastructure/DependencyGraphBuilder.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -152,6 +157,10 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/HomePage.cpp
     src/Presentation/pages/KnowledgePage.h
     src/Presentation/pages/KnowledgePage.cpp
+    src/Presentation/pages/DependencyPage.h
+    src/Presentation/pages/DependencyPage.cpp
+    src/Presentation/pages/DependencyGraphView.h
+    src/Presentation/pages/DependencyGraphView.cpp
     src/Presentation/pages/PlaceholderPage.h
     src/Presentation/pages/PlaceholderPage.cpp
     src/Presentation/pages/SubjectsPage.h
@@ -360,3 +369,13 @@ add_executable(kf_relation_tests
 target_link_libraries(kf_relation_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_relation COMMAND kf_relation_tests)
+
+# ---------------------------------------------------------------
+# kf_dependency_tests：B04 依赖图准入、环检测、拓扑排序与分层布局
+# ---------------------------------------------------------------
+add_executable(kf_dependency_tests
+    src/tests/test_dependency.cpp
+)
+target_link_libraries(kf_dependency_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_dependency COMMAND kf_dependency_tests)

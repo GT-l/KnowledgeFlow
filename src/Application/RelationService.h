@@ -41,6 +41,14 @@ public:
     domain::AppError accept(qint64 relationId);
     domain::AppError reject(qint64 relationId);
 
+    /**
+     * @brief B04 冲突修复入口：取消确认（confirmed → pending）。
+     *
+     * 依赖图发现环时，环上可能全是用户确认过的关系；`reject` 出于保护语义拒绝改动
+     * confirmed 关系，因此需要先「取消确认」再「排除」。已排除的关系不退（幂等报错）。
+     */
+    domain::AppError withdraw(qint64 relationId);
+
 private:
     // 说明：本类不直接取连接（事务与 SQL 全部经 Repository / KnowledgeService 完成），
     // 因此刻意不持有 Database& 成员——Apple clang 的 -Wunused-private-field 会把它

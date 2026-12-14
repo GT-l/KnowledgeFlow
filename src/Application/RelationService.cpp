@@ -126,5 +126,30 @@ domain::AppError RelationService::reject(qint64 relationId)
                             infra::Database::nowIsoUtc());
 }
 
+domain::AppError RelationService::withdraw(qint64 relationId)
+{
+    domain::KnowledgeRelation relation;
+    const domain::AppError found = m_repo.find(relationId, &relation);
+    if (!found.isOk())
+        return found;
+    if (relation.reviewStatus == domain::RelationReviewStatus::Pending)
+        return domain::AppError::ok(); // 幂等：本来就是待审
+    if (relation.reviewStatus == domain::RelationReviewStatus::Rejected)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("rejected relation cannot be withdrawn"));
+    }
+    int affected = 0;
+    const domain::AppError err = m_repo.resetToPending(relationId, &affected);
+    if (!err.isOk())
+        return err;
+    if (affected <= 0)
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("relation %1 is no longer confirmed").arg(relationId));
+    }
+    return domain::AppError::ok();
+}
+
 } // namespace application
 } // namespace kf

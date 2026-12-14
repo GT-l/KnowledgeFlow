@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include <QMessageBox>
 
+#include "Application/DependencyService.h"
 #include "Application/KnowledgeService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AppError.h"
@@ -47,6 +48,7 @@ int main(int argc, char *argv[])
     // ---- 主窗口（A03/A04） ----
     kf::application::SubjectService subjects(db);
     kf::application::KnowledgeService knowledge(db);
+    kf::application::DependencyService dependencies(db);
     kf::infra::Database *const dbPtr = &db;
     const auto retryDb = [dbPtr, dbPath](QString *outReason) -> bool {
         const kf::domain::AppError again = dbPtr->open(dbPath);
@@ -63,7 +65,8 @@ int main(int argc, char *argv[])
             QStringLiteral("retry open failed: %1").arg(again.message()));
         return false;
     };
-    kf::presentation::MainWindow window(&subjects, &knowledge, dataError, retryDb);
+    kf::presentation::MainWindow window(&subjects, &knowledge, dataError, retryDb,
+                                        &dependencies);
     window.show();
 
     const int rc = app.exec();

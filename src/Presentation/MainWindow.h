@@ -15,6 +15,7 @@ namespace kf
 {
 namespace application
 {
+class DependencyService;
 class KnowledgeService;
 class SubjectService;
 }
@@ -25,6 +26,7 @@ namespace kf
 namespace presentation
 {
 
+class DependencyPage;
 class HomePage;
 class KnowledgePage;
 class SubjectsPage;
@@ -49,6 +51,7 @@ public:
         PageSubjects,   ///< A04
         PageMyLearning, ///< A10
         PageKnowledge,  ///< A07/A08
+        PageDependency, ///< B04 知识依赖图与 DAG
         PagePlan,       ///< A09
         PageToday,      ///< A10
         PageWrong,      ///< A11/A12
@@ -64,6 +67,7 @@ public:
                         application::KnowledgeService *knowledgeService = nullptr,
                         const QString &dataError = QString(),
                         std::function<bool(QString *)> retry = nullptr,
+                        application::DependencyService *dependencyService = nullptr,
                         QWidget *parent = nullptr);
 
     int currentPageIndex() const;
@@ -87,6 +91,7 @@ private:
 
     application::SubjectService *m_subjectService = nullptr;
     application::KnowledgeService *m_knowledgeService = nullptr;
+    application::DependencyService *m_dependencyService = nullptr;
     std::function<bool(QString *)> m_retry;
     QString m_dataReason;
     bool m_dataAvailable = true;
@@ -99,6 +104,7 @@ private:
     HomePage *m_homePage = nullptr;
     SubjectsPage *m_subjectsPage = nullptr;
     KnowledgePage *m_knowledgePage = nullptr;
+    DependencyPage *m_dependencyPage = nullptr;
 };
 
 } // namespace presentation

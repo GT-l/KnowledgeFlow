@@ -43,6 +43,13 @@ public:
     AppError countByStatus(qint64 subjectId, const QString &status, int *out);
     AppError setReview(qint64 id, domain::RelationReviewStatus status,
                        const QString &reviewedAt);
+    /**
+     * @brief B04 冲突修复：把已确认关系退回 pending（取消确认）。
+     *
+     * 只影响 `review_status='confirmed'` 的行；已排除（rejected）的关系不退，
+     * 避免「确认 → 排除 → 又变回待审」的来回洗状态。
+     */
+    AppError resetToPending(qint64 id, int *affected);
 
 private:
     AppError replaceEvidence(const QSqlDatabase &db, qint64 relationId,

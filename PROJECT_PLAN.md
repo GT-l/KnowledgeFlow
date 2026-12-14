@@ -86,7 +86,7 @@
 | B01 | 知识点去重与相似度 | 术语归一、相似度、重复候选、人工合并工作流 | B00 | 验收通过 |
 | B02 | 自动分类与聚类 | 文档向量、TF-IDF、聚类、分类置信度、人工确认 | B01 | **验收通过**（本地 16/16、0 warning、228 项用例；CI run `49235592199` 三车道全 success） |
 | B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | **验收通过**（本地 17/17、0 warning、243 项用例；CI run `49239761705` 三车道全 success） |
-| B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | 未开始 |
+| B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | **本地门禁通过，待 CI**（18/18、0 warning、264 项用例） |
 | B05 | 难度与工作量评估 | 难度特征、重要性、预计时长校准和可配置权重 | B00、B04 | 未开始 |
 | B06 | SM-2 复习引擎 | 评分、间隔、EF、到期任务、算法版本和测试 | 阶段一学习记录 | 未开始 |
 | B07 | 掌握度模型 | 多次作答、近期表现、复习表现、置信度与掌握状态 | B06 | 未开始 |
@@ -132,12 +132,12 @@
 
 - 当前阶段：**阶段二（智能知识体系）**：43 项审查发现已全部整改验收；按用户 2026-12-14 指令连续推进 B02→B12 与阶段三 C00→C10
 - 当前批次：**B04 知识依赖图与 DAG**（图校验、环检测、拓扑排序、孤立节点和可视化）
-- 当前批次状态：**未开始**（B03 已于 2026-12-14 验收通过：本地 17/17 套件、0 warning、243 项用例 + CI run `49239761705` 三车道全 success）
+- 当前批次状态：**本地门禁通过，等待 CI 三车道**（本地 18/18 套件、0 warning、264 项用例全过；CI 结果回填后才算验收通过）
 - 已通过批次：A00–A13、**B00**、**B01**、**B02**、**B03**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
-- 最近一次测试结果：本地全量门禁 → **17/17 套件全过、0 warning**（B03 后 243 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
+- 最近一次测试结果：本地全量门禁 → **18/18 套件全过、0 warning**（B04 后 264 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近更新日期：2026-12-14（**B04 本地门禁通过**：18/18 套件、0 warning、264 项用例（243 → 264），新增 `kf_dependency` 21 项；DAG 准入（confirmed 或高可信规则，pending 自动关系一律不算）、方向归一（follow_up 取反）、Kahn 拓扑排序 + 最长路径分层、环检测与建议排除边、环下游 `blockedByCycle`、孤立/多前置统计、修复入口「先取消确认再排除」、分层只读可视化；无 schema 变更（v8 不变）；下一批 B05。**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
 
 ### 当前批次详细记录
 
@@ -196,6 +196,8 @@
 | D43 | （2026-12-14 B03 关系抽取口径）① 前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`，notes 写明「仅共现不构成依赖」；`然后/接着/进一步/之后` 等弱衔接词不算线索；② 六类关系全部确定性规则（含名称包含、名称相似 + 同片段共现），对称关系按 (min,max) 定向，同名节点整体排除不猜指向；③ 每条非 contains 关系必须有真实片段证据（resource_id/segment_id/偏移/线索词），contains 证据为名称包含本身；④ 自动关系一律 pending + auto（contains 为 rule），confirmed/rejected 与 user 关系受保护，关系与证据同事务写入；⑤ 不报告关系抽取准确率——缺三元组金标准。原因=仅凭共现推断依赖会给出错误学习顺序，比「没有关系」危害更大；影响=Domain/Application/Infrastructure 6 个新文件 + 8 个改造文件，schema v8；验证=本地 243 项用例、17/17 套件、0 warning |
 
 | D44 | （2026-12-14 门禁可信度：死成员与 Qt 路径）① **Apple clang 的 `-Wunused-private-field` 必须视为 CI 硬失败**：B03 的 `RelationService::m_db` 只在构造函数初始化列表出现，Windows/MSVC 不报、macOS 车道直接拦下；凡新增类的私有成员，实现文件里必须真有使用（或干脆不持有——SQL/事务一律走 Repository），并在头文件留一句「为何不持有」防止后人加回。② **`scripts/run_tests.sh` 在 `QT_DIR/bin` 不存在时必须快速失败**：此前会复用 CMake 缓存里的 `Qt6_DIR` 编译成功、但 PATH 前置落空，`kf_smoke`/`kf_ui`/`kf_subjects`/`kf_knowledge` 以 `0xc0000139`（STATUS_ENTRYPOINT_NOT_FOUND）退出，表面上像 4 个套件代码回归，实际是环境问题——门禁一旦会把环境错误报成代码错误，就会误导整轮排查方向。原因=0 warning 门禁的价值取决于「失败信号是否指向真正的原因」；影响=`scripts/run_tests.sh`、`RelationService.{h,cpp}`；验证=本地 17/17 套件、0 warning + CI run `49239761705` 三车道全 success |
+
+| D45 | （2026-12-14 B04 依赖图准入与修复口径）① **只有 `confirmed` 或「确定性规则 + 置信度 ≥ 0.60」的关系进入 DAG**，自动抽取仍 `pending` 的一律不算依赖（`skippedPending` 计数并写说明）；相似/对比/应用即使被确认也不进图（不表达先后）；归档/合并不入图。② 方向统一为「先学 → 后学」，`follow_up` 取反；`contains` 单独标记为结构边（虚线），可用 `includeContains=false` 整体关闭。③ 拓扑排序用最小 id 优先队列保证确定性；`level = 最长路径`；有环时只返回可排序部分。④ 环必须给出可执行解释：节点顺序 + 边 id + 建议排除边，**建议优先挑未确认的规则边**（用户确认过的边不得被算法直接否定），环下游节点 `blockedByCycle` 与环上 `onCycle` 分开标注。⑤ 修复入口「先取消确认（withdraw）再排除」，并如实回报做过取消确认；已排除的关系不允许退回待审。⑥ 不做自动删边/自动最小反馈集，也不新增依赖表——依赖图是既有关系的只读视图。原因=「能画图」不等于「顺序正确」，准入与解释才是这一批的交付物；影响=Domain/Infrastructure/Application/Presentation 共 5 个新源文件、5 个改造文件、`kf_dependency` 新套件、导航项 +1；验证=本地 264 项用例、18/18 套件、0 warning
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -724,6 +726,31 @@
 - 已知风险：① 线索词是封闭词表，覆盖不到「先修/打好地基」等表达会漏检；② `applies_to` 方向按「先出现者=方法」推断，自然语言中方向可能相反（置信度压到 0.48 且必须用户确认）；③ `contains` 依赖名称子串，可能产生不合适的包含建议；④ 只处理同一片段内共现，跨段落关系不产生（保守）；⑤ `similar`（相关但不同）与 B01「可能重复」（建议合并）可能同时出现，需用户在两个界面分别决策
 - 是否允许进入下一批次：**是**（CI run `49239761705` 三车道全 success，按 D37 进入 B04 知识依赖图与 DAG）
 - 用户确认情况：**D37 长期授权 + 本轮「继续」**
+
+### [B04] 知识依赖图与 DAG（图校验、环检测、拓扑排序、孤立节点和可视化）
+
+- 完成日期：2026-12-14
+- 状态：**本地门禁通过，等待 CI 三车道**（18/18 套件、0 warning、264 项用例）
+- 实际交付：
+  - **准入（D45）**：只有 `confirmed` 或 `source_type='rule'` 且 `confidence ≥ ruleConfidenceFloor`（默认 0.60）的三类关系（prerequisite / follow_up / contains）可进入 DAG；自动抽取仍 `pending` 的关系**一律不算依赖**（计入 `skippedPending`）；`rejected` 永不回图；相似/对比/应用即使被确认也忽略并计数；归档/合并不入图，端点被归档的边计入 `skippedUnknownNode`。
+  - **方向归一**：`prerequisite(A→B)` → A→B；`follow_up(A→B)`（B03 语义为「A 是 B 的后续」）→ **B→A**；`contains(A→B)` → A→B（先整体后细分，界面上以虚线区分结构边）。原始类型保留在 `rawType` 供解释。
+  - **拓扑排序与分层**：Kahn 算法 + 最小 id 优先就绪队列（输出与输入顺序无关，两次构建完全一致）；`level = max(前置 level)+1` 作为布局列号与「第几轮学」的解释；有环时只返回可排序部分，不假装排序成功。
+  - **环检测与冲突解释**：Kahn 后仍入度 > 0 → 带颜色 DFS 取回边成环，规范键（最小 id 起点旋转）去重，最多报 `maxCycles`（10）；每个环给出节点顺序、边 id 列表、人类可读 `explanation`、以及**建议排除的边**（优先未确认的规则边，其次置信度最低——用户确认过的边受 B03 保护语义约束，算法不得直接否定）。
+  - **环下游区分**：`onCycle`（自己在环上）与 `blockedByCycle`（上游有环、自身无法排序）分开标注，notes 如实写「N 个知识点位于环的下游」。
+  - **孤立与多前置**：孤立 = 入度与出度均为 0（不画进画布，页面文字列出并说明「不等于不需要学」）；入度 ≥ 2 的知识点列为多前置并附前置名称，提示「顺序敏感，建议人工复核」。
+  - **修复入口**：`DependencyService::excludeRelation(relationId, bool *withdrawnFirst)`；若目标关系已确认，先 `RelationService::withdraw`（confirmed → pending，新增）再 `reject`，并把 `withdrawnFirst` 回报界面（显示「已取消确认并排除关系 #N」）。已排除关系不允许 `withdraw`（避免来回洗状态）。
+  - **可视化**：`DependencyGraphView` 分层只读图（层号=列、层内按 id、三次贝塞尔连线 + 箭头、环上琥珀填充、环下游琥珀边框、规则边灰色/确认边强调色/包含边虚线），空图写明原因；布局抽成静态 `layoutNodes()` 便于无 GUI 断言。
+  - **页面**：`DependencyPage`（主题下拉 + 重建 + 摘要 + 画布 + 学习顺序列表 + 冲突解释 + 排除按钮 + 说明区），`MainWindow` 新增 `PageDependency`（导航 9 → 10 项），数据不可用时页面拿 nullptr 并显示「服务不可用」而不是空图。
+- 新增文件：`src/Domain/DependencyGraph.h`、`src/Infrastructure/DependencyGraphBuilder.{h,cpp}`、`src/Application/DependencyService.{h,cpp}`、`src/Presentation/pages/DependencyGraphView.{h,cpp}`、`src/Presentation/pages/DependencyPage.{h,cpp}`、`src/tests/test_dependency.cpp`、`docs/B04_DEPENDENCY_GRAPH.md`
+- 修改文件：`src/Infrastructure/RelationRepository.{h,cpp}`（`resetToPending`）、`src/Application/RelationService.{h,cpp}`（`withdraw`）、`src/Presentation/MainWindow.{h,cpp}`（新增依赖图导航页与依赖服务注入口）、`src/Presentation/main.cpp`、`src/tests/test_ui.cpp`（导航项 9 → 10）、`CMakeLists.txt`（5 个新源文件 + `kf_dependency` 目标）、`docs/TEST_AUTOMATION.md`、`README.md`、`PROJECT_PLAN.md`
+- 数据库迁移：**无**（仍为 v8）——依赖图是既有 `knowledge_relations` 的只读视图，不新增表/列，避免为了「画图」再造一份会不同步的依赖数据
+- 接口变化：`domain::DependencyGraph` / `DependencyNode` / `DependencyEdge` / `DependencyCycle` / `MultiPrerequisiteNode` / `DependencyOptions`（`b04-dependency-v1`）；`infra::DependencyGraphBuilder::build`；`application::DependencyService::{build,excludeRelation}`；`RelationService::withdraw`、`RelationRepository::resetToPending`
+- 构建命令与结果：`cd K:/KnowledgeFlow && QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-fix05 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **18/18 套件全过、0 failed**；**264 项** Qt Test 用例（243 → 264，新增 `kf_dependency` 21 项）
+- 未完成项：依赖图准确率评估（缺「正确学习顺序」金标准）；自动最小反馈集（feedback arc set）修复（刻意不做自动删边）；上千节点规模的性能优化；学习计划尚未消费前置约束（B08 接入）
+- 已知风险：① 依赖边全部来自 B03，线索词漏检会直接表现为「孤立节点」或「缺边」；② `contains` 免确认入图（0.60）可能与用户直觉的「包含 ≠ 先学」冲突，可用 `includeContains=false` 关闭；③ 环修复只提供逐条排除，多环同时存在时需要多次操作（每次都会重算）；④ 图只表达同一主题内的依赖，跨主题前置（阶段三 C00）尚未建模
+- 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B05）
+- 用户确认情况：**D37 长期授权**
 
 ## 8. 进入下一批次的规则
 

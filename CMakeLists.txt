@@ -53,6 +53,7 @@ add_library(kf_core STATIC
     src/Domain/Analysis.h
     src/Domain/Pacing.h
     src/Domain/CrossSubject.h
+    src/Domain/Import.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -99,6 +100,8 @@ add_library(kf_core STATIC
     src/Application/SubjectGuard.h
     src/Application/CrossSubjectService.h
     src/Application/CrossSubjectService.cpp
+    src/Application/ImportService.h
+    src/Application/ImportService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -155,6 +158,12 @@ add_library(kf_core STATIC
     src/Infrastructure/PacingRepository.cpp
     src/Infrastructure/SubjectAccess.h
     src/Infrastructure/SubjectAccess.cpp
+    src/Infrastructure/FileTypeDetector.h
+    src/Infrastructure/FileTypeDetector.cpp
+    src/Infrastructure/PlainTextParser.h
+    src/Infrastructure/PlainTextParser.cpp
+    src/Infrastructure/ImportRepository.h
+    src/Infrastructure/ImportRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -537,3 +546,13 @@ add_executable(kf_multi_tests
 target_link_libraries(kf_multi_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 
 add_test(NAME kf_multi COMMAND kf_multi_tests)
+
+# ---------------------------------------------------------------
+# kf_import_tests：C01 本地文件导入框架（识别 / 状态机 / 失败原因 / 去重 / 复用 A06）
+# ---------------------------------------------------------------
+add_executable(kf_import_tests
+    src/tests/test_import.cpp
+)
+target_link_libraries(kf_import_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_import COMMAND kf_import_tests)

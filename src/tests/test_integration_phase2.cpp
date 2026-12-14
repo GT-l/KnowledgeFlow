@@ -110,7 +110,7 @@ void TestPhaseTwoIntegration::initTestCase()
     m_dbPath = m_dir.path() + QStringLiteral("/phase2-integration.db");
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-phase2-integration"));
     QVERIFY2(m_db->open(m_dbPath).isOk(), "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 15);
+    QCOMPARE(m_db->schemaVersion(), 16);
 
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);
@@ -429,7 +429,7 @@ void TestPhaseTwoIntegration::auditIsCleanAfterPipeline()
     infra::DataQualityReport report;
     const domain::AppError err = infra::DataQualityAudit::run(*m_db, &report);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(report.schemaVersion, 15);
+    QCOMPARE(report.schemaVersion, 16);
 
     for (auto it = report.orphanCounts.constBegin(); it != report.orphanCounts.constEnd(); ++it)
     {
@@ -626,7 +626,7 @@ void TestPhaseTwoIntegration::reopeningDatabaseKeepsPhaseTwoState()
     m_db->close();
     const domain::AppError reopen = m_db->open(dbPath());
     QVERIFY2(reopen.isOk(), qPrintable(reopen.message()));
-    QCOMPARE(m_db->schemaVersion(), 15);
+    QCOMPARE(m_db->schemaVersion(), 16);
 
     // 服务持的是同一个 Database 对象，重开后必须仍能读到全部阶段二结论。
     QCOMPARE(countRows(QStringLiteral("knowledge_relations"), m_pipelineSubject), relationsBefore);
@@ -710,7 +710,7 @@ void TestPhaseTwoIntegration::pacingClosesPhaseTwoLoop()
     // 评估不产生孤儿：审计仍然干净。
     infra::DataQualityReport report;
     QVERIFY(infra::DataQualityAudit::run(*m_db, &report).isOk());
-    QCOMPARE(report.schemaVersion, 15);
+    QCOMPARE(report.schemaVersion, 16);
     for (auto it = report.orphanCounts.constBegin(); it != report.orphanCounts.constEnd(); ++it)
         QVERIFY2(it.value() == 0, qPrintable(QStringLiteral("孤儿 %1=%2").arg(it.key()).arg(it.value())));
 }

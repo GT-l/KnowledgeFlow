@@ -575,6 +575,30 @@ const char *const kMigrationV15[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_xref_to ON cross_subject_refs(to_subject_id, status))",
 };
 
+// ---- v16 迁移（C01）：本地文件导入任务留痕 ----
+// 导入必须可复查：每个文件的状态、失败原因、尝试次数与产物都要落库，
+// 「为什么没导进来」不能只存在于一次性的界面提示里。
+const char *const kMigrationV16[] = {
+    R"(CREATE TABLE IF NOT EXISTS import_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        file_path TEXT NOT NULL,
+        file_name TEXT NOT NULL DEFAULT '',
+        file_type TEXT NOT NULL DEFAULT 'unknown',
+        state TEXT NOT NULL DEFAULT 'queued'
+            CHECK (state IN ('queued','running','completed','failed','cancelled')),
+        error_code TEXT NOT NULL DEFAULT 'none',
+        error_message TEXT NOT NULL DEFAULT '',
+        resource_id INTEGER REFERENCES resources(id) ON DELETE SET NULL,
+        duplicate INTEGER NOT NULL DEFAULT 0 CHECK (duplicate IN (0,1)),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        bytes INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL))",
+    R"(CREATE INDEX IF NOT EXISTS idx_import_subject ON import_jobs(subject_id, created_at))",
+    R"(CREATE INDEX IF NOT EXISTS idx_import_state ON import_jobs(state))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1046,6 +1070,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 15;
+    }
+    if (current < 16)
+    {
+        const AppError err = runMigration(db, 16, kMigrationV16,
+                                          sizeof(kMigrationV16) / sizeof(kMigrationV16[0]));
+        if (!err.isOk())
+            return err;
+        current = 16;
     }
     return AppError::ok();
 }

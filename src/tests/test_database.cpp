@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 15);
+    QCOMPARE(db.schemaVersion(), 16);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -384,6 +384,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
         // 把库「降级」成 v1 形态：删掉 A07/A08 及 FIX-01 新增列并把 user_version 改回 1
         QSqlQuery q(db.connection());
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE import_jobs"),
                  QStringLiteral("DROP TABLE cross_subject_refs"),
                  QStringLiteral("DROP TABLE pacing_assessments"),
                  QStringLiteral("DROP TABLE quiz_papers"),
@@ -424,7 +425,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 15);
+    QCOMPARE(upgraded.schemaVersion(), 16);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -456,6 +457,12 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     QVERIFY(q.exec(QStringLiteral(
         "SELECT count(*) FROM sqlite_master WHERE type='table' "
         "AND name='quiz_papers'")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 1);
+
+    // C01：v16 迁移必须建出导入任务表（逐文件状态与失败原因可复查）。
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='import_jobs'")));
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toInt(), 1);
 
@@ -522,6 +529,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
 
         // 降级成 v4 形态：删掉 v5 新增列并把 user_version 改回 4
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE import_jobs"),
                  QStringLiteral("DROP TABLE cross_subject_refs"),
                  QStringLiteral("DROP TABLE pacing_assessments"),
                  QStringLiteral("DROP TABLE quiz_papers"),
@@ -550,7 +558,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 15);
+    QCOMPARE(upgraded.schemaVersion(), 16);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留

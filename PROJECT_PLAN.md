@@ -123,7 +123,7 @@
 | FIX-01 | P0 语义与契约整改 | F-01 F-02 F-03 F-04 F-05 F-06 F-43 | 审查报告 | **验收通过**（本地 15/15、0 warning；CI run `49198847336` 三车道全 success） |
 | FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | **验收通过**（本地 15/15、0 warning、192 项用例；CI run `49202455431` 三车道全 success） |
 | FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | **验收通过**（本地 15/15、0 warning、196 项用例；CI run `49208104114` 三车道全 success） |
-| FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | **本地门禁通过、待 CI**（本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`；commit/CI 待回填） |
+| FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | **验收通过**（本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`；CI run `49216821367` 三车道全 success） |
 | FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | 未开始 |
 
 ## 5. 当前项目状态（每次必须更新）
@@ -132,12 +132,12 @@
 
 - 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
 - 当前批次：**FIX-04 功能正确性与 UI 一致性**（F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31）
-- 当前批次状态：**本地门禁通过、待 CI**（本地 15/15 套件、0 warning、208 项用例全过；**CI 三车道全绿前不推进 FIX-05**）
-- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**
-- 当前阻塞项：CI run 待回填（本地门禁已通过）
+- 当前批次状态：**验收通过**（本地 15/15 套件、0 warning、208 项用例全过；CI run `49216821367` 三车道 Build + CTest + 打包全 success）
+- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**
+- 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix04`）
 - 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 20.04s；FIX-04 后 208 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**FIX-04 本地门禁通过、待 CI**：本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`（双向限流）、组卷确定序 + 种子入 sessionId、查询失败不伪装 NotFound、PRAGMA 回读外键、候选与证据同事务、分词器保留扩展 B、UI 错误横幅 + 禁用 + 重试、列表项携带 id、搜索保留祖先、新建参数落库并清空表单、采集 Job 线程安全 + 有界析构；CI 待回填；下一批 FIX-05）
+- 最近更新日期：2026-12-14（**FIX-04 验收通过**：本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`（双向限流）、组卷确定序 + 种子入 sessionId、查询失败不伪装 NotFound、PRAGMA 回读外键、候选与证据同事务、分词器保留扩展 B、UI 错误横幅 + 禁用 + 重试、列表项携带 id、搜索保留祖先、新建参数落库并清空表单、采集 Job 线程安全 + 有界析构；CI run `49216821367` 三车道全 success；下一批 FIX-05）
 
 ### 当前批次详细记录
 
@@ -608,7 +608,7 @@
 ### [FIX-04] 功能正确性与 UI 一致性（F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31）
 
 - 完成日期：2026-12-14
-- 状态：**本地门禁通过、待 CI**（本地 15/15 套件全过、0 warning、208 项用例；去重版本 `b01-dedup-v3`）
+- 状态：**验收通过**（本地 15/15 套件全过、0 warning、208 项用例；去重版本 `b01-dedup-v3`；CI run `49216821367` 三车道 Build + CTest + 打包全 success）
 - 实际交付：
   - **F-20（限流只按 sourceId 计数）**：`DuplicateDetector::detect` 改为 source/target **双向计数**（每条建议给两侧各记一次），`maxCandidatesPerSource` 语义与 `Domain/Dedup.h` 一致；版本 `b01-dedup-v2 → v3`，头文件注释同步。
   - **F-21（ORDER BY RANDOM()）**：`QuestionRepository::listVerified` 改 `ORDER BY id` 确定序；`QuizService::composeQuiz` 新增可选 `seed`（默认 0），用 `QRandomGenerator(seed)` 做 Fisher–Yates 洗牌，seed 编入 `sessionId`（`<uuid>-s<seed>`）作为会话记录可追溯依据。
@@ -628,9 +628,10 @@
 - 接口变化：`QuizService::composeQuiz` 增可选 `seed`；`LanguageDetector::cjkCharLength`；`KnowledgeRepository::createManual(const KnowledgeDraft&)`、`KnowledgeService::create(const KnowledgeDraft&)`、`replaceEvidenceInTransaction`；`AcquisitionJob(std::shared_ptr<CollectResourcesUseCase>)`；`MainWindow(subjects, knowledge, dataError, retry, parent)`；`HomePage::requestRetry` 信号
 - 构建命令与结果：`cd K:/KnowledgeFlow && PATH=/c/msys64/ucrt64/bin:$PATH QT_ROOT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-fix04 bash scripts/run_tests.sh` → 成功，**0 warning**
 - 测试命令与结果：同一脚本 → **15/15 套件全过、0 failed**（Total Test time 20.04s）；**208 项** Qt Test 用例（196 → 208，+12：database 20 / knowledge 22 / nlp 22 / quiz 27 / dedup 14 / acquisition 13 / subjects 12 / ui 9）
-- 未完成项：FIX-05 未开始；commit/CI 待回填；本轮只 push 不发包
+- 未完成项：FIX-05 未开始；本轮只 push 不发包
+- commit 记录：实现 `0f27687`；CI run `49216821367`（2026-12-14 05:06 UTC 触发，windows-latest x64 / macos-15-intel x64 / macos-latest arm64 三车道全 success，release 按规则跳过）
 - 已知风险：① `KnowledgeService::create` 现在拒绝越界参数（difficulty>5 等），外部若依赖旧「静默写死 2/20/2」会被拒（有意收紧）；② 组卷仍按 `LIMIT` 取确定序前 N 题再洗牌，题库大于题量时选题集合固定、只有顺序随种子变化（本次只要求可复现，未改选题分布）；③ `AcquisitionJob` 析构最多阻塞 3s（网络无响应时），UI 关闭窗口可能感知到延迟；④ F-26 的错误横幅只覆盖「启动时数据库不可用」，运行中单次查询失败仍走各页面自身的错误提示。
-- 是否允许进入下一批次：**待 CI**（三车道全绿后按 D37 进入 FIX-05）
+- 是否允许进入下一批次：**是**（CI run `49216821367` 三车道全 success，按 D37 进入 FIX-05）
 - 用户确认情况：**D37**
 
 ## 8. 进入下一批次的规则

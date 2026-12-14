@@ -37,7 +37,7 @@
 | 采集/解析 UI | 无入口，只有库级管线与测试 | `docs/decisions/0005-搜索来源与采集方案.md` |
 | LLM | 无实现，仅 `ErrorCode::LlmUnavailable` 与文案 | 全仓检索 |
 | 本地门禁 | 以 `docs/TEST_AUTOMATION.md` §2 与 `build/test-results/summary.md` 为准（2026-12-14 基线：15 套件 / 15 通过 / 0 warning，14.98s） | 本计划不复述数字 |
-| CI | FIX-01 验收 run `49198847336` 三车道全 success（Windows x64 / macOS Intel x64 / macOS arm64）；B01 验收 run `49188063642` 三车道全 success；run `49186803861` 曾被 Apple clang `-Wunused-private-field` 抓出（门禁对编译器差异有效） | GitHub Actions |
+| CI | FIX-02 验收 run `49202455431` 三车道全 success（含新增 arm64 outcome 校验步骤）；FIX-01 验收 run `49198847336` 三车道全 success；B01 验收 run `49188063642` 三车道全 success；run `49186803861` 曾被 Apple clang `-Wunused-private-field` 抓出（门禁对编译器差异有效） | GitHub Actions |
 
 ---
 

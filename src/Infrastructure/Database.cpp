@@ -375,6 +375,33 @@ const char *const kMigrationV7[] = {
         ON knowledge_classifications(suggested_parent_id))",
 };
 
+// ---- v8 迁移（B03 批次）：知识关系抽取的可解释证据 ----
+// v1 建表时 knowledge_relations 只有「类型 + 置信度 + 审核状态」，
+// 无法回答「为什么认为 A 是 B 的前置」，也无法追溯线索词。
+// 1) 加列：reason（可读依据）、algorithm/algorithm_version（算法版本）、
+//    created_at/reviewed_at（时间线）；
+// 2) 新表 relation_evidence：一条关系多条证据，记录资料/片段/原文/偏移/命中线索。
+//    这是「每条自动关系必须有证据、来源」的落地方式，而非把证据压进一个字符串。
+const char *const kMigrationV8[] = {
+    R"(ALTER TABLE knowledge_relations ADD COLUMN reason TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE knowledge_relations ADD COLUMN algorithm TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE knowledge_relations ADD COLUMN algorithm_version TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE knowledge_relations ADD COLUMN created_at TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE knowledge_relations ADD COLUMN reviewed_at TEXT NOT NULL DEFAULT '')",
+    R"(CREATE TABLE IF NOT EXISTS relation_evidence (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        relation_id INTEGER NOT NULL REFERENCES knowledge_relations(id) ON DELETE CASCADE,
+        resource_id INTEGER REFERENCES resources(id) ON DELETE CASCADE,
+        segment_id INTEGER REFERENCES resource_segments(id) ON DELETE CASCADE,
+        evidence_text TEXT NOT NULL DEFAULT '',
+        evidence_start INTEGER NOT NULL DEFAULT -1,
+        evidence_end INTEGER NOT NULL DEFAULT -1,
+        cue TEXT NOT NULL DEFAULT '',
+        weight REAL NOT NULL DEFAULT 0))",
+    R"(CREATE INDEX IF NOT EXISTS idx_relev_relation
+        ON relation_evidence(relation_id))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -783,6 +810,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 7;
+    }
+    if (current < 8)
+    {
+        const AppError err = runMigration(db, 8, kMigrationV8,
+                                          sizeof(kMigrationV8) / sizeof(kMigrationV8[0]));
+        if (!err.isOk())
+            return err;
+        current = 8;
     }
     return AppError::ok();
 }

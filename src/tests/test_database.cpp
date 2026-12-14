@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 7);
+    QCOMPARE(db.schemaVersion(), 8);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -384,8 +384,15 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
         // 把库「降级」成 v1 形态：删掉 A07/A08 及 FIX-01 新增列并把 user_version 改回 1
         QSqlQuery q(db.connection());
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE relation_evidence"),
+                 QStringLiteral("DROP TABLE knowledge_classifications"),
                  QStringLiteral("DROP TABLE knowledge_duplicates"),
                  QStringLiteral("DROP INDEX idx_kp_order"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN reason"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN algorithm"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN algorithm_version"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN created_at"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN reviewed_at"),
                  QStringLiteral("ALTER TABLE study_plans DROP COLUMN max_new_per_day"),
                  QStringLiteral("ALTER TABLE study_plans DROP COLUMN allow_weekend"),
                  QStringLiteral("ALTER TABLE study_plans DROP COLUMN allowed_weekdays"),
@@ -410,7 +417,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 7);
+    QCOMPARE(upgraded.schemaVersion(), 8);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -428,6 +435,13 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     QVERIFY(q.exec(QStringLiteral(
         "SELECT count(*) FROM sqlite_master WHERE type='table' "
         "AND name='knowledge_classifications'")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 1);
+
+    // B03：v8 迁移必须建出关系证据表。
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' "
+        "AND name='relation_evidence'")));
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toInt(), 1);
 
@@ -470,6 +484,13 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
 
         // 降级成 v4 形态：删掉 v5 新增列并把 user_version 改回 4
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE relation_evidence"),
+                 QStringLiteral("DROP TABLE knowledge_classifications"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN reason"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN algorithm"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN algorithm_version"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN created_at"),
+                 QStringLiteral("ALTER TABLE knowledge_relations DROP COLUMN reviewed_at"),
                  QStringLiteral("ALTER TABLE study_plans DROP COLUMN max_new_per_day"),
                  QStringLiteral("ALTER TABLE study_plans DROP COLUMN allow_weekend"),
                  QStringLiteral("ALTER TABLE study_plans DROP COLUMN allowed_weekdays"),
@@ -484,7 +505,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 7);
+    QCOMPARE(upgraded.schemaVersion(), 8);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留

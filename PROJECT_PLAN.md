@@ -85,7 +85,7 @@
 | B00 | 阶段二数据与算法评估 | 检查阶段一数据质量，建立算法评估样本和指标 | 阶段一验收 | 验收通过 |
 | B01 | 知识点去重与相似度 | 术语归一、相似度、重复候选、人工合并工作流 | B00 | 验收通过 |
 | B02 | 自动分类与聚类 | 文档向量、TF-IDF、聚类、分类置信度、人工确认 | B01 | **验收通过**（本地 16/16、0 warning、228 项用例；CI run `49235592199` 三车道全 success） |
-| B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | 未开始 |
+| B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | **本地门禁通过，待 CI**（17/17、0 warning、243 项用例） |
 | B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | 未开始 |
 | B05 | 难度与工作量评估 | 难度特征、重要性、预计时长校准和可配置权重 | B00、B04 | 未开始 |
 | B06 | SM-2 复习引擎 | 评分、间隔、EF、到期任务、算法版本和测试 | 阶段一学习记录 | 未开始 |
@@ -131,13 +131,13 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二（智能知识体系）**：43 项审查发现已全部整改验收；按用户 2026-12-14 指令连续推进 B02→B12 与阶段三 C00→C10
-- 当前批次：**B02 自动分类与聚类**（文档向量、TF-IDF、聚类、分类置信度、人工确认）
-- 当前批次状态：**验收通过**（本地 16/16 套件、0 warning、228 项用例全过；CI run `49235592199` 三车道 Build + CTest + 打包全 success，release 按规则 skipped）
+- 当前批次：**B03 知识关系抽取**（前置、后续、包含、相似、对比、应用关系及证据来源）
+- 当前批次状态：**本地门禁通过，等待 CI 三车道**（本地 17/17 套件、0 warning、243 项用例全过；CI 结果回填后才算验收通过）
 - 已通过批次：A00–A13、**B00**、**B01**、**B02**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
-- 最近一次测试结果：本地全量门禁 → **16/16 套件全过、0 warning**（B02 后 228 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**B02 验收通过**：16/16 套件、0 warning、228 项用例（215 → 228）；文档向量 `b02-vec-v1`（TF-IDF + L2 归一 + 每文档 200 特征上限）、聚类 `b02-cluster-v1`（贪心 leader + 质心余弦，参数全可配置）；schema v7 新增 `knowledge_classifications`（UNIQUE(subject_id,knowledge_id)，confirmed/rejected 受保护）；置信度 = 0.7×质心 + 0.3×代表，再乘簇规模权重与阈值归一；确认走单事务「改父节点 + 标记 confirmed」，成环整体回滚；小样本/稀疏文本/混合语言/截断均显式降级说明；数据质量审计同步纳入新表；**未做分类准确率评估**（缺分类金标准，见 docs/B02_CLASSIFICATION_CLUSTERING.md §9）；CI run `49235592199` 三车道全 success；下一批 B03 知识关系抽取）
+- 最近一次测试结果：本地全量门禁 → **17/17 套件全过、0 warning**（B03 后 243 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近更新日期：2026-12-14（**B03 本地门禁通过**：17/17 套件、0 warning、243 项用例（228 → 243）；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；对称关系按 id 定向、同名节点整体排除、跨主题不产生；数据质量审计纳入证据表与 3 个孤儿检查；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
 
 ### 当前批次详细记录
 
@@ -192,6 +192,8 @@
 | D41 | （2026-12-14 FIX-05 计划原子性与容量口径）① 计划生成改为「先算后排」：`StudyPlanService::computeTasks` 只做纯计算，落库由 `PlanRepository::createPlanWithTasks`（计划行 + 全部任务同事务）与 `replaceIncompleteTasks`（删未完成 + 写新任务同事务）承担，失败整体回滚，不留「active 但无任务」的空计划。② 容量提示口径：`dailyMinutesNeeded` 改为「本次全部新知识（已排 + 未排）总时长 ÷ 现有学习日 ÷ (1-reviewRatio)」并与当前设置取 max，`extendedDays = ceil(未安排数 ÷ 每日可承载任务数)`；旧实现只看未安排部分，会返回等于 `dailyMinutes` 的值，等于告诉用户「不用调整」。③ 门禁脚本强制把 Qt bin 置顶 `PATH`（F-44），避免 Windows 本地 GUI 套件假失败。原因=计划半成品与误导性容量提示都是用户可见错误结论；影响=Application/Infrastructure 共 11 个文件、1 个脚本、5 份文档；验证=本地 214 项用例、15/15 套件、0 warning，新增 6 项回归用例 |
 
 | D42 | （2026-12-14 B02 分类建议口径）① 只做「类别建议」不自动建类别节点：成员挂到簇代表（与质心最相近的成员）之下，落树必须用户确认；② 置信度显式合成（0.7×质心 + 0.3×代表，阈值归一后乘簇规模权重），低于 `minConfidence` 丢弃，`reason` 保留构成；③ confirmed/rejected 与用户手工归类受保护，重跑不改写（`UPDATE ... WHERE status='suggested'` + `source_type='user' && parent_id>0` 跳过）；④ 确认走单事务「改父节点 + 标记 confirmed」，成环整体回滚；⑤ 小样本/稀疏/混合语言/截断必须写 `notes`，降级不清空历史建议；⑥ 不报告分类准确率——缺分类金标准，任何 F1 都是自造口径。原因=聚类不可能保证教学逻辑正确，误把建议当结论会污染知识树；影响=Domain/Application/Infrastructure 7 个新文件 + 6 个改造文件，schema v7；验证=本地 228 项用例、16/16 套件、0 warning |
+
+| D43 | （2026-12-14 B03 关系抽取口径）① 前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`，notes 写明「仅共现不构成依赖」；`然后/接着/进一步/之后` 等弱衔接词不算线索；② 六类关系全部确定性规则（含名称包含、名称相似 + 同片段共现），对称关系按 (min,max) 定向，同名节点整体排除不猜指向；③ 每条非 contains 关系必须有真实片段证据（resource_id/segment_id/偏移/线索词），contains 证据为名称包含本身；④ 自动关系一律 pending + auto（contains 为 rule），confirmed/rejected 与 user 关系受保护，关系与证据同事务写入；⑤ 不报告关系抽取准确率——缺三元组金标准。原因=仅凭共现推断依赖会给出错误学习顺序，比「没有关系」危害更大；影响=Domain/Application/Infrastructure 6 个新文件 + 8 个改造文件，schema v8；验证=本地 243 项用例、17/17 套件、0 warning |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -691,6 +693,29 @@
 - 已知风险：① 默认阈值（0.35/0.2）只在测试语料与项目文档上校准，中文短文本余弦偏低，实际主题可能大量落入「无簇」——这是保守取向；② 类别建议是「挂到簇代表之下」，不创建类别节点，簇代表若本身是未确认候选，用户应先确认代表再确认分类；③ 词典外的领域新词会被切碎，导致向量稀疏（未改 A07 词典以免顺带改变 A07 输出）；④ 跨语言同义表达（互斥锁/mutex）不在同一特征空间，属 B01 归一职责，B02 未引入；⑤ 超大主题（>1000 知识点）未分批，`maxClusterSize=12` 会产生很多簇
 - 是否允许进入下一批次：**是**（CI run `49235592199` 三车道全 success，按 D37 进入 B03 知识关系抽取）
 - 用户确认情况：**D37 + 本轮「可以」确认继续推进 B 计划**
+
+### [B03] 知识关系抽取（前置、后续、包含、相似、对比、应用关系及证据来源）
+
+- 完成日期：2026-12-14
+- 状态：**本地门禁通过，等待 CI 三车道**（17/17 套件、0 warning、243 项用例）
+- 实际交付：
+  - **六类关系（b03-relation-v1）**：`RelationExtractor` 实现 `contains`（名称严格包含，规则型）、`prerequisite`/`follow_up`（同片段共现 + 显式线索词）、`similar`（同片段共现 + 名称相似度 ≥ 0.55）、`contrast`（共现 + 对比线索）、`applies_to`（方法 → 场景 + 应用线索）。全部确定性、无第三方依赖、结果与输入顺序无关（片段按 resourceId+index 稳定排序）。
+  - **反例纪律**：无线索的共现一律不生成前置/后续，计入 `droppedNoDependencyCue` 并在 notes 写明「仅共现不构成依赖」；`然后/接着/进一步/之后` 等普通衔接词不算依赖线索；同名知识点整体排除（不猜指向）；跨主题提及防御性丢弃；对称关系按 (min,max) 定向。
+  - **证据**：schema v8 新增 `relation_evidence`（resource_id/segment_id/evidence_text/start/end/cue/weight），每条非 contains 关系必须有至少一条真实片段证据；contains 的证据是名称包含本身（`cue=名称包含`）。`reason` 记录人类可读依据（如「线索词「基础」：索引 先于 查询优化」）。
+  - **审核与保护**：自动关系一律 `source_type='auto'`（contains 为 `'rule'`）+ `review_status='pending'`；confirmed/rejected 与 user 关系不被重跑改写（`UPDATE ... WHERE review_status='pending' AND source_type<>'user'`），命中 0 行计入 protectedCount；accept 幂等、排除后不能确认；关系与证据同事务写入。
+  - **服务编排**：`RelationService::detect` 用 `ResourceRepository::listCleanedSegmentsBySubject` 一次取回主题全部 cleaned 片段，返回当前全部 pending；`listEvidence` 供界面追溯。
+  - **审计**：`relation_evidence` 进入数据质量审计清单，新增 `relationEvidence.relation/resource/segment` 三个孤儿检查。
+- 新增文件：`src/Domain/Relation.h`、`src/Infrastructure/RelationExtractor.{h,cpp}`、`src/Infrastructure/RelationRepository.{h,cpp}`、`src/Application/RelationService.{h,cpp}`、`src/tests/test_relation.cpp`、`docs/B03_RELATION_EXTRACTION.md`
+- 修改文件：`src/Infrastructure/Database.{h,cpp}`（v8 迁移）、`src/Infrastructure/DataQualityAudit.cpp`、`src/tests/test_{database,evaluation,dedup,knowledge,learning,plan,classification}.cpp`（schema 断言 7→8、降级测试删建 v7/v8 表列、审计断言）、`CMakeLists.txt`、`docs/TEST_AUTOMATION.md`、`PROJECT_PLAN.md`、`README.md`
+- 数据库迁移：v7 → v8（`knowledge_relations` 补 5 列 + `relation_evidence` + 索引）；`kf_database` 的 v1→最新 与 v4→最新 两条降级-升级路径验证新表重建
+- 接口变化：新增 `RelationExtractor`、`RelationRepository`、`RelationService`；`Domain/Relation.h` 的 `RelationType`/`RelationReviewStatus`/`RelationEvidence`/`KnowledgeRelation`/`RelationOptions`/`RelationResult`
+- 构建命令与结果：`cd K:/KnowledgeFlow && QT_ROOT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-fix05 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **17/17 套件全过、0 failed**；**243 项** Qt Test 用例（228 → 243，新增 `kf_relation` 15 项）
+- 未完成项：关系抽取准确率评估（缺关系三元组金标准）；UI 关系图与审核入口（属 B04 及后续批次）；本轮只 push 不发包
+- commit 记录：待推送后回填
+- 已知风险：① 线索词是封闭词表，覆盖不到「先修/打好地基」等表达会漏检；② `applies_to` 方向按「先出现者=方法」推断，自然语言中方向可能相反（置信度压到 0.48 且必须用户确认）；③ `contains` 依赖名称子串，可能产生不合适的包含建议；④ 只处理同一片段内共现，跨段落关系不产生（保守）；⑤ `similar`（相关但不同）与 B01「可能重复」（建议合并）可能同时出现，需用户在两个界面分别决策
+- 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B04）
+- 用户确认情况：**D37**
 
 ## 8. 进入下一批次的规则
 

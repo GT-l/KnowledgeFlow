@@ -43,6 +43,7 @@ add_library(kf_core STATIC
     src/Domain/Evaluation.cpp
     src/Domain/Dedup.h
     src/Domain/Classification.h
+    src/Domain/Relation.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -68,6 +69,8 @@ add_library(kf_core STATIC
     src/Application/DuplicateService.cpp
     src/Application/ClassificationService.h
     src/Application/ClassificationService.cpp
+    src/Application/RelationService.h
+    src/Application/RelationService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -90,6 +93,10 @@ add_library(kf_core STATIC
     src/Infrastructure/KnowledgeClusterer.cpp
     src/Infrastructure/ClassificationRepository.h
     src/Infrastructure/ClassificationRepository.cpp
+    src/Infrastructure/RelationExtractor.h
+    src/Infrastructure/RelationExtractor.cpp
+    src/Infrastructure/RelationRepository.h
+    src/Infrastructure/RelationRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -343,3 +350,13 @@ add_executable(kf_classification_tests
 target_link_libraries(kf_classification_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_classification COMMAND kf_classification_tests)
+
+# ---------------------------------------------------------------
+# kf_relation_tests：B03 知识关系抽取、证据与人工审核
+# ---------------------------------------------------------------
+add_executable(kf_relation_tests
+    src/tests/test_relation.cpp
+)
+target_link_libraries(kf_relation_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_relation COMMAND kf_relation_tests)

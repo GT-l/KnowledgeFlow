@@ -165,6 +165,8 @@ void TestEvaluation::auditCoversDuplicateReviewTable()
         QVERIFY(empty.rowCounts.contains(QStringLiteral("knowledge_duplicates")));
         QVERIFY2(empty.rowCounts.contains(QStringLiteral("knowledge_classifications")),
                  "B02 分类建议表必须进审计清单");
+        QVERIFY2(empty.rowCounts.contains(QStringLiteral("relation_evidence")),
+                 "B03 关系证据表必须进审计清单");
         QCOMPARE(empty.rowCounts.value(QStringLiteral("knowledge_duplicates")), 0);
         QCOMPARE(empty.duplicateStatusCounts.size(), 4);
         for (const QString &status : {QStringLiteral("suggested"), QStringLiteral("confirmed"),

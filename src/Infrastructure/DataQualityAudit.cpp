@@ -94,7 +94,9 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                  // FIX-03 F-17/F-42：B01 新增重复审核表此前未纳入审计清单。
                                  QStringLiteral("knowledge_duplicates"),
                                  // B02：分类建议表同样必须进审计清单。
-                                 QStringLiteral("knowledge_classifications")})
+                                 QStringLiteral("knowledge_classifications"),
+                                 // B03：关系证据表（每条自动关系的可追溯来源）。
+                                 QStringLiteral("relation_evidence")})
     {
         countTable(connection, table, out, &ok);
     }
@@ -147,6 +149,22 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                "(SELECT id FROM knowledge_points)"), out, &ok);
     // FIX-05 F-42：重复审核表的三个外键都要查孤儿——外键失效（F-23 场景）时
     // 一条指向已删除知识点的建议会让用户在审核界面看到空白对象。
+    // B03：关系证据的悬挂检查——证据丢了，关系就无法解释，等于「无依据的结论」。
+    countOrphan(connection, QStringLiteral("relationEvidence.relation"),
+                QStringLiteral("SELECT COUNT(*) FROM relation_evidence e "
+                               "WHERE e.relation_id NOT IN (SELECT id FROM knowledge_relations)"),
+                out, &ok);
+    countOrphan(connection, QStringLiteral("relationEvidence.resource"),
+                QStringLiteral("SELECT COUNT(*) FROM relation_evidence e "
+                               "WHERE e.resource_id IS NOT NULL AND e.resource_id NOT IN "
+                               "(SELECT id FROM resources)"),
+                out, &ok);
+    countOrphan(connection, QStringLiteral("relationEvidence.segment"),
+                QStringLiteral("SELECT COUNT(*) FROM relation_evidence e "
+                               "WHERE e.segment_id IS NOT NULL AND e.segment_id NOT IN "
+                               "(SELECT id FROM resource_segments)"),
+                out, &ok);
+
     // B02：分类建议的三个外键——指向已删除的知识点会让审核界面出现空白对象。
     countOrphan(connection, QStringLiteral("classifications.knowledge"),
                 QStringLiteral("SELECT COUNT(*) FROM knowledge_classifications c "

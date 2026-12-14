@@ -15,6 +15,7 @@
 #include "Application/KnowledgeService.h"
 #include "Application/LearningService.h"
 #include "Application/MasteryService.h"
+#include "Application/PacingService.h"
 #include "Application/QuizCompositionService.h"
 #include "Application/QuizService.h"
 #include "Application/RelationService.h"
@@ -30,6 +31,7 @@
 #include "Domain/DependencyGraph.h"
 #include "Domain/Effort.h"
 #include "Domain/Mastery.h"
+#include "Domain/Pacing.h"
 #include "Domain/QuizComposition.h"
 #include "Domain/Relation.h"
 #include "Domain/Review.h"
@@ -47,7 +49,9 @@ using namespace kf;
  *     全链路在同一个真实库上跑通，且每一步的输出能被下一步消费；
  *  2. 数据质量审计在链路跑完后无孤儿、无重名、schema 版本正确；
  *  3. 删除主题必须级联清空阶段二所有新表（不留孤儿）；
- *  4. 多主题互不串数据；重开数据库后结论不变。
+ *  4. 多主题互不串数据；重开数据库后结论不变；
+ *  5. B12 收口：学习状态评估接在同一条链路上——数据不足就明说数据不足，
+ *     不产出调整；采纳只改计划每日分钟数并留痕，审计仍然干净。
  */
 class TestPhaseTwoIntegration : public QObject
 {
@@ -61,6 +65,7 @@ private slots:
     void cascadeDeleteClearsPhaseTwoTables();
     void subjectsAreIsolatedAcrossPhaseTwo();
     void reopeningDatabaseKeepsPhaseTwoState();
+    void pacingClosesPhaseTwoLoop();
 
 private:
     qint64 newSubject(const QString &name);
@@ -91,6 +96,7 @@ private:
     std::unique_ptr<application::QuizCompositionService> m_composition;
     std::unique_ptr<application::StatsService> m_stats;
     std::unique_ptr<application::AnalysisService> m_analysis;
+    std::unique_ptr<application::PacingService> m_pacing;
 
     qint64 m_pipelineSubject = 0;
     QList<qint64> m_pipelineKnowledge;
@@ -122,6 +128,7 @@ void TestPhaseTwoIntegration::initTestCase()
     m_composition = std::make_unique<application::QuizCompositionService>(*m_db);
     m_stats = std::make_unique<application::StatsService>(*m_db);
     m_analysis = std::make_unique<application::AnalysisService>(*m_db);
+    m_pacing = std::make_unique<application::PacingService>(*m_db);
 }
 
 QString TestPhaseTwoIntegration::dbPath() const
@@ -475,6 +482,9 @@ void TestPhaseTwoIntegration::cascadeDeleteClearsPhaseTwoTables()
     config.dailyMinutes = 45;
     domain::PlanGenerationResult generated;
     QVERIFY(m_plans->generate(config, &generated).isOk());
+    domain::PacingAssessment assessment;
+    QVERIFY(m_pacing->assess(subjectId, QDate::currentDate(), &assessment).isOk());
+    QVERIFY(assessment.id > 0);
 
     // 每张表按自己的关联方式计数：关系/证据/复习流水没有 subject_id 列，
     // 必须经 knowledge_points 关联，不能假装它们有。
@@ -509,6 +519,8 @@ void TestPhaseTwoIntegration::cascadeDeleteClearsPhaseTwoTables()
         {"plan_revisions",
          "SELECT count(*) FROM plan_revisions pr "
          "JOIN study_plans p ON p.id = pr.plan_id WHERE p.subject_id = ?", false},
+        {"pacing_assessments",
+         "SELECT count(*) FROM pacing_assessments WHERE subject_id = ?", true},
     };
 
     const auto countSubjectRows = [this](const char *sql, qint64 subjectId) {
@@ -639,6 +651,68 @@ void TestPhaseTwoIntegration::reopeningDatabaseKeepsPhaseTwoState()
     domain::AnalysisResult analysis;
     QVERIFY(m_analysis->analyze(m_pipelineSubject, QDate::currentDate(), 30, &analysis).isOk());
     QCOMPARE(analysis.review.stateCount, m_pipelineKnowledge.size());
+}
+
+void TestPhaseTwoIntegration::pacingClosesPhaseTwoLoop()
+{
+    QVERIFY(m_pipelineSubject > 0);
+
+    domain::PacingAssessment preview;
+    QVERIFY(m_pacing->preview(m_pipelineSubject, QDate::currentDate(), &preview).isOk());
+    QCOMPARE(preview.evidence.size(), 7); // S1–S7 恒定全量输出，含未触发与样本不足
+    QVERIFY(!preview.explanation.isEmpty());
+
+    domain::PacingAssessment assessment;
+    QVERIFY(m_pacing->assess(m_pipelineSubject, QDate::currentDate(), &assessment).isOk());
+    QVERIFY(assessment.id > 0);
+
+    domain::PacingAssessment stored;
+    QVERIFY(m_pacing->latest(m_pipelineSubject, &stored).isOk());
+    QCOMPARE(stored.id, assessment.id);
+    QCOMPARE(stored.state, assessment.state);
+
+    int minutes = 0;
+    if (assessment.adjustment.empty())
+    {
+        // 没有可执行建议只有两种合法来源：数据不足，或全部信号都在阈值内（正常）。
+        // 两者都不得改计划，也不得凭空给出调量。
+        QVERIFY2(assessment.state == domain::PacingState::InsufficientData
+                     || assessment.state == domain::PacingState::Normal,
+                 qPrintable(domain::pacingStateToString(assessment.state)));
+        if (assessment.state == domain::PacingState::InsufficientData)
+        {
+            QVERIFY2(assessment.explanation.join(QStringLiteral(" "))
+                         .contains(QStringLiteral("数据不足")),
+                     qPrintable(assessment.explanation.join(QStringLiteral(" "))));
+        }
+        QCOMPARE(m_pacing->applyDailyMinutes(m_planId, assessment, &minutes).code(),
+                 domain::ErrorCode::InvalidArgument);
+    }
+    else
+    {
+        // 有建议时只降不升，且改动必须留痕。
+        QVERIFY(assessment.adjustment.dailyMinutesFactor <= 1.0);
+        const int before = [&]() {
+            QSqlQuery q(m_db->connection());
+            q.prepare(QStringLiteral("SELECT daily_minutes FROM study_plans WHERE id = ?"));
+            q.addBindValue(m_planId);
+            if (!q.exec() || !q.next())
+                return -1;
+            const int value = q.value(0).toInt();
+            q.finish();
+            return value;
+        }();
+        QVERIFY(before > 0);
+        QVERIFY(m_pacing->applyDailyMinutes(m_planId, assessment, &minutes).isOk());
+        QVERIFY2(minutes <= before, "调量只降不升");
+    }
+
+    // 评估不产生孤儿：审计仍然干净。
+    infra::DataQualityReport report;
+    QVERIFY(infra::DataQualityAudit::run(*m_db, &report).isOk());
+    QCOMPARE(report.schemaVersion, 14);
+    for (auto it = report.orphanCounts.constBegin(); it != report.orphanCounts.constEnd(); ++it)
+        QVERIFY2(it.value() == 0, qPrintable(QStringLiteral("孤儿 %1=%2").arg(it.key()).arg(it.value())));
 }
 
 QTEST_MAIN(TestPhaseTwoIntegration)

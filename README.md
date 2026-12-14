@@ -4,7 +4,7 @@
 
 C++17 / Qt 6 · Qt Widgets · CMake · SQLite ｜ 已发布 **v0.3.0**（阶段一完整闭环）｜ 当前 `main` 推进到阶段二收官 **B12**（下一步进入阶段三 C00）
 
-- 测试与门禁：[`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)（26 套件 / 398 项用例）｜ 批次与验收记录：[`PROJECT_PLAN.md`](PROJECT_PLAN.md)
+- 测试与门禁：[`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)（26 套件 / 399 项用例）｜ 批次与验收记录：[`PROJECT_PLAN.md`](PROJECT_PLAN.md)
 - 给 AI 开发者的仓库说明：[`README_FIRST.md`](README_FIRST.md)
 
 ---

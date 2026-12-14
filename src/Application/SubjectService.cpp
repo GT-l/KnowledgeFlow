@@ -21,7 +21,7 @@ constexpr int kMaxDescriptionLength = 500;
 } // namespace
 
 SubjectService::SubjectService(infra::Database &db)
-    : m_db(db), m_repo(db), m_access(db)
+    : m_repo(db), m_access(db)
 {
 }
 

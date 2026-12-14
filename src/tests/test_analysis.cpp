@@ -510,7 +510,14 @@ void TestAnalysis::todayPageStartsAndCompletesTask()
     QListWidget *taskList = win.findChild<QListWidget *>(QStringLiteral("todayTaskList"));
     QVERIFY(taskList != nullptr);
     if (taskList->count() == 0)
-        QSKIP("今天是周末/计划区间外，今日无任务（计划按学习日生成）");
+    {
+        // 不用 QSKIP：它是变参宏（QSKIP(statement, ...)），C++17 下省略变参
+        // 会被 Apple clang 判为 C++20 扩展告警，0-warning 门禁在 macOS 车道会直接失败。
+        // 这里直接调用 qSkip + return，语义与 QSKIP 完全一致。
+        QTest::qSkip("今天是周末/计划区间外，今日无任务（计划按学习日生成）",
+                     __FILE__, __LINE__);
+        return;
+    }
     taskList->setCurrentRow(0);
 
     QPushButton *start = win.findChild<QPushButton *>(QStringLiteral("todayStartButton"));

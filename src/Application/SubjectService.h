@@ -64,7 +64,8 @@ public:
 private:
     domain::AppError validate(const QString &name, qint64 excludeId);
 
-    infra::Database &m_db;
+    // 注意：不要重新加回 `infra::Database &m_db` —— 当前主题走 m_access，
+    // 成员若只出现在构造初始化列表，Apple clang 会报 -Wunused-private-field（0-warning 门禁会拦）。
     infra::SubjectRepository m_repo;
     infra::SubjectAccess m_access;
 };

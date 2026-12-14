@@ -4,7 +4,7 @@
 
 - 技术栈：C++17 / Qt 6.9.3 / Qt Widgets / CMake / SQLite
 - 已发布版本：**v0.3.0**（与 `CMakeLists.txt` 的 `project(KnowledgeFlow VERSION ...)` 一致）
-- 当前 `main`：阶段一 A01–A13 全部完成；阶段二 B00（评估基线）、B01（去重与相似度）已验收；2026-12-14 全量代码审查的 **43 项发现已全部整改完**（FIX-01~FIX-05，本地门禁 15/15 套件、0 warning、214 项用例），接下来连续推进 B02–B12 与阶段三 C00–C10（B/C 系列尚未发版）
+- 当前 `main`：阶段一 A01–A13 全部完成；阶段二 B00（评估基线）、B01（去重与相似度）已验收；2026-12-14 全量代码审查的 **43 项发现已全部整改完**（FIX-01~FIX-05，CI run `49226634612` 三车道全 success，本地 15/15 套件、0 warning、214 项用例），接下来连续推进 B02–B12 与阶段三 C00–C10（B/C 系列尚未发版）
 - 下载：[Releases 最新版本](https://github.com/GT-l/KnowledgeFlow/releases/latest)
 - 给 AI 开发者看的仓库说明：[`README_FIRST.md`](README_FIRST.md)（本项目开发流程与批次纪律）
 - 测试：[`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md)（门禁执行）、[`docs/FINAL_ACCEPTANCE_TEST_PLAN.md`](docs/FINAL_ACCEPTANCE_TEST_PLAN.md)（验收计划与缺口）、[`docs/FINAL_ACCEPTANCE_TEST_CASES.md`](docs/FINAL_ACCEPTANCE_TEST_CASES.md)（用例库）；代码审查：[`docs/CODE_REVIEW_2026-12-12.md`](docs/CODE_REVIEW_2026-12-12.md)
@@ -49,7 +49,7 @@
   - FIX-02 已验收：术语归一不再把 `C++`/`C` 折叠成同键（保留 `+ # . /` 并对符号不一致降权）、数据库换库不再复用旧线程连接、知识点合并保留关系置信度与来源、CI 的 arm64 编译失败不再放行发版、混合评分改用归一化分并归一到 [0,1]
   - FIX-03 已验收：事务 BEGIN/COMMIT 失败保留原始错误、重复合并四步纳入单事务（失败可回滚重试）、统计查询失败不再显示成真实的 0、四个仓储改用线程私有连接、审计 ok 累积、空题干/答案在业务层拦截、resources 唯一索引兜底并发去重；schema 升到 v6
   - FIX-04 已验收：去重建议限流按 source/target 双向计数（`b01-dedup-v3`）、组卷改确定序 + 固定种子并写入 sessionId、查询执行失败不再伪装 NotFound、PRAGMA 结果检查并回读外键、候选知识点与证据同事务、分词器保留 CJK 扩展 B 代理对、数据库不可用时常驻错误横幅 + 禁用数据页 + 重试（错误态与空状态可区分）、主题列表项携带 id、知识树搜索保留祖先、新建知识点落库难度/时长/重要性/父节点、采集 Job 用 shared_ptr + 线程安全邮箱且有界析构
-  - FIX-05 本地门禁通过（待 CI 回填）：候选知识点构建改单条 JOIN 取片段 + 关键词共现倒排索引（消除 N+1 与平方级遍历）、TextRank 预计算入度、复合词两趟扫描、HTTP 响应边读边限流（超限立即中止并报 `OutOfCapacity`）、候选证据批量查询；统计全部下沉到 Repository（Application 层不再手写 SQL）；计划创建与任务写入、未完成任务替换各归入单事务（不留「active 但无任务」的空计划）；容量提示改为可执行口径（所需每日时长覆盖已排+未排、延长天数向上取整）；知识树搜索 180ms 防抖 + 复用已加载节点；数据质量审计补重复审核表状态分布与孤儿检查；去重测试恒真断言改为具体数值 + 人工标注正反例
+  - FIX-05 已验收：候选知识点构建改单条 JOIN 取片段 + 关键词共现倒排索引（消除 N+1 与平方级遍历）、TextRank 预计算入度、复合词两趟扫描、HTTP 响应边读边限流（超限立即中止并报 `OutOfCapacity`）、候选证据批量查询；统计全部下沉到 Repository（Application 层不再手写 SQL）；计划创建与任务写入、未完成任务替换各归入单事务（不留「active 但无任务」的空计划）；容量提示改为可执行口径（所需每日时长覆盖已排+未排、延长天数向上取整）；知识树搜索 180ms 防抖 + 复用已加载节点；数据质量审计补重复审核表状态分布与孤儿检查；去重测试恒真断言改为具体数值 + 人工标注正反例
   - 门禁可靠性：`scripts/run_tests.sh` 把 Qt 运行时目录强制置顶 `PATH`，避免 Windows 本地 GUI 套件因旧 `libstdc++` 先加载而 `0xc0000139` 假失败（详见 [`错误与优化建议.md`](错误与优化建议.md) §8）
 
 

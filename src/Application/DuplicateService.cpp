@@ -8,7 +8,8 @@ namespace application
 {
 
 DuplicateService::DuplicateService(infra::Database &db)
-    : m_knowledgeRepo(db)
+    : m_db(db)
+    , m_knowledgeRepo(db)
     , m_duplicates(db)
     , m_knowledge(db)
 {
@@ -77,22 +78,40 @@ domain::AppError DuplicateService::accept(qint64 candidateId, qint64 *mergedInto
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                 QStringLiteral("cross-subject duplicate pair is invalid"));
 
-    const domain::AppError merged = m_knowledge.merge(item.sourceId, item.targetId);
+    // FIX-03 F-13：合并 + 审核 + 历史回填四步必须在**同一事务**（同一连接）完成。
+    // 旧实现四步分属 4 个事务：merge 成功而 markMerged 失败会留下无法收敛的中间态
+    // （重复记录仍是 suggested、却有知识点已被合并）。现在任一步失败整体回滚，
+    // 候选回到 suggested，可再次 accept（状态可收敛）。
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no thread-local sqlite connection for accept"));
+    infra::DbTransaction tx(db);
+    if (!tx.isActive())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("accept BEGIN failed: %1").arg(tx.errorText()));
+
+    const domain::AppError merged = m_knowledge.mergeInTransaction(db, item.sourceId, item.targetId);
     if (!merged.isOk())
-        return merged;
+        return merged; // 析构回滚
 
     const QString now = infra::Database::nowIsoUtc();
-    const domain::AppError confirmed = m_duplicates.setReview(
-        candidateId, domain::DuplicateStatus::Confirmed, now);
+    const domain::AppError confirmed = m_duplicates.setReviewInTransaction(
+        db, candidateId, domain::DuplicateStatus::Confirmed, now);
     if (!confirmed.isOk())
         return confirmed;
-    const domain::AppError history = m_duplicates.markMerged(candidateId, item.targetId, now);
+    const domain::AppError history = m_duplicates.markMergedInTransaction(
+        db, candidateId, item.targetId, now);
     if (!history.isOk())
         return history;
-    const domain::AppError resolved = m_duplicates.resolveAfterMerge(
-        item.sourceId, item.targetId, now);
+    const domain::AppError resolved = m_duplicates.resolveAfterMergeInTransaction(
+        db, item.sourceId, item.targetId, now);
     if (!resolved.isOk())
         return resolved;
+
+    if (!tx.commit())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("accept commit failed: %1").arg(tx.errorText()));
 
     if (mergedIntoId)
         *mergedIntoId = item.targetId;

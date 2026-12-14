@@ -268,6 +268,24 @@ const char *const kMigrationV5[] = {
     R"(ALTER TABLE knowledge_points ADD COLUMN reviewed_by TEXT)",
 };
 
+// ---- v6 迁移（FIX-03 批次，F-19）：resources 去重 + 并发唯一约束 ----
+// 旧实现 save() 是「先查后插」三步无事务、无唯一索引，并发下会产生重复资料。
+// 1) 先清理历史重复：同主题同 URL 只保留 id 最小的一行；同主题同非空 content_hash
+//    只保留 id 最小的一行（空 hash 不参与去重，因为空串不代表相同内容）。
+// 2) 建立唯一索引，让数据库成为并发去重的最终裁判；save() 改事务内插入 + 冲突映射
+//    AlreadyExists（见 ResourceRepository::save）。级联删除由外键 ON DELETE CASCADE 处理。
+const char *const kMigrationV6[] = {
+    R"(DELETE FROM resources WHERE id NOT IN
+        (SELECT MIN(id) FROM resources GROUP BY subject_id, url))",
+    R"(DELETE FROM resources WHERE content_hash <> '' AND id NOT IN
+        (SELECT MIN(id) FROM resources WHERE content_hash <> ''
+         GROUP BY subject_id, content_hash))",
+    // IF NOT EXISTS：降级测试把库退回旧版本时不会删除这些索引，重放迁移必须幂等。
+    R"(CREATE UNIQUE INDEX IF NOT EXISTS idx_resources_subject_url ON resources(subject_id, url))",
+    R"(CREATE UNIQUE INDEX IF NOT EXISTS idx_resources_subject_hash ON resources(subject_id, content_hash)
+        WHERE content_hash <> '')",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -288,12 +306,26 @@ AppError runMigration(QSqlDatabase &db, int version, const char *const *statemen
                       size_t count)
 {
     DbTransaction tx(db);
+    if (!tx.isActive())
+    {
+        // FIX-03 F-11：BEGIN IMMEDIATE 失败原因必须进入错误链，不得静默返回空错误。
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("migration v%1 BEGIN failed: %2")
+                            .arg(version).arg(tx.errorText()));
+    }
     QSqlQuery q(db);
     QString errMsg;
     if (!execAll(q, statements, count, &errMsg))
     {
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("migration v%1 failed: %2").arg(version).arg(errMsg));
+    }
+    if (!tx.isActive())
+    {
+        // FIX-03 F-11：语句执行期间事务意外失效（如并发/连接被回收）→ 立即报错回滚。
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("migration v%1 transaction lost during statements: %2")
+                            .arg(version).arg(tx.errorText()));
     }
     if (!q.exec(QStringLiteral("PRAGMA user_version = %1").arg(version)))
     {
@@ -556,6 +588,14 @@ AppError Database::applyMigrations()
             return err;
         current = 5;
     }
+    if (current < 6)
+    {
+        const AppError err = runMigration(db, 6, kMigrationV6,
+                                          sizeof(kMigrationV6) / sizeof(kMigrationV6[0]));
+        if (!err.isOk())
+            return err;
+        current = 6;
+    }
     return AppError::ok();
 }
 
@@ -573,25 +613,40 @@ QString Database::nowIsoUtc()
 
 DbTransaction::DbTransaction(QSqlDatabase db) : m_db(std::move(db))
 {
+    // FIX-03 F-11：BEGIN 失败必须保留 SQLite 原始原因，不再静默吞掉。
     QSqlQuery q(m_db);
     m_active = q.exec(QStringLiteral("BEGIN IMMEDIATE"));
+    if (!m_active)
+        m_error = q.lastError().text();
 }
 
 DbTransaction::~DbTransaction()
 {
     if (!m_active)
+    {
+        // FIX-03 F-11：BEGIN 已失败时无需 ROLLBACK（没有活动事务），
+        // 原始错误已保存在 m_error，构造方可用 errorText() 取回。
         return;
+    }
     QSqlQuery q(m_db);
-    q.exec(QStringLiteral("ROLLBACK"));
+    if (!q.exec(QStringLiteral("ROLLBACK")))
+        m_error = q.lastError().text(); // 析构不抛异常，仅记录，供诊断
 }
 
 bool DbTransaction::commit()
 {
     if (!m_active)
+    {
+        // FIX-03 F-11：未成功 BEGIN 时返回失败，且 errorText() 携带 BEGIN 的原始原因。
+        if (m_error.isEmpty())
+            m_error = QStringLiteral("transaction not active (BEGIN failed)");
         return false;
+    }
     QSqlQuery q(m_db);
     const bool ok = q.exec(QStringLiteral("COMMIT"));
     m_active = !ok; // 提交成功后析构不再回滚
+    if (!ok)
+        m_error = q.lastError().text();
     return ok;
 }
 

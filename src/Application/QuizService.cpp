@@ -105,6 +105,11 @@ QuizService::QuizService(infra::Database &db) : m_repo(db)
 
 domain::AppError QuizService::createQuestion(const domain::Question &q, qint64 *outId)
 {
+    // FIX-03 F-16：业务层显式校验必填字段，空值返回 InvalidArgument，
+    // 不让空串触发 SQLite NOT NULL 错误（数据库故障 ≠ 参数校验错误）。
+    if (q.content.isEmpty() || q.answerData.isEmpty())
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("question content and answerData are required"));
     domain::Question normalized = q;
     const domain::AppError err = normalizeVerificationStatus(normalized);
     if (!err.isOk())
@@ -119,6 +124,10 @@ domain::AppError QuizService::findQuestion(qint64 id, domain::Question *out)
 
 domain::AppError QuizService::updateQuestion(qint64 id, const domain::Question &q)
 {
+    // FIX-03 F-16：同 createQuestion，必填字段在业务层校验。
+    if (q.content.isEmpty() || q.answerData.isEmpty())
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("question content and answerData are required"));
     domain::Question normalized = q;
     const domain::AppError err = normalizeVerificationStatus(normalized);
     if (!err.isOk())

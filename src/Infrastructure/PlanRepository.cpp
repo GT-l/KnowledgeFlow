@@ -69,7 +69,7 @@ AppError PlanRepository::createPlan(const domain::PlanConfig &config, qint64 *ou
         return AppError(ErrorCode::InvalidArgument,
                         QStringLiteral("no valid study dates in config"));
 
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     // 用户设置一并落库（schema v5 起）：没有这三个列，用户的每周学习日 /
     // 是否允许周末 / 每日新知识点上限在第一次生成后就永久丢失。
     q.prepare(R"(INSERT INTO study_plans
@@ -99,7 +99,7 @@ AppError PlanRepository::createPlan(const domain::PlanConfig &config, qint64 *ou
 
 AppError PlanRepository::findPlan(qint64 id, domain::StudyPlan *out)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, subject_id, start_date, end_date, daily_minutes,
                         review_ratio, status, allowed_weekdays, allow_weekend,
                         max_new_per_day, created_at
@@ -131,7 +131,7 @@ AppError PlanRepository::listPlansBySubject(qint64 subjectId,
                                              QList<domain::StudyPlan> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, subject_id, start_date, end_date, daily_minutes,
                         review_ratio, status, allowed_weekdays, allow_weekend,
                         max_new_per_day, created_at
@@ -169,7 +169,7 @@ AppError PlanRepository::listPlansBySubject(qint64 subjectId,
 
 AppError PlanRepository::updatePlanStatus(qint64 id, domain::PlanStatus status)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(UPDATE study_plans SET status = ? WHERE id = ?)");
     q.addBindValue(planStatusToString(status));
     q.addBindValue(id);
@@ -189,7 +189,7 @@ AppError PlanRepository::updatePlanStatus(qint64 id, domain::PlanStatus status)
 
 AppError PlanRepository::deletePlan(qint64 id)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(DELETE FROM study_plans WHERE id = ?)");
     q.addBindValue(id);
     if (!q.exec())
@@ -209,8 +209,8 @@ AppError PlanRepository::addTasks(qint64 planId,
     if (tasks.isEmpty())
         return AppError::ok();
 
-    DbTransaction tx(m_db.connection());
-    QSqlQuery q(m_db.connection());
+    DbTransaction tx(m_db.acquireForCurrentThread());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(INSERT INTO daily_tasks
         (plan_id, date, task_type, knowledge_id, estimated_minutes,
          status, sort_order, locked_by_user)
@@ -243,7 +243,7 @@ AppError PlanRepository::addTasks(qint64 planId,
 
 AppError PlanRepository::findTask(qint64 taskId, domain::DailyTask *out)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
                         estimated_minutes, status, sort_order, locked_by_user
                  FROM daily_tasks WHERE id = ?)");
@@ -271,7 +271,7 @@ AppError PlanRepository::findTask(qint64 taskId, domain::DailyTask *out)
 AppError PlanRepository::listTasks(qint64 planId, QList<domain::DailyTask> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
                         estimated_minutes, status, sort_order, locked_by_user
                  FROM daily_tasks
@@ -308,7 +308,7 @@ AppError PlanRepository::listTasksByDate(qint64 planId, const QDate &date,
                                           QList<domain::DailyTask> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
                         estimated_minutes, status, sort_order, locked_by_user
                  FROM daily_tasks
@@ -344,7 +344,7 @@ AppError PlanRepository::listTasksByDate(qint64 planId, const QDate &date,
 
 AppError PlanRepository::updateTaskStatus(qint64 taskId, domain::TaskStatus status)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(UPDATE daily_tasks SET status = ? WHERE id = ?)");
     q.addBindValue(taskStatusToString(status));
     q.addBindValue(taskId);
@@ -365,7 +365,7 @@ AppError PlanRepository::updateTaskStatus(qint64 taskId, domain::TaskStatus stat
 AppError PlanRepository::countByStatus(qint64 planId, domain::TaskStatus status,
                                         int *out)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT COUNT(*) FROM daily_tasks WHERE plan_id = ? AND status = ?)");
     q.addBindValue(planId);
     q.addBindValue(taskStatusToString(status));
@@ -381,8 +381,8 @@ AppError PlanRepository::countByStatus(qint64 planId, domain::TaskStatus status,
 
 AppError PlanRepository::deleteIncompleteTasks(qint64 planId)
 {
-    DbTransaction tx(m_db.connection());
-    QSqlQuery q(m_db.connection());
+    DbTransaction tx(m_db.acquireForCurrentThread());
+    QSqlQuery q(m_db.acquireForCurrentThread());
 
     // 删除 pending / in_progress / skipped；保留 completed
     q.prepare(R"(DELETE FROM daily_tasks
@@ -412,7 +412,7 @@ AppError PlanRepository::deleteIncompleteTasks(qint64 planId)
 AppError PlanRepository::listCompletedKnowledgeIds(qint64 planId, QList<qint64> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     // 计划内去重依据：只统计本计划内**已完成**任务涉及的知识点。
     q.prepare(R"(SELECT DISTINCT knowledge_id FROM daily_tasks
                  WHERE plan_id = ? AND status = 'completed' AND knowledge_id IS NOT NULL)");
@@ -437,7 +437,7 @@ AppError PlanRepository::listConfirmedKnowledge(
     qint64 subjectId, QList<domain::KnowledgeNode> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, subject_id, parent_id, name, description, content,
                         difficulty, estimated_minutes, importance, review_status,
                         keywords, algorithm, algorithm_version, score, confidence,
@@ -488,7 +488,7 @@ AppError PlanRepository::listConfirmedKnowledge(
 
 AppError PlanRepository::countConfirmedKnowledge(qint64 subjectId, int *out)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT COUNT(*) FROM knowledge_points
                  WHERE subject_id = ?
                    AND review_status = 'confirmed'

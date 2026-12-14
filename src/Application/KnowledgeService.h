@@ -39,6 +39,9 @@ public:
     domain::AppError confirm(qint64 id);
     domain::AppError archive(qint64 id);
     domain::AppError merge(qint64 sourceId, qint64 targetId);
+    /// FIX-03 F-13：在调用方事务连接上执行「校验 + 合并」，不自带事务。
+    domain::AppError mergeInTransaction(const QSqlDatabase &db,
+                                        qint64 sourceId, qint64 targetId);
     domain::AppError setParent(qint64 id, qint64 parentId);
     domain::AppError move(qint64 id, bool up);
     domain::AppError evidence(qint64 id, QList<domain::KnowledgeEvidence> *out);
@@ -48,6 +51,7 @@ private:
     domain::AppError validateParent(qint64 id, qint64 parentId);
     domain::AppError validateName(qint64 subjectId, const QString &name, qint64 excludeId);
 
+    infra::Database &m_db;                  ///< FIX-03 F-13：merge 事务连接来源
     infra::KnowledgeRepository m_repo;
 };
 

@@ -34,6 +34,15 @@ public:
     /// 合并后清理所有涉及 source 的悬挂建议，统一记去向。
     AppError resolveAfterMerge(qint64 sourceId, qint64 targetId, const QString &reviewedAt);
 
+    /// FIX-03 F-13：在调用方提供的事务连接上执行写操作（单条 UPDATE，不另开事务）。
+    /// 供 DuplicateService::accept 把「合并 + 审核 + 历史」纳入同一事务。
+    AppError setReviewInTransaction(const QSqlDatabase &db, qint64 id,
+                                    domain::DuplicateStatus status, const QString &reviewedAt);
+    AppError markMergedInTransaction(const QSqlDatabase &db, qint64 id, qint64 targetId,
+                                     const QString &reviewedAt);
+    AppError resolveAfterMergeInTransaction(const QSqlDatabase &db, qint64 sourceId,
+                                            qint64 targetId, const QString &reviewedAt);
+
 private:
     Database &m_db;
 };

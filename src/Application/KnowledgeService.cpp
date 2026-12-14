@@ -9,7 +9,7 @@ namespace application
 {
 
 KnowledgeService::KnowledgeService(infra::Database &db)
-    : m_repo(db)
+    : m_db(db), m_repo(db)
 {
 }
 
@@ -103,6 +103,26 @@ domain::AppError KnowledgeService::archive(qint64 id)
 
 domain::AppError KnowledgeService::merge(qint64 sourceId, qint64 targetId)
 {
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no sqlite connection for knowledge merge"));
+    infra::DbTransaction tx(db);
+    if (!tx.isActive())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("merge BEGIN failed: %1").arg(tx.errorText()));
+    const domain::AppError err = mergeInTransaction(db, sourceId, targetId);
+    if (!err.isOk())
+        return err; // 析构回滚
+    if (!tx.commit())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("merge commit failed: %1").arg(tx.errorText()));
+    return domain::AppError::ok();
+}
+
+domain::AppError KnowledgeService::mergeInTransaction(const QSqlDatabase &db,
+                                                       qint64 sourceId, qint64 targetId)
+{
     domain::KnowledgeNode source;
     domain::KnowledgeNode target;
     const domain::AppError sourceFound = m_repo.findNode(sourceId, &source);
@@ -136,7 +156,8 @@ domain::AppError KnowledgeService::merge(qint64 sourceId, qint64 targetId)
         current = parent.parentId;
     }
 
-    return m_repo.merge(sourceId, targetId);
+    // FIX-03 F-13：在调用方事务连接上合并，不再自带事务。
+    return m_repo.mergeInTransaction(db, sourceId, targetId);
 }
 
 domain::AppError KnowledgeService::validateParent(qint64 id, qint64 parentId)

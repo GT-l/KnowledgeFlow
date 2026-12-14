@@ -63,6 +63,9 @@ public:
 
 private:
     AppError insert(const domain::ResourceRecord &record, qint64 *outId);
+    /// FIX-03 F-19：事务内插入，两类唯一冲突（URL / 非空哈希）都返回 AlreadyExists。
+    AppError insertDedup(const QSqlDatabase &db, const domain::ResourceRecord &record,
+                         qint64 *outId);
     static domain::ResourceRecord fromQuery(const QSqlQuery &q);
 
     Database &m_db;

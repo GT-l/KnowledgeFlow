@@ -14,6 +14,16 @@ using domain::questionTypeToString;
 using domain::questionTypeFromString;
 using domain::verificationStatusToString;
 
+namespace
+{
+/// FIX-03 F-16：Qt 6 把空 QString 绑定成 SQL NULL，会撞 NOT NULL 约束。
+/// content / answer_data / user_answer 统一归一为非空串。
+QVariant nonNullText(const QString &text)
+{
+    return QVariant(text.isNull() || text.isEmpty() ? QStringLiteral("") : text);
+}
+} // namespace
+
 QuestionRepository::QuestionRepository(Database &db) : m_db(db)
 {
 }
@@ -59,7 +69,7 @@ AppError QuestionRepository::createQuestion(const domain::Question &q, qint64 *o
                             .arg(q.verificationStatus));
     }
 
-    QSqlQuery query(m_db.connection());
+    QSqlQuery query(m_db.acquireForCurrentThread());
     query.prepare(R"(INSERT INTO questions
         (subject_id, knowledge_id, question_type, content, answer_data,
          explanation, difficulty, source_id, verification_status,
@@ -68,9 +78,9 @@ AppError QuestionRepository::createQuestion(const domain::Question &q, qint64 *o
     query.addBindValue(q.subjectId);
     query.addBindValue(q.knowledgeId ? QVariant(q.knowledgeId) : QVariant());
     query.addBindValue(questionTypeToString(q.questionType));
-    query.addBindValue(q.content);
-    query.addBindValue(q.answerData);
-    query.addBindValue(q.explanation.isEmpty() ? QStringLiteral("") : q.explanation);
+    query.addBindValue(nonNullText(q.content));      // FIX-03 F-16
+    query.addBindValue(nonNullText(q.answerData));   // FIX-03 F-16
+    query.addBindValue(nonNullText(q.explanation));
     query.addBindValue(q.difficulty);
     query.addBindValue(q.sourceId ? QVariant(q.sourceId) : QVariant());
     query.addBindValue(verificationStatusToString(status));
@@ -85,7 +95,7 @@ AppError QuestionRepository::createQuestion(const domain::Question &q, qint64 *o
 
 AppError QuestionRepository::findQuestion(qint64 id, domain::Question *out)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare("SELECT id, subject_id, knowledge_id, question_type, content, "
               "answer_data, explanation, difficulty, source_id, verification_status "
               "FROM questions WHERE id = ?");
@@ -107,15 +117,15 @@ AppError QuestionRepository::updateQuestion(qint64 id, const domain::Question &q
                             .arg(q.verificationStatus));
     }
 
-    QSqlQuery query(m_db.connection());
+    QSqlQuery query(m_db.acquireForCurrentThread());
     query.prepare(R"(UPDATE questions SET knowledge_id=?, question_type=?, content=?,
                          answer_data=?, explanation=?, difficulty=?,
                          verification_status=? WHERE id=?)");
     query.addBindValue(q.knowledgeId ? QVariant(q.knowledgeId) : QVariant());
     query.addBindValue(questionTypeToString(q.questionType));
-    query.addBindValue(q.content);
-    query.addBindValue(q.answerData);
-    query.addBindValue(q.explanation.isEmpty() ? QStringLiteral("") : q.explanation);
+    query.addBindValue(nonNullText(q.content));      // FIX-03 F-16
+    query.addBindValue(nonNullText(q.answerData));   // FIX-03 F-16
+    query.addBindValue(nonNullText(q.explanation));
     query.addBindValue(q.difficulty);
     query.addBindValue(verificationStatusToString(status));
     query.addBindValue(id);
@@ -129,7 +139,7 @@ AppError QuestionRepository::updateQuestion(qint64 id, const domain::Question &q
 
 AppError QuestionRepository::deleteQuestion(qint64 id)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare("DELETE FROM questions WHERE id = ?");
     q.addBindValue(id);
     if (!q.exec())
@@ -141,7 +151,7 @@ AppError QuestionRepository::deleteQuestion(qint64 id)
 AppError QuestionRepository::listBySubject(qint64 subjectId, QList<domain::Question> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare("SELECT id, subject_id, knowledge_id, question_type, content, "
               "answer_data, explanation, difficulty, source_id, verification_status "
               "FROM questions WHERE subject_id = ? ORDER BY id DESC");
@@ -157,7 +167,7 @@ AppError QuestionRepository::listBySubject(qint64 subjectId, QList<domain::Quest
 AppError QuestionRepository::listByKnowledge(qint64 knowledgeId, QList<domain::Question> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare("SELECT id, subject_id, knowledge_id, question_type, content, "
               "answer_data, explanation, difficulty, source_id, verification_status "
               "FROM questions WHERE knowledge_id = ? ORDER BY id DESC");
@@ -174,7 +184,7 @@ AppError QuestionRepository::listVerified(qint64 subjectId, int limit,
                                             QList<domain::Question> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare("SELECT id, subject_id, knowledge_id, question_type, content, "
               "answer_data, explanation, difficulty, source_id, verification_status "
               "FROM questions WHERE subject_id = ? AND verification_status = 'verified' "
@@ -193,13 +203,13 @@ AppError QuestionRepository::listVerified(qint64 subjectId, int limit,
 
 AppError QuestionRepository::submitRecord(const domain::QuestionRecord &rec, qint64 *outId)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(INSERT INTO question_records
         (question_id, session_id, user_answer, is_correct, duration_seconds, answered_at)
         VALUES (?, ?, ?, ?, ?, ?))");
     q.addBindValue(rec.questionId);
     q.addBindValue(rec.sessionId);
-    q.addBindValue(rec.userAnswer);
+    q.addBindValue(nonNullText(rec.userAnswer));  // FIX-03 F-16：空作答也要能记录为 ''
     q.addBindValue(rec.isCorrect ? 1 : 0);
     q.addBindValue(qMax(0, rec.durationSeconds));
     q.addBindValue(Database::nowIsoUtc());
@@ -214,7 +224,7 @@ AppError QuestionRepository::listBySession(const QString &sessionId,
                                              QList<domain::QuestionRecord> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare("SELECT id, question_id, session_id, user_answer, is_correct, "
               "duration_seconds, answered_at FROM question_records "
               "WHERE session_id = ? ORDER BY answered_at ASC");
@@ -231,7 +241,7 @@ AppError QuestionRepository::listByQuestion(qint64 questionId,
                                              QList<domain::QuestionRecord> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare("SELECT id, question_id, session_id, user_answer, is_correct, "
               "duration_seconds, answered_at FROM question_records "
               "WHERE question_id = ? ORDER BY answered_at DESC");
@@ -246,7 +256,7 @@ AppError QuestionRepository::listByQuestion(qint64 questionId,
 
 AppError QuestionRepository::deleteRecordsBySession(const QString &sessionId)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare("DELETE FROM question_records WHERE session_id = ?");
     q.addBindValue(sessionId);
     if (!q.exec())

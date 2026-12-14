@@ -48,7 +48,7 @@ SubjectRepository::SubjectRepository(Database &db) : m_db(db)
 
 AppError SubjectRepository::nameExists(const QString &name, qint64 excludeId, bool *out)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     if (excludeId > 0)
     {
         q.prepare(QStringLiteral(
@@ -82,7 +82,7 @@ AppError SubjectRepository::create(const QString &name, const QString &keyword,
         return AppError(ErrorCode::AlreadyExists,
                         QStringLiteral("subject name already exists: %1").arg(name));
 
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(QStringLiteral(
         "INSERT INTO subjects (name, keyword, description, status, created_at, updated_at) "
         "VALUES (?, ?, ?, 'active', ?, ?)"));
@@ -109,7 +109,7 @@ AppError SubjectRepository::create(const QString &name, const QString &keyword,
 
 AppError SubjectRepository::findById(qint64 id, domain::Subject *out)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(QStringLiteral(
         "SELECT id, name, keyword, description, status, created_at, updated_at "
         "FROM subjects WHERE id = ?"));
@@ -124,7 +124,7 @@ AppError SubjectRepository::findById(qint64 id, domain::Subject *out)
 
 AppError SubjectRepository::listAll(QList<domain::Subject> *out)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     if (!q.exec(QStringLiteral(
             "SELECT id, name, keyword, description, status, created_at, updated_at "
             "FROM subjects ORDER BY updated_at DESC, id DESC")))
@@ -140,7 +140,7 @@ AppError SubjectRepository::update(const domain::Subject &subject)
     if (subject.id <= 0)
         return AppError(ErrorCode::InvalidArgument, QStringLiteral("subject id missing"));
 
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(QStringLiteral(
         "UPDATE subjects SET name = ?, keyword = ?, description = ?, status = ?, "
         "updated_at = ? WHERE id = ?"));
@@ -167,7 +167,7 @@ AppError SubjectRepository::update(const domain::Subject &subject)
 
 AppError SubjectRepository::remove(qint64 id)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(QStringLiteral("DELETE FROM subjects WHERE id = ?"));
     q.addBindValue(id);
     if (!q.exec())

@@ -29,7 +29,7 @@ AppError StudyRecordRepository::hydrate(const QSqlQuery &q, domain::StudyRecord 
 AppError StudyRecordRepository::startRecord(qint64 knowledgeId, qint64 taskId,
                                              qint64 *outId)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(INSERT INTO study_records
         (knowledge_id, task_id, started_at, completed_at, duration_seconds, result)
         VALUES (?, ?, ?, NULL, 0, ''))");
@@ -50,7 +50,7 @@ AppError StudyRecordRepository::startRecord(qint64 knowledgeId, qint64 taskId,
 AppError StudyRecordRepository::completeRecord(qint64 recordId, int durationSeconds,
                                                  const QString &result)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(UPDATE study_records
         SET completed_at = ?, duration_seconds = ?, result = ?
         WHERE id = ? AND completed_at IS NULL)");
@@ -76,7 +76,7 @@ AppError StudyRecordRepository::completeRecord(qint64 recordId, int durationSeco
 
 AppError StudyRecordRepository::abandonRecord(qint64 recordId)
 {
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(DELETE FROM study_records WHERE id = ? AND completed_at IS NULL)");
     q.addBindValue(recordId);
 
@@ -92,7 +92,7 @@ AppError StudyRecordRepository::abandonRecord(qint64 recordId)
 AppError StudyRecordRepository::listByTask(qint64 taskId, QList<domain::StudyRecord> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, knowledge_id, task_id, started_at, completed_at,
                         duration_seconds, result
                  FROM study_records
@@ -120,7 +120,7 @@ AppError StudyRecordRepository::listByKnowledge(qint64 knowledgeId,
                                                   QList<domain::StudyRecord> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, knowledge_id, task_id, started_at, completed_at,
                         duration_seconds, result
                  FROM study_records
@@ -147,7 +147,7 @@ AppError StudyRecordRepository::listByKnowledge(qint64 knowledgeId,
 AppError StudyRecordRepository::listByPlan(qint64 planId, QList<domain::StudyRecord> *out)
 {
     if (out) out->clear();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT sr.id, sr.knowledge_id, sr.task_id, sr.started_at,
                         sr.completed_at, sr.duration_seconds, sr.result
                  FROM study_records sr
@@ -175,7 +175,7 @@ AppError StudyRecordRepository::listByPlan(qint64 planId, QList<domain::StudyRec
 AppError StudyRecordRepository::summary(qint64 subjectId, domain::LearningSummary *out)
 {
     if (out) *out = domain::LearningSummary();
-    QSqlQuery q(m_db.connection());
+    QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT COUNT(*),
                         COUNT(completed_at),
                         COALESCE(SUM(duration_seconds), 0)

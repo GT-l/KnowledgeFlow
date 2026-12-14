@@ -37,6 +37,7 @@ public:
     domain::AppError accept(qint64 candidateId, qint64 *mergedIntoId = nullptr);
 
 private:
+    infra::Database &m_db;                  ///< FIX-03 F-13：accept 统一事务的连接来源
     infra::KnowledgeRepository m_knowledgeRepo;
     infra::DuplicateRepository m_duplicates;
     KnowledgeService m_knowledge;

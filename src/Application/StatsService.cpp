@@ -43,17 +43,29 @@ domain::AppError StatsService::wrongQuestions(qint64 subjectId,
     return domain::AppError::ok();
 }
 
+namespace
+{
+/// FIX-03 F-14：统计子查询失败必须返回 DatabaseError，不得静默当成 0。
+domain::AppError statError(const QString &what, const QSqlQuery &q)
+{
+    return domain::AppError(domain::ErrorCode::DatabaseError,
+                            QStringLiteral("summary %1: %2").arg(what, q.lastError().text()));
+}
+} // namespace
+
 domain::AppError StatsService::summary(qint64 subjectId, domain::StatsSummary *out)
 {
-    if (out) *out = domain::StatsSummary();
     if (!out) return domain::AppError::ok();
+    *out = domain::StatsSummary();
 
     // 1. 题库题目数
     {
         QSqlQuery q(m_db.connection());
         q.prepare("SELECT COUNT(*) FROM questions WHERE subject_id = ?");
         q.addBindValue(subjectId);
-        if (q.exec() && q.next())
+        if (!q.exec())
+            return statError(QStringLiteral("count questions"), q);
+        if (q.next())
             out->totalQuestions = q.value(0).toInt();
     }
 
@@ -66,7 +78,9 @@ domain::AppError StatsService::summary(qint64 subjectId, domain::StatsSummary *o
                      JOIN questions q ON qr.question_id = q.id
                      WHERE q.subject_id = ?)");
         q.addBindValue(subjectId);
-        if (q.exec() && q.next())
+        if (!q.exec())
+            return statError(QStringLiteral("count answers"), q);
+        if (q.next())
         {
             out->totalAttempts = q.value(0).toInt();
             out->totalAnswered = q.value(1).toInt();
@@ -77,11 +91,13 @@ domain::AppError StatsService::summary(qint64 subjectId, domain::StatsSummary *o
         }
     }
 
-    // 3. 错题数
+    // 3. 错题数（wrongQuestions 自身已在 exec 失败时返回 DatabaseError）
     {
         QList<domain::WrongQuestion> wrong;
-        if (wrongQuestions(subjectId, &wrong).isOk())
-            out->wrongCount = wrong.size();
+        const domain::AppError wrongErr = wrongQuestions(subjectId, &wrong);
+        if (!wrongErr.isOk())
+            return wrongErr;
+        out->wrongCount = wrong.size();
     }
 
     // 4. 学习时长（study_records JOIN knowledge_points）
@@ -92,7 +108,9 @@ domain::AppError StatsService::summary(qint64 subjectId, domain::StatsSummary *o
                      JOIN knowledge_points kp ON sr.knowledge_id = kp.id
                      WHERE kp.subject_id = ? AND sr.completed_at IS NOT NULL)");
         q.addBindValue(subjectId);
-        if (q.exec() && q.next())
+        if (!q.exec())
+            return statError(QStringLiteral("sum study time"), q);
+        if (q.next())
             out->totalStudySeconds = q.value(0).toLongLong();
     }
 
@@ -102,7 +120,9 @@ domain::AppError StatsService::summary(qint64 subjectId, domain::StatsSummary *o
         q.prepare("SELECT COUNT(*), SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) "
                   "FROM study_plans WHERE subject_id = ?");
         q.addBindValue(subjectId);
-        if (q.exec() && q.next())
+        if (!q.exec())
+            return statError(QStringLiteral("count plans"), q);
+        if (q.next())
         {
             out->plansCreated = q.value(0).toInt();
             out->activePlans = q.value(1).toInt();

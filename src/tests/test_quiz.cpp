@@ -8,6 +8,7 @@
 #include "Domain/AppPaths.h"
 #include "Domain/Question.h"
 #include "Infrastructure/Database.h"
+#include "Infrastructure/QuestionRepository.h"
 
 using namespace kf;
 
@@ -54,6 +55,10 @@ private slots:
     void invalidVerificationStatusRejected();
     void explicitVerifiedStatusKept();
     void draftQuestionExcludedFromVerifiedPool();
+
+    // ---- FIX-03 F-16：null/空值归一与业务层校验 ----
+    void emptyContentOrAnswerReturnsInvalidArgument();
+    void emptyUserAnswerRecordSucceeds();
 
 private:
     QTemporaryDir m_dir;
@@ -484,6 +489,51 @@ void TestQuiz::draftQuestionExcludedFromVerifiedPool()
     QList<domain::Question> questions;
     const domain::AppError err = m_service->composeQuiz(sid, 5, &sessionId, &questions);
     QCOMPARE(err.code(), domain::ErrorCode::NotFound);
+}
+
+void TestQuiz::emptyContentOrAnswerReturnsInvalidArgument()
+{
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.answerData = R"({"options":["甲","乙"],"answer":0})";
+    q.content = QString(); // 空 content
+    auto err = m_service->createQuestion(q, nullptr);
+    QCOMPARE(err.code(), domain::ErrorCode::InvalidArgument);
+
+    q.content = QStringLiteral("有效题干");
+    q.answerData = QString(); // 空 answerData
+    err = m_service->createQuestion(q, nullptr);
+    QCOMPARE(err.code(), domain::ErrorCode::InvalidArgument);
+}
+
+void TestQuiz::emptyUserAnswerRecordSucceeds()
+{
+    // FIX-03 F-16：Repository 层把空 userAnswer 绑定为 '' 而非 NULL，记录成功。
+    domain::Question q;
+    q.subjectId = m_subjectId;
+    q.questionType = domain::QuestionType::Single;
+    q.content = QStringLiteral("空作答载体题");
+    q.answerData = R"({"options":["甲","乙"],"answer":0})";
+    qint64 qid = 0;
+    QVERIFY(m_service->createQuestion(q, &qid).isOk());
+
+    infra::QuestionRepository repo(*m_db);
+    domain::QuestionRecord rec;
+    rec.questionId = qid;
+    rec.sessionId = QStringLiteral("empty-answer-session");
+    rec.userAnswer = QString();     // 空作答
+    rec.isCorrect = false;
+    rec.durationSeconds = 0;
+    qint64 rid = 0;
+    const domain::AppError err = repo.submitRecord(rec, &rid);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QVERIFY(rid > 0);
+
+    QList<domain::QuestionRecord> records;
+    QVERIFY(repo.listBySession(rec.sessionId, &records).isOk());
+    QCOMPARE(records.size(), 1);
+    QCOMPARE(records.first().userAnswer, QStringLiteral(""));
 }
 
 QTEST_MAIN(TestQuiz)

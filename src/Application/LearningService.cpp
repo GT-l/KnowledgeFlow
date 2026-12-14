@@ -1,6 +1,7 @@
 #include "LearningService.h"
 
 #include <QDate>
+#include <QSqlDatabase>
 
 namespace kf
 {
@@ -109,11 +110,16 @@ domain::AppError LearningService::abandonTask(qint64 taskId)
 
     // 2. 状态变更与记录删除必须在**同一事务**（同一连接）内完成：
     //    任一步失败即整体回滚，不允许出现「记录删了但状态没改」的中间态。
-    infra::DbTransaction tx(m_db.connection());
+    //    FIX-03 F-15 联动：PlanRepository / StudyRecordRepository 已改用线程私有连接，
+    //    事务必须开在同一 acquireForCurrentThread() 连接上，否则事务覆盖不到仓储语句，
+    //    F-03 的「同事务」保证会被静默破坏。BEGIN 失败原因入错误链（F-11）。
+    const QSqlDatabase txDb = m_db.acquireForCurrentThread();
+    infra::DbTransaction tx(txDb);
     if (!tx.isActive())
     {
         return domain::AppError(domain::ErrorCode::DatabaseError,
-                                QStringLiteral("cannot begin transaction for abandon task"));
+                                QStringLiteral("cannot begin transaction for abandon task: %1")
+                                    .arg(tx.errorText()));
     }
 
     QList<domain::StudyRecord> records;

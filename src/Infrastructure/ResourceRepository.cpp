@@ -104,6 +104,53 @@ domain::ResourceRecord ResourceRepository::fromQuery(const QSqlQuery &q)
     return r;
 }
 
+AppError ResourceRepository::insertDedup(const QSqlDatabase &db,
+                                         const domain::ResourceRecord &record, qint64 *outId)
+{
+    if (outId)
+        *outId = 0;
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "INSERT INTO resources "
+            "(subject_id,title,url,source_name,author,published_at,fetched_at,content,"
+            "content_hash,language,status,error_message,created_at,updated_at) "
+            "VALUES (:subject_id,:title,:url,:source_name,:author,:published_at,:fetched_at,"
+            ":content,:content_hash,:language,:status,:error_message,:created_at,:updated_at)")))
+        return sqlError(QStringLiteral("prepare insert resource (dedup)"), q.lastError());
+
+    q.bindValue(QStringLiteral(":subject_id"), record.subjectId);
+    q.bindValue(QStringLiteral(":title"), nonNullText(record.title));
+    q.bindValue(QStringLiteral(":url"), nonNullText(record.url));
+    q.bindValue(QStringLiteral(":source_name"), nonNullText(record.sourceName));
+    q.bindValue(QStringLiteral(":author"), nonNullText(record.author));
+    q.bindValue(QStringLiteral(":published_at"),
+                record.publishedAt.isEmpty() ? QVariant() : QVariant(record.publishedAt));
+    q.bindValue(QStringLiteral(":fetched_at"), nonNullText(record.fetchedAt));
+    q.bindValue(QStringLiteral(":content"), nonNullText(record.content));
+    q.bindValue(QStringLiteral(":content_hash"), nonNullText(record.contentHash));
+    q.bindValue(QStringLiteral(":language"), nonNullText(record.language));
+    q.bindValue(QStringLiteral(":status"), nonNullText(record.status));
+    q.bindValue(QStringLiteral(":error_message"), nonNullText(record.errorMessage));
+    q.bindValue(QStringLiteral(":created_at"), nonNullText(record.fetchedAt));
+    q.bindValue(QStringLiteral(":updated_at"), nonNullText(record.fetchedAt));
+
+    if (!q.exec())
+    {
+        // FIX-03 F-19：唯一索引（subject_id,url）/（subject_id,content_hash）冲突统一映射
+        // 为 AlreadyExists，替代「先查后插」的竞态判断。SQLite 约束码：19 / 2067。
+        const QString code = q.lastError().nativeErrorCode();
+        if (code == QLatin1String("19") || code == QLatin1String("2067"))
+        {
+            return AppError(ErrorCode::AlreadyExists,
+                            QStringLiteral("resource url or content hash already collected"));
+        }
+        return sqlError(QStringLiteral("insert resource (dedup)"), q.lastError());
+    }
+    if (outId)
+        *outId = q.lastInsertId().toLongLong();
+    return AppError::ok();
+}
+
 AppError ResourceRepository::save(const domain::ResourceRecord &record, qint64 *outId)
 {
     if (record.subjectId <= 0 || record.url.isEmpty())
@@ -129,31 +176,23 @@ AppError ResourceRepository::save(const domain::ResourceRecord &record, qint64 *
                         QStringLiteral("no thread-local sqlite connection for acquisition"));
     }
 
-    domain::ResourceRecord existing;
-    const AppError urlErr = findByUrl(record.subjectId, record.url, &existing);
-    if (!urlErr.isOk())
-        return urlErr;
-    if (existing.id > 0)
-    {
-        return AppError(ErrorCode::AlreadyExists,
-                        QStringLiteral("resource url already collected: %1").arg(record.url));
-    }
-
-    const QString hash = record.contentHash.isEmpty() ? hashContent(record.content)
-                                                      : record.contentHash;
-    bool hashExists = false;
-    const AppError hashErr = existsByHash(record.subjectId, hash, &hashExists);
-    if (!hashErr.isOk())
-        return hashErr;
-    if (hashExists)
-    {
-        return AppError(ErrorCode::AlreadyExists,
-                        QStringLiteral("resource content hash already collected"));
-    }
+    // FIX-03 F-19：查 + 插入放进同一事务；最终去重交给数据库唯一索引，
+    // 冲突映射 AlreadyExists。BEGIN 失败原因入错误链（F-11）。
+    DbTransaction tx(db);
+    if (!tx.isActive())
+        return sqlError(QStringLiteral("BEGIN save resource"),
+                        QSqlError(tx.errorText()));
 
     domain::ResourceRecord toInsert = record;
-    toInsert.contentHash = hash;
-    return insert(toInsert, outId);
+    if (toInsert.contentHash.isEmpty())
+        toInsert.contentHash = hashContent(toInsert.content);
+
+    const AppError insertErr = insertDedup(db, toInsert, outId);
+    if (!insertErr.isOk())
+        return insertErr; // 析构回滚
+    if (!tx.commit())
+        return sqlError(QStringLiteral("commit save resource"), QSqlError(tx.errorText()));
+    return AppError::ok();
 }
 
 AppError ResourceRepository::saveFailure(const domain::ResourceRecord &record, qint64 *outId)

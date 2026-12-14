@@ -161,6 +161,8 @@ private slots:
     void timeoutAndCancelAreDistinguished();
     void retryHasUpperBound();
     void duplicateUrlAndContentAreSkipped();
+    // ---- FIX-03 F-19：唯一索引兜底并发/竞态，二次保存返回 AlreadyExists ----
+    void duplicateUrlSaveReturnsAlreadyExists();
     void emptyBodyIsNotSuccess();
     void nonUtf8FailsExplicitly();
     void wikipediaProviderParsesFixture();
@@ -515,6 +517,31 @@ void TestAcquisition::asyncJobEmitsProgressAndFinish()
     QCOMPARE(args.at(3).toInt(), 1);
     QCOMPARE(args.at(4).toInt(), 0);
     QCOMPARE(args.at(5).toInt(), 0);
+    QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 1);
+}
+
+void TestAcquisition::duplicateUrlSaveReturnsAlreadyExists()
+{
+    // FIX-03 F-19：数据库唯一索引是去重的最终裁判；先查后插的竞态被消除。
+    const qint64 subjectId = newSubject(QStringLiteral("F19-DEDUP-%1").arg(++m_subjectSeq));
+
+    domain::ResourceRecord rec;
+    rec.subjectId = subjectId;
+    rec.title = QStringLiteral("first");
+    rec.url = QStringLiteral("https://example.test/f19-page");
+    rec.content = QStringLiteral("unique content body");
+    rec.status = QStringLiteral("raw");
+
+    qint64 firstId = 0;
+    QVERIFY2(m_repo->save(rec, &firstId).isOk(), "first save must succeed");
+    QVERIFY(firstId > 0);
+
+    domain::ResourceRecord dup = rec;
+    dup.title = QStringLiteral("mirror");
+    qint64 secondId = 0;
+    const domain::AppError err = m_repo->save(dup, &secondId);
+    QCOMPARE(err.code(), domain::ErrorCode::AlreadyExists);
+    QCOMPARE(secondId, qint64(0));
     QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 1);
 }
 

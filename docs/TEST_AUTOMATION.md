@@ -24,18 +24,18 @@
 | `kf_database` | `kf_db_tests` | 17 | A02 迁移、外键、事务、级联、重启；FIX-01 v4→v5 迁移与新列语义；FIX-02 线程连接跨库复用回归 |
 | `kf_ui` | `kf_ui_tests` | 7 | A03 导航、空状态、占位页诚实性 |
 | `kf_subjects` | `kf_subject_tests` | 11 | A04 主题 CRUD、重名、删除影响统计 |
-| `kf_acquisition` | `kf_acquisition_tests` | 11 | A05 HTTP 状态、超时、取消、重试、去重 |
+| `kf_acquisition` | `kf_acquisition_tests` | 12 | A05 HTTP 状态、超时、取消、重试、去重；FIX-03 唯一索引兜底，重复 URL 二次保存返回 AlreadyExists |
 | `kf_parsing` | `kf_parsing_tests` | 11 | A06 正文抽取、清洗、哈希、去重 |
 | `kf_nlp` | `kf_nlp_tests` | 21 | A07 分词、停用词、可重复抽取、证据与置信度、代理对汉字；FIX-02 混合评分归一到 [0,1] |
 | `kf_knowledge` | `kf_knowledge_tests` | 20 | A08 确认/编辑/合并/归档、父子与环检测、排序、证据；FIX-01 归档后编辑拒绝、人工确认不改置信度、界面分行显示；FIX-02 合并保留关系置信度与来源 |
 | `kf_plan` | `kf_plan_tests` | 16 | A09 计划生成、容量检查、重排保护；FIX-01 用户配置持久化、不重复排课、计数非负 |
 | `kf_learning` | `kf_learning_tests` | 14 | A10 今日任务、开始/完成、耗时、重启；FIX-01 放弃任务状态机 |
-| `kf_quiz` | `kf_quiz_tests` | 24 | A11 题型、答案校验、审核状态、作答记录；FIX-01 JSON 评分契约（解析失败/越界必须报错）与审核状态词表 |
+| `kf_quiz` | `kf_quiz_tests` | 26 | A11 题型、答案校验、审核状态、作答记录；FIX-01 JSON 评分契约（解析失败/越界必须报错）与审核状态词表；FIX-03 空 content/answer 返回 InvalidArgument、空作答落库为 '' |
 | `kf_stats` | `kf_stats_tests` | 5 | A12 错题本、统计摘要、无样本处理 |
 | `kf_integration` | `kf_integration_tests` | 7 | A13 端到端闭环、重启恢复、并发防重 |
 | `kf_evaluation` | `kf_evaluation_tests` | 7 | B00 指标边界、基线复现、数据质量审计 |
-| `kf_dedup` | `kf_dedup_tests` | 12 | B01 术语归一、相似度、重复候选、人工审核与合并历史；FIX-02 符号术语不得折叠 + 别名对仍判相似 |
-| **合计** | **15 套件** | **192** | **15/15 passed，0 failed，0 warning**（FIX-02 后实测，2026-12-14） |
+| `kf_dedup` | `kf_dedup_tests` | 13 | B01 术语归一、相似度、重复候选、人工审核与合并历史；FIX-02 符号术语不得折叠 + 别名对仍判相似；FIX-03 审核不存在候选返回 NotFound |
+| **合计** | **15 套件** | **196** | **15/15 passed，0 failed，0 warning**（FIX-03 后实测，2026-12-14） |
 
 口径：按 Qt Test `Totals:` 原始输出统计；数字随批次滚动更新，历史口径不再复述。
 
@@ -84,4 +84,5 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 - **2026-12-13（A13 基线）**：阶段一 13/13 套件通过；发现 `StatsService::markResolved` 无调用点空实现导致 `-Wunused-parameter`，删除死桩后 13/13 全绿。
 - **2026-12-14（FIX-01 整改）**：修复 P0 语义类缺陷 7 项（F-01/F-02/F-03/F-04/F-05/F-06/F-43），schema 升到 **v5**（计划用户设置 + 人工审核痕迹）；新增 23 项回归用例，套件口径 **163 → 186**；本地全量门禁 **15/15、0 warning**（Total Test time 12.34s，Qt 6.9.1/MSYS2，ASCII 路径 `K:\KnowledgeFlow`）；CI run `49198847336` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）Build + CTest + 打包全 success。
 - **2026-12-14（FIX-02 整改）**：修复 F-07（归一保留 `+ # . /` + 符号签名不一致 ×0.5）、F-08（连接实例 ID + close 释放线程连接）、F-09（合并保留关系置信度与来源）、F-10（CI arm64 编译失败不再放行发版）、F-12（混合评分改归一化子分并归一到 [0,1]）；新增 6 项回归用例，套件口径 **186 → 192**；本地门禁 **15/15、0 warning**（12.15s）；CI run `49202455431` 三车道全 success（首次跑改造后的 ci.yml，含新增 `Verify arm64 lane outcome` 步骤）。
+- **2026-12-14（FIX-03 整改）**：修复事务边界与错误处理 8 项（F-11/13/14/15/16/17/18/19），schema 升到 **v6**（resources 唯一索引 + 历史重复清理）；`DbTransaction` 保留 BEGIN/COMMIT 原始错误，`DuplicateService::accept` 四步纳入单事务，`StatsService` 子查询失败返回 DatabaseError，四个仓储改线程私有连接（abandonTask 事务同连接保持 F-03 语义），`DataQualityAudit` 的 ok 累积 + 纳入 knowledge_duplicates，QuestionRepository 空串归一 + 业务层校验，resources 唯一索引去重 + 冲突映射 AlreadyExists；新增 4 项回归用例，套件口径 **192 → 196**；本地门禁 **15/15、0 warning**（11.86s，Qt 6.9.1/MSYS2，`K:\KnowledgeFlow\build-f03`）；CI 待回填。
 - **2026-12-13（B00）**：新增 `kf_evaluation` 7 项；基线 `tp=5 fp=19 fn=8 P=0.2083 R=0.3846 F1=0.2703`。本地全量门禁跑出 `kf_plan` 偶发 SIGSEGV（重启用例未重建服务引用），CI run `49061136323` 的 Intel 车道又抓出 `SubjectRepository::create` 两次取时间导致 `created_at`/`updated_at` 相差 1ms 的随机失败。两处均已修复，`kf_plan`/`kf_database` 各连续 5 次单跑稳定；最终 CI run `49061655460` 三车道全 success；详见 `docs/B00_DATA_ALGORITHM_EVALUATION.md`。

@@ -45,9 +45,11 @@ public:
     int schemaVersion() const;
 
     /// 当前迁移框架支持的最新 schema 版本（B00 数据审计用于核对）。
-    static constexpr int latestSchemaVersion() { return 5; }
+    static constexpr int latestSchemaVersion() { return 6; }
 
-    /// 当前连接。仅限 isOpen() 为真时调用；属调用 Database 的线程。
+    /// 当前连接（主连接）。仅限 isOpen() 为真时调用。
+    /// FIX-03 F-15：**仅供主线程 / 迁移框架使用**；业务仓储与后台任务一律用
+    /// acquireForCurrentThread()，禁止跨线程共享本连接，也不要在事务里混用两个连接。
     QSqlDatabase connection() const;
 
     /// A05 起：后台线程用此接口取得「同一数据库、属于当前线程」的独立连接。
@@ -99,9 +101,17 @@ public:
     bool commit();
     bool isActive() const { return m_active; }
 
+    /// FIX-03 F-11：BEGIN IMMEDIATE / COMMIT 失败的 SQLite 原始错误文本。
+    /// 成功时为空串。调用方在 !isActive() / !commit() 时必须用它构造错误，
+    /// 不得再上报空 QSqlError（旧实现把失败原因静默吞掉）。
+    QString errorText() const { return m_error; }
+    /// FIX-03 F-11：BEGIN 失败原因（别名，语义更明确）。
+    QString beginError() const { return m_error; }
+
 private:
     QSqlDatabase m_db;
     bool m_active = false;
+    QString m_error;
 };
 
 } // namespace infra

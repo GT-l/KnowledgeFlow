@@ -122,7 +122,7 @@
 |---|---|---|---|---|
 | FIX-01 | P0 语义与契约整改 | F-01 F-02 F-03 F-04 F-05 F-06 F-43 | 审查报告 | **验收通过**（本地 15/15、0 warning；CI run `49198847336` 三车道全 success） |
 | FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | **验收通过**（本地 15/15、0 warning、192 项用例；CI run `49202455431` 三车道全 success） |
-| FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | 未开始 |
+| FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | **本地门禁通过、待 CI**（本地 15/15、0 warning、196 项用例；schema v6；commit 待回填，CI 待回填） |
 | FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | 未开始 |
 | FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | 未开始 |
 
@@ -131,14 +131,14 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
-- 当前批次：**FIX-02 P0 数据/算法/CI 门禁**（F-07 F-08 F-09 F-10 F-12）
-- 当前批次状态：**验收通过**（本地 15/15 套件、0 warning、192 项用例全过；CI run `49202455431` 三车道 Build + CTest + 打包全 success，含新增的 arm64 outcome 校验步骤）
-- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**
-- 当前阻塞项：无
-- 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:\KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁）
-- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 12.15s；FIX-02 后 192 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 当前批次：**FIX-03 事务边界与错误处理**（F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19）
+- 当前批次状态：**本地门禁通过、待 CI**（本地 15/15 套件、0 warning、196 项用例全过；schema v6；CI 待回填，**CI 三车道全绿前不推进 FIX-04**）
+- 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**
+- 当前阻塞项：CI run 待回填（本地门禁已通过）
+- 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；中文路径触发 moc 限制，改用 `subst K:` 映射后的纯 ASCII 路径 `K:\KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-f03`）
+- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 11.86s；FIX-03 后 196 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
 - 发版能力：**v0.3.0 已发布**（tag commit `4c23fa0`）；A13/B00/B01 只 push 未发版（本轮按用户指令不做发版）
-- 最近更新日期：2026-12-14（**FIX-02 验收通过**：本地 15/15、0 warning、192 项用例；CI run `49202455431` 三车道全 success；归一规则升 `b01-norm-v2`、混合评分升 `hybrid-tfidf-textrank/2.0.0`；下一批 FIX-03）
+- 最近更新日期：2026-12-14（**FIX-03 本地门禁通过、待 CI**：本地 15/15、0 warning、196 项用例；schema v5→v6（resources 唯一索引 + 历史重复清理）；accept 四步单事务、DbTransaction 保留原始错误、四仓储线程连接、统计错误不吞；CI 待回填；下一批 FIX-04）
 
 ### 当前批次详细记录
 
@@ -187,6 +187,7 @@
 
 | D37 | （2026-12-14 用户指令「根据优化建议修改，同时推进项目到 C 阶段结束，每一个小阶段结束都要推送到 GitHub 的 CI 做编译，以及集成测试，同时更新项目中的测试计划当前进度，以及更新 GitHub 主页的 readme 介绍，编译测试全通过后再进入下一个小阶段，每一个 大阶段之间都要做整阶段整项目的集成测试，如果当前积分小于 200 则记录下当前进度并推送代码」）① **授权连续推进**：不再逐批等待确认，按 §8 纪律执行——每批必须真实构建 + 全量测试通过才进下一批；② 先整改 `错误与优化建议.md` 43 项发现（新增 FIX-01~FIX-05 整改链），再依次推进 B02→B12、C00→C10；③ 每个小批次结束必须 push 到 GitHub 触发 CI 编译 + 集成测试，并把测试计划当前进度与 GitHub 主页 README 同步更新；④ 阶段之间做整阶段整项目集成测试；⑤ 积分/用量低于 200 时先记录当前进度再推送代码；原因=用户要求一次性推进到阶段三结束并保证每步有 CI 证据；影响=批次流水线改为「实现→本地门禁→push→CI→回填文档→下一批」，CI 结果未回填前不推进；验证=本轮基线门禁 15/15、0 warning 先行复验通过 |
 | D38 | （2026-12-14 本机构建环境）中文工作区路径触发 Qt moc 相对 include 失败，且工作区策略禁止在工作区外做递归写/删（`robocopy /MIR` 被拦截）→ 改用 `subst K: C:\Users\26959\WorkBuddy\开干吧` 把工作区映射成纯 ASCII 盘符，在 `K:\KnowledgeFlow` 下执行同一 `scripts/run_tests.sh` 门禁；构建目录按批次隔离（如 `build-fix01`）避免并发构建互相污染。原因=本地门禁是 CI 之前的必经环节；影响=本地路径写法变更，不涉及业务代码；验证=基线 15/15 套件全过、0 warning、14.98s |
+| D39 | （2026-12-14 FIX-03 迁移幂等）v6 唯一索引若用裸 `CREATE UNIQUE INDEX`，`test_database` 的「降级到 v1/v4 再升级」用例会因旧库残留索引而报 `index already exists`。决定迁移语句用 `CREATE UNIQUE INDEX IF NOT EXISTS`（对真实升级路径无副作用，对降级重放幂等）。原因=迁移必须可重放；影响=仅迁移 DDL；验证=v1→v6、v4→v6 降级重放用例恢复通过，全量 15/15、0 warning |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -576,6 +577,30 @@
 - 未完成项：FIX-03~FIX-05 未开始；本轮只 push 不发包
 - 已知风险：① 符号保留集合仅 `+ # . /`，`-`/`@`/`~` 仍按纯标点折叠；② `TfidfTermExtractor::minScore` 仍与原始 tfidf 比较（与混合层口径不一致，改动会动 A07 算法故未动）；③ 旧用户库中已写入的 `knowledge_points.score > 1` 历史行**未做数据迁移回填**；④ F-12 原描述「TextRank 原始 PR ≈1e-4」在 B00 小样本实测为 **1.0~1.35**（真实缺陷是两路量纲不可比，越界 1.75 只在主导术语语料复现）——描述前提已在 `错误与优化建议.md` 标注修正；⑤ job 被取消时无法在 job 内区分「排队取消」与「步骤失败」，只能保证「取消≠失败、编译/测试失败=阻断」
 - 是否允许进入下一批次：**是**（CI run `49202455431` 三车道全 success，按 D37 进入 FIX-03）
+- 用户确认情况：**D37**
+
+### [FIX-03] 事务边界与错误处理（F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19）
+
+- 完成日期：2026-12-14
+- 状态：**本地门禁通过、待 CI**（本地 15/15 套件全过、0 warning、196 项用例；schema v6；commit/CI 待回填）
+- 实际交付：
+  - **F-11（BEGIN IMMEDIATE 失败被静默吞）**：`DbTransaction` 构造/COMMIT 失败保留 SQLite 原始错误（`errorText()/beginError()`）；未成功 BEGIN 时 commit 返回失败且带原因；`runMigration` 在 execAll 前后断言事务 active；所有改用点以 `tx.errorText()` 构造 DatabaseError，不再上报空 QSqlError。
+  - **F-13（accept 四步跨 4 事务）**：`KnowledgeRepository::mergeInTransaction` / `KnowledgeService::mergeInTransaction`（含环检测）/ `DuplicateRepository::{setReview,markMerged,resolveAfterMerge}InTransaction`——由 `DuplicateService::accept` 用**同一线程连接开一个 DbTransaction** 把「合并 + 审核 + 历史回填」四步纳入单事务；任一步失败整体回滚，候选回到 suggested 可再 accept（状态可收敛）。
+  - **F-14（统计查询失败被吞成真实的 0）**：`StatsService::summary` 五处子查询 exec 失败即返回 DatabaseError（`statError`），错题聚合错误不再吞。
+  - **F-15（四仓储共用主连接）**：`PlanRepository`/`QuestionRepository`/`StudyRecordRepository`/`SubjectRepository` 全部改 `acquireForCurrentThread()`；`LearningService::abandonTask` 事务改开在同连接上（保住 F-03「同事务」语义）；`Database.h` 注明 `connection()` 仅限主线程/迁移。
+  - **F-16（空串触发 NOT NULL）**：`QuestionRepository` 加 `nonNullText()` 归一 content/answer_data/user_answer；`QuizService::createQuestion/updateQuestion` 业务层校验 content/answer_data 非空 → InvalidArgument。
+  - **F-17（审计 ok 被覆盖）**：`DataQualityAudit::scalarCount` 改 `*ok = *ok && true` 累积；审计表清单补 `knowledge_duplicates`。
+  - **F-18（INSERT OR IGNORE 吞约束 + UPDATE 不查行数）**：重复建议插入改 `INSERT … ON CONFLICT(source_id,target_id) DO NOTHING`（只忽略唯一冲突，外键/CHECK 照常报错）；`setReview`/`markMerged` 命中 0 行返回 NotFound。`resolveAfterMerge` 为批量清理，0 行属正常 no-op，未强加 NotFound（见已知风险②）。
+  - **F-19（先查后插并发重复）**：schema **v5→v6**——先清理历史重复（同主题同 URL / 同非空 hash 保留最小 id）再建 `UNIQUE(subject_id,url)` 与部分唯一索引 `UNIQUE(subject_id,content_hash) WHERE content_hash<>''`（IF NOT EXISTS 幂等以兼容降级测试）；`ResourceRepository::save` 查+插入同一事务，`insertDedup` 把两类唯一冲突映射 AlreadyExists。
+- 新增文件：无
+- 修改文件：`src/Infrastructure/Database.{h,cpp}`、`src/Infrastructure/PlanRepository.cpp`、`src/Infrastructure/QuestionRepository.cpp`、`src/Infrastructure/StudyRecordRepository.cpp`、`src/Infrastructure/SubjectRepository.cpp`、`src/Infrastructure/KnowledgeRepository.{h,cpp}`、`src/Infrastructure/DuplicateRepository.{h,cpp}`、`src/Infrastructure/DataQualityAudit.cpp`、`src/Infrastructure/ResourceRepository.{h,cpp}`、`src/Application/LearningService.cpp`、`src/Application/KnowledgeService.{h,cpp}`、`src/Application/DuplicateService.{h,cpp}`、`src/Application/StatsService.cpp`、`src/Application/SubjectService.cpp`、`src/Application/QuizService.cpp`、`src/tests/test_quiz.cpp`、`src/tests/test_dedup.cpp`、`src/tests/test_acquisition.cpp`、`src/tests/test_database.cpp`、`src/tests/test_dedup.cpp`、`src/tests/test_knowledge.cpp`、`src/tests/test_learning.cpp`、`src/tests/test_plan.cpp`、`docs/TEST_AUTOMATION.md`、`PROJECT_PLAN.md`
+- 数据库迁移：**v5→v6**（resources 历史重复清理 + 两个唯一索引；逐级事务 + 幂等索引）
+- 接口变化：`DbTransaction` 增 `errorText()/beginError()`；`KnowledgeRepository`/`KnowledgeService` 增 `mergeInTransaction`；`DuplicateRepository` 增三个 `…InTransaction`；`ResourceRepository` 增 `insertDedup`；`Database::latestSchemaVersion()` 5→6
+- 构建命令与结果：`cd K:/KnowledgeFlow && PATH=/c/msys64/ucrt64/bin:$PATH QT_ROOT_DIR=C:/msys64/ucrt64 BUILD_DIR=build-f03 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **15/15 套件全过、0 failed**（Total Test time 11.86s）；**196 项** Qt Test 用例（192 → 196，+4：quiz 26 / dedup 13 / acquisition 12；database 迁移幂等修复后 v1→v6、v4→v6 降级重放用例恢复通过）
+- 未完成项：commit + push + CI 回填未做；FIX-04/FIX-05 未开始；本轮只 push 不发包
+- 已知风险：① F-18 任务书要求「三处 UPDATE 命中 0 行报 NotFound」，`resolveAfterMerge` 是批量悬挂建议清理、0 行属正常 no-op，未强加 NotFound（否则正常 accept 会误报），已在 report 说明；② v6 迁移会**物理删除**历史重复资料行（保留最小 id），级联清理其 resource_segments 与 knowledge_sources 引用——上线前需备份；③ `StatsService`/`SubjectService` 仍直接写 SQL（分层问题属 FIX-05 F-34 范畴，本批未动）。
+- 是否允许进入下一批次：**否**（CI run 待回填；三车道全绿后按 D37 进入 FIX-04）
 - 用户确认情况：**D37**
 
 ## 8. 进入下一批次的规则

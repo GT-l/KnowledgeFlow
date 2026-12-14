@@ -44,6 +44,9 @@ private slots:
     void symbolAliasPairIsStillSimilar();
     void b00SampleReportsBaselineComparison();
 
+    // ---- FIX-03 F-18/F-13：UPDATE 行数检查 + 不存在候选返回 NotFound ----
+    void reviewMissingCandidateReturnsNotFound();
+
 private:
     qint64 newSubject(const QString &name);
     qint64 addKnowledge(qint64 subjectId, const QString &name, const QStringList &keywords);
@@ -64,7 +67,7 @@ void TestDedup::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/dedup-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 5);  // FIX-01：schema v5（计划用户设置 + 人工确认标记）
+    QCOMPARE(m_db->schemaVersion(), 6);  // schema v6（FIX-03 F-19：resources 唯一索引；v5 为计划设置+审核标记）
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_duplicates = std::make_unique<application::DuplicateService>(*m_db);
     m_repo = std::make_unique<infra::KnowledgeRepository>(*m_db);
@@ -439,6 +442,14 @@ void TestDedup::b00SampleReportsBaselineComparison()
           static_cast<int>(pairs.size()));
     QVERIFY(after.falsePositive <= baseline.falsePositive);
     QVERIFY(after.f1() >= 0.0 && after.f1() <= 1.0);
+}
+
+void TestDedup::reviewMissingCandidateReturnsNotFound()
+{
+    // FIX-03 F-18：对不存在的候选做审核，UPDATE 命中 0 行必须返回 NotFound，
+    // 旧实现只判 exec() 会当作成功（错误码被吞）。
+    const domain::AppError err = m_duplicates->reject(999999999);
+    QCOMPARE(err.code(), domain::ErrorCode::NotFound);
 }
 
 QTEST_MAIN(TestDedup)

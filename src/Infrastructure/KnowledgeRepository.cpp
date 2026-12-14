@@ -663,6 +663,25 @@ AppError KnowledgeRepository::archive(qint64 id)
 
 AppError KnowledgeRepository::merge(qint64 sourceId, qint64 targetId)
 {
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+    DbTransaction tx(db);
+    if (!tx.isActive())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("merge BEGIN failed: %1").arg(tx.errorText()));
+    const AppError err = mergeInTransaction(db, sourceId, targetId);
+    if (!err.isOk())
+        return err; // 析构自动 ROLLBACK
+    if (!tx.commit())
+        return sqlError(QStringLiteral("commit merge"), QSqlError(tx.errorText()));
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::mergeInTransaction(const QSqlDatabase &db,
+                                                 qint64 sourceId, qint64 targetId)
+{
     domain::KnowledgeNode source;
     domain::KnowledgeNode target;
     const AppError se = findNode(sourceId, &source);
@@ -682,12 +701,10 @@ AppError KnowledgeRepository::merge(qint64 sourceId, qint64 targetId)
                         QStringLiteral("merged/archived target or merged source cannot merge"));
     }
 
-    const QSqlDatabase db = m_db.acquireForCurrentThread();
     if (!db.isValid() || !db.isOpen())
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("no thread-local sqlite connection for knowledge"));
     const QString now = Database::nowIsoUtc();
-    DbTransaction tx(db);
     QSqlQuery q(db);
 
     // 1) 证据迁到目标（保留原证据文本与偏移，合并来自多个来源的全部引用）。
@@ -864,8 +881,8 @@ AppError KnowledgeRepository::merge(qint64 sourceId, qint64 targetId)
     if (!q.exec())
         return sqlError(QStringLiteral("mark merged source"), q.lastError());
 
-    if (!tx.commit())
-        return sqlError(QStringLiteral("commit merge"), QSqlError());
+    // FIX-03 F-13：事务由调用方控制（merge() 外层或 DuplicateService::accept），
+    // 本函数不再 commit —— 保证「合并 + 审核 + 历史」四步原子提交。
     return AppError::ok();
 }
 

@@ -70,7 +70,7 @@ void TestKnowledge::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/knowledge-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 5);
+    QCOMPARE(m_db->schemaVersion(), 6);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_service = std::make_unique<application::KnowledgeService>(*m_db);
     m_repo = std::make_unique<infra::KnowledgeRepository>(*m_db);

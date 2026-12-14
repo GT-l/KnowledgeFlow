@@ -18,10 +18,12 @@ int scalarCount(const QSqlDatabase &db, const QString &sql, bool *ok)
     QSqlQuery q(db);
     if (!q.exec(sql) || !q.next())
     {
+        // FIX-03 F-17：失败一旦发生必须持续污染整体结果（累积），
+        // 旧实现成功时写 *ok=true 覆盖前一个失败，会谎报「全部正常」。
         if (ok) *ok = false;
         return 0;
     }
-    if (ok) *ok = true;
+    if (ok) *ok = (*ok && true); // 只累积，不重置
     return q.value(0).toInt();
 }
 
@@ -61,7 +63,9 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                  QStringLiteral("study_plans"), QStringLiteral("daily_tasks"),
                                  QStringLiteral("questions"), QStringLiteral("question_records"),
                                  QStringLiteral("study_records"), QStringLiteral("review_records"),
-                                 QStringLiteral("user_settings")})
+                                 QStringLiteral("user_settings"),
+                                 // FIX-03 F-17/F-42：B01 新增重复审核表此前未纳入审计清单。
+                                 QStringLiteral("knowledge_duplicates")})
     {
         countTable(connection, table, out, &ok);
     }

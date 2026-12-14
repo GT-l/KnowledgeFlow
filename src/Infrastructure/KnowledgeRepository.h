@@ -58,7 +58,11 @@ public:
     AppError confirm(qint64 id);   ///< candidate → confirmed，且 source_type='user'
     AppError archive(qint64 id);   ///< → archived（算法不得恢复/覆盖）
     /// 合并来源到目标：证据/子节点/关系迁到目标，来源标记 merged。
+    /// 自带事务（独立调用入口）。
     AppError merge(qint64 sourceId, qint64 targetId);
+    /// FIX-03 F-13：在调用方提供的事务连接上执行合并，**不自带事务**。
+    /// 供 DuplicateService::accept 把「合并 + 审核 + 历史」四步纳入同一事务。
+    AppError mergeInTransaction(const QSqlDatabase &db, qint64 sourceId, qint64 targetId);
     /// 设置父节点（0=根）；环检测在 Application 层完成后再调用。
     AppError setParent(qint64 id, qint64 parentId);
     /// 同级上移/下移（delta = -1 / +1），返回是否发生移动。

@@ -74,7 +74,7 @@ void TestRelation::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/relation-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 10); // v7 分类建议 + v8 关系证据
+    QCOMPARE(m_db->schemaVersion(), 11); // v7 分类建议 + v8 关系证据
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_service = std::make_unique<application::RelationService>(*m_db);
     m_knowledge = std::make_unique<infra::KnowledgeRepository>(*m_db);

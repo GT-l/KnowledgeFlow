@@ -459,6 +459,33 @@ const char *const kMigrationV10[] = {
         ON review_states(subject_id, due_date))",
 };
 
+// ---- v11 迁移（B07 批次）：掌握度估计 ----
+// 掌握度是「当前结论 + 证据计数」的快照：分数会随新记录变化，但当时的证据
+// （答题/复习/学习次数）必须一起留下，否则界面无法回答「凭什么说 0.42」。
+const char *const kMigrationV11[] = {
+    R"(CREATE TABLE IF NOT EXISTS knowledge_mastery (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        knowledge_id INTEGER NOT NULL UNIQUE REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        score REAL NOT NULL DEFAULT 0.5 CHECK (score BETWEEN 0 AND 1),
+        confidence REAL NOT NULL DEFAULT 0 CHECK (confidence BETWEEN 0 AND 1),
+        uncertain INTEGER NOT NULL DEFAULT 1 CHECK (uncertain IN (0,1)),
+        level TEXT NOT NULL DEFAULT '',
+        quiz_attempts INTEGER NOT NULL DEFAULT 0,
+        quiz_correct INTEGER NOT NULL DEFAULT 0,
+        review_count INTEGER NOT NULL DEFAULT 0,
+        study_count INTEGER NOT NULL DEFAULT 0,
+        days_since_activity INTEGER NOT NULL DEFAULT -1,
+        last_activity_at TEXT NOT NULL DEFAULT '',
+        components TEXT NOT NULL DEFAULT '',
+        explanation TEXT NOT NULL DEFAULT '',
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        computed_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE INDEX IF NOT EXISTS idx_kmastery_subject_score
+        ON knowledge_mastery(subject_id, score))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -891,6 +918,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 10;
+    }
+    if (current < 11)
+    {
+        const AppError err = runMigration(db, 11, kMigrationV11,
+                                          sizeof(kMigrationV11) / sizeof(kMigrationV11[0]));
+        if (!err.isOk())
+            return err;
+        current = 11;
     }
     return AppError::ok();
 }

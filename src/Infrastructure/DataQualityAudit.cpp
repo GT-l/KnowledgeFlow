@@ -100,7 +100,9 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                  // B05：难度/工作量评估（算法值与人工值分列保存）。
                                  QStringLiteral("knowledge_effort_estimates"),
                                  // B06：SM-2 复习状态（一个知识点一行）。
-                                 QStringLiteral("review_states")})
+                                 QStringLiteral("review_states"),
+                                 // B07：掌握度快照（分数与证据计数一起存）。
+                                 QStringLiteral("knowledge_mastery")})
     {
         countTable(connection, table, out, &ok);
     }
@@ -167,6 +169,12 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                 QStringLiteral("SELECT COUNT(*) FROM relation_evidence e "
                                "WHERE e.segment_id IS NOT NULL AND e.segment_id NOT IN "
                                "(SELECT id FROM resource_segments)"),
+                out, &ok);
+
+    // B07：掌握度行的知识点外键。
+    countOrphan(connection, QStringLiteral("mastery.knowledge"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_mastery m "
+                               "WHERE m.knowledge_id NOT IN (SELECT id FROM knowledge_points)"),
                 out, &ok);
 
     // B06：复习状态的知识点外键。

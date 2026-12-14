@@ -47,6 +47,7 @@ add_library(kf_core STATIC
     src/Domain/DependencyGraph.h
     src/Domain/Effort.h
     src/Domain/Review.h
+    src/Domain/Mastery.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -80,6 +81,8 @@ add_library(kf_core STATIC
     src/Application/EffortService.cpp
     src/Application/ReviewService.h
     src/Application/ReviewService.cpp
+    src/Application/MasteryService.h
+    src/Application/MasteryService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -116,6 +119,10 @@ add_library(kf_core STATIC
     src/Infrastructure/Sm2Scheduler.cpp
     src/Infrastructure/ReviewRepository.h
     src/Infrastructure/ReviewRepository.cpp
+    src/Infrastructure/MasteryCalculator.h
+    src/Infrastructure/MasteryCalculator.cpp
+    src/Infrastructure/MasteryRepository.h
+    src/Infrastructure/MasteryRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -414,3 +421,13 @@ add_executable(kf_review_tests
 target_link_libraries(kf_review_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_review COMMAND kf_review_tests)
+
+# ---------------------------------------------------------------
+# kf_mastery_tests：B07 掌握度模型（证据不足 / 近期表现 / 衰减 / 薄弱项）
+# ---------------------------------------------------------------
+add_executable(kf_mastery_tests
+    src/tests/test_mastery.cpp
+)
+target_link_libraries(kf_mastery_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_mastery COMMAND kf_mastery_tests)

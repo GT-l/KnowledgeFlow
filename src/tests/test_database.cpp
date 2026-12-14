@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 10);
+    QCOMPARE(db.schemaVersion(), 11);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -384,6 +384,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
         // 把库「降级」成 v1 形态：删掉 A07/A08 及 FIX-01 新增列并把 user_version 改回 1
         QSqlQuery q(db.connection());
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE knowledge_mastery"),
                  QStringLiteral("DROP TABLE review_states"),
                  QStringLiteral("DROP TABLE knowledge_effort_estimates"),
                  QStringLiteral("DROP TABLE relation_evidence"),
@@ -419,7 +420,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 10);
+    QCOMPARE(upgraded.schemaVersion(), 11);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -486,6 +487,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
 
         // 降级成 v4 形态：删掉 v5 新增列并把 user_version 改回 4
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE knowledge_mastery"),
                  QStringLiteral("DROP TABLE review_states"),
                  QStringLiteral("DROP TABLE knowledge_effort_estimates"),
                  QStringLiteral("DROP TABLE relation_evidence"),
@@ -509,7 +511,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 10);
+    QCOMPARE(upgraded.schemaVersion(), 11);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留

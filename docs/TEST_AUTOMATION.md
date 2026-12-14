@@ -21,7 +21,7 @@
 | CTest 名 | 目标 | QTest 输出项数（含 init/cleanup） | 主要验收映射 |
 |---|---|---:|---|
 | `kf_smoke` | `kf_tests` | 9 | A01 基础错误 / 路径 / 配置 |
-| `kf_database` | `kf_db_tests` | 20 | A02 迁移、外键、事务、级联、重启；FIX-01 v4→v5 迁移与新列语义；FIX-02 线程连接跨库复用回归；FIX-04 查询失败不报 NotFound、PRAGMA 外键回读、候选与证据同事务 |
+| `kf_database` | `kf_db_tests` | 21 | A02 迁移、外键、事务、级联、重启；FIX-01 v4→v5 迁移与新列语义；FIX-02 线程连接跨库复用回归；FIX-04 查询失败不报 NotFound、PRAGMA 外键回读、候选与证据同事务；FIX-05 线程私有连接只由归属线程回收 |
 | `kf_ui` | `kf_ui_tests` | 9 | A03 导航、空状态、占位页诚实性；FIX-04 数据库不可用横幅/禁用/重试、错误态与空状态文案可区分 |
 | `kf_subjects` | `kf_subject_tests` | 12 | A04 主题 CRUD、重名、删除影响统计；FIX-04 列表项自带主题 id（不依赖行号） |
 | `kf_acquisition` | `kf_acquisition_tests` | 14 | A05 HTTP 状态、超时、取消、重试、去重；FIX-03 唯一索引兜底；FIX-04 采集中销毁 Job 不崩溃且有界结束；FIX-05 超大响应按容量错误中止（不读满内存） |
@@ -35,7 +35,7 @@
 | `kf_integration` | `kf_integration_tests` | 7 | A13 端到端闭环、重启恢复、并发防重 |
 | `kf_evaluation` | `kf_evaluation_tests` | 8 | B00 指标边界、基线复现、数据质量审计；FIX-05 重复审核表状态分布与孤儿检查 |
 | `kf_dedup` | `kf_dedup_tests` | 15 | B01 术语归一、相似度、重复候选、人工审核与合并历史；FIX-02 符号术语不得折叠；FIX-03 审核不存在候选返回 NotFound；FIX-04 限流按 source/target 双向计数；FIX-05 人工标注别名对正例/反例 + 具体数值断言 |
-| **合计** | **15 套件** | **214** | **15/15 passed，0 failed，0 warning**（FIX-05 后实测，2026-12-14） |
+| **合计** | **15 套件** | **215** | **15/15 passed，0 failed，0 warning**（FIX-05 收尾后实测，2026-12-14） |
 
 口径：按 Qt Test `Totals:` 原始输出统计；数字随批次滚动更新，历史口径不再复述。
 
@@ -89,4 +89,5 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 - **2026-12-14（FIX-03 整改）**：修复事务边界与错误处理 8 项（F-11/13/14/15/16/17/18/19），schema 升到 **v6**（resources 唯一索引 + 历史重复清理）；`DbTransaction` 保留 BEGIN/COMMIT 原始错误，`DuplicateService::accept` 四步纳入单事务，`StatsService` 子查询失败返回 DatabaseError，四个仓储改线程私有连接（abandonTask 事务同连接保持 F-03 语义），`DataQualityAudit` 的 ok 累积 + 纳入 knowledge_duplicates，QuestionRepository 空串归一 + 业务层校验，resources 唯一索引去重 + 冲突映射 AlreadyExists；新增 4 项回归用例，套件口径 **192 → 196**；本地门禁 **15/15、0 warning**（11.86s，Qt 6.9.1/MSYS2，`K:\KnowledgeFlow\build-f03`）；CI run `49208104114` 三车道全 success。
 - **2026-12-14（FIX-04 整改）**：修复功能正确性与 UI 一致性 12 项（F-20~F-31）：去重限流改 source/target 双向计数（算法版本 `b01-dedup-v3`）；组卷改确定序 + 固定种子洗牌并把种子编入 sessionId；查询执行失败不再伪装 NotFound；三条 PRAGMA 检查 exec 结果并回读 `foreign_keys=1`；候选知识点与证据同事务（杜绝零证据候选）；分词器按码点保留 CJK 扩展 B 代理对；数据库不可用时主窗口常驻错误横幅 + 禁用数据页面 + 重试；首页区分「读不到数据」与「没有数据」；主题列表项携带 id（不再按行号映射）；知识树搜索保留祖先；新建知识点落库难度/时长/重要性/父节点并在成功后清空表单；采集 Job 用 shared_ptr + 线程安全邮箱，析构带超时等待。新增 12 项回归用例，套件口径 **196 → 208**；本地门禁 **15/15、0 warning**（20.04s，Qt 6.9.1/MSYS2，`K:\KnowledgeFlow\build-fix04`）；；CI run `49216821367` 三车道（windows-latest x64 / macos-15-intel x64 / macos-latest arm64）Build + CTest + 打包全 success。
 - **2026-12-14（FIX-05 整改）**：性能与分层改造 11 项（F-32~F-42）：候选构建改单条 JOIN 取片段 + 关键词共现倒排索引（消除 N+1 与平方级遍历）；TextRank 预计算出度与入边邻接表；`TermCorpusBuilder` 复合词两趟扫描 + 跨度键去重；`HttpFetcher` readyRead 边读边累计、超限立即 abort 并报 `OutOfCapacity`；`listCandidates` 证据批量 IN 查询；`StatsService`/`SubjectService` 的统计全部下沉到 Repository（Application 层不再手写 SQL）；计划创建与任务写入、未完成任务替换各归入单事务（`createPlanWithTasks` / `replaceIncompleteTasks`，不留「active 但无任务」的空计划）；超载回执口径修正（`dailyMinutesNeeded` 覆盖已排+未排，`extendedDays` 向上取整）；知识树搜索 180ms 防抖 + 复用已加载节点；数据质量审计补 `knowledge_duplicates` 状态分布与四个孤儿检查；去重测试恒真断言改为具体数值 + 人工标注正反例。新增 6 项回归用例，套件口径 **208 → 214**；本地门禁 **15/15、0 warning**（7.47s，Qt 6.9.1/MSYS2，`K:/KnowledgeFlow/build-fix05`）。同批修复门禁脚本 PATH 顺序问题（F-44），否则 Windows 本地 4 个 GUI 套件会假失败。CI run `49225730108` 首轮在两条 macOS 车道被 0-warning 门禁拦下（`SubjectService::m_db` 未使用，F-37 下沉统计后的遗留字段）；删除后 run `49226634612` 三车道（windows-latest x64 / macos-15-intel x64 / macos-latest arm64）Build + CTest + 打包全 success。
+- **2026-12-14（F-45 收尾，FIX-05 补充项）**：跨线程 `QSqlDatabase` 告警归零——连接归属登记 + `releaseAllThreadConnections` 只回收本线程 + `AcquisitionJob` 工作线程任务收尾调用 `releaseCurrentThreadConnections`（F-45）。新增 `test_database::foreignThreadConnectionIsNotTouchedOnClose`，套件口径 **214 → 215**；本地门禁 15/15、0 warning（`kf_dedup` 连续 6 次单跑稳定，此前一次 1/3 概率的退出段错误由 thread_local 析构兜底引起，已改为显式回收）；CI run `49228464129` 三车道全 success（macOS Intel 的 DMG 步骤首轮 `hdiutil: Resource busy` 属 runner 偶发，重跑通过）。
 - **2026-12-13（B00）**：新增 `kf_evaluation` 7 项；基线 `tp=5 fp=19 fn=8 P=0.2083 R=0.3846 F1=0.2703`。本地全量门禁跑出 `kf_plan` 偶发 SIGSEGV（重启用例未重建服务引用），CI run `49061136323` 的 Intel 车道又抓出 `SubjectRepository::create` 两次取时间导致 `created_at`/`updated_at` 相差 1ms 的随机失败。两处均已修复，`kf_plan`/`kf_database` 各连续 5 次单跑稳定；最终 CI run `49061655460` 三车道全 success；详见 `docs/B00_DATA_ALGORITHM_EVALUATION.md`。

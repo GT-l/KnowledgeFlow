@@ -124,7 +124,7 @@
 | FIX-02 | P0 数据/算法/CI 门禁 | F-07 F-08 F-09 F-10 F-12 | FIX-01 | **验收通过**（本地 15/15、0 warning、192 项用例；CI run `49202455431` 三车道全 success） |
 | FIX-03 | 事务边界与错误处理 | F-11 F-13 F-14 F-15 F-16 F-17 F-18 F-19 | FIX-02 | **验收通过**（本地 15/15、0 warning、196 项用例；CI run `49208104114` 三车道全 success） |
 | FIX-04 | 功能正确性与 UI 一致性 | F-20 F-21 F-22 F-23 F-24 F-25 F-26 F-27 F-28 F-29 F-30 F-31 | FIX-03 | **验收通过**（本地 15/15、0 warning、208 项用例；去重版本 `b01-dedup-v3`；CI run `49216821367` 三车道全 success） |
-| FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 | FIX-04 | **验收通过**（本地 15/15、0 warning、214 项用例；CI run `49226634612` 三车道全 success） |
+| FIX-05 | 性能、分层收口与契约词表 | F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42 + F-44/F-45 | FIX-04 | **验收通过**（本地 15/15、0 warning、215 项用例；CI run `49228464129` 三车道全 success） |
 
 ## 5. 当前项目状态（每次必须更新）
 
@@ -132,11 +132,11 @@
 
 - 当前阶段：**阶段二整改期**（B01 已验收；按用户 2026-12-14 指令，先整改 `错误与优化建议.md` 的 43 项发现，再连续推进 B02→B12 与阶段三 C00→C10）
 - 当前批次：**FIX-05 性能、分层收口与契约词表**（F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42）
-- 当前批次状态：**验收通过**（本地 15/15 套件、0 warning、214 项用例全过；CI run `49226634612` 三车道 Build + CTest + 打包全 success；首轮 run `49225730108` 因 Apple clang `-Wunused-private-field` 在两条 macOS 车道失败，修复后复验通过）
+- 当前批次状态：**验收通过**（本地 15/15 套件、0 warning、215 项用例全过；CI run `49228464129` 三车道 Build + CTest + 打包全 success。期间三次失败均如实记录：run `49225730108` Apple clang `-Wunused-private-field`、`49228464129` 首轮 macOS DMG `hdiutil: Resource busy`（runner 偶发，重跑通过）、以及一次由 thread_local 析构兜底引起的退出段错误）
 - 已通过批次：A00–A13、**B00**、**B01**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**；43 项审查发现全部整改完毕
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
-- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（Total Test time 7.47s；FIX-05 后 214 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近一次测试结果：本地全量门禁 → **15/15 套件全过、0 warning**（19.32s；FIX-05 收尾后 215 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
 - 最近更新日期：2026-12-14（**FIX-05 本地门禁通过**：本地 15/15、0 warning、214 项用例；性能改造 = 候选构建单条 JOIN + 倒排索引、TextRank 预计算入边、复合词两趟扫描、HTTP 边读边限流、证据批量 IN；分层收口 = 统计全部下沉 Repository；正确性 = 建计划/写任务同事务 + 未完成任务原子替换、容量提示可执行、搜索防抖缓存、审计补重复表分布与孤儿检查；顺带修门禁脚本 PATH 顺序（F-44）；本地 4 个 GUI 套件曾因旧 libstdc++ 假失败；首轮 CI run `49225730108` 因 `SubjectService::m_db` 未使用被 Apple clang 拦下，删除后 run `49226634612` 三车道全 success；下一批 B02）
 
 ### 当前批次详细记录
@@ -639,7 +639,7 @@
 ### [FIX-05] 性能、分层收口与契约词表（F-32 F-33 F-34 F-35 F-36 F-37 F-38 F-39 F-40 F-41 F-42）
 
 - 完成日期：2026-12-14
-- 状态：**验收通过**（本地 15/15 套件、0 warning、214 项用例；CI run `49226634612` 三车道全 success）
+- 状态：**验收通过**（本地 15/15 套件、0 warning、215 项用例；CI run `49228464129` 三车道全 success）
 - 实际交付：
   - **F-32（候选构建 N+1 + 平方级共现）**：`ResourceRepository::listCleanedSegmentsBySubject` 单条 JOIN 一次取回主题全部片段并按 `resource_id` 归组；`BuildKnowledgeCandidatesUseCase` 新增 `termDocumentIndex`（术语→命中文档）倒排索引，关键词共现只遍历命中文档。
   - **F-33（去重测试恒真断言）**：`b00SampleReportsBaselineComparison` 的两条恒真断言改为固定样本具体数值（baseline tp=5/fp=19/fn=8、`pairs=1`、fp 恰好减 1、tp 恰好减 1）；新增 `annotatedAliasPairsAreDetected`：5 个人工标注别名正例必须全部识别（Mutex/mutex、全角、互斥锁/mutex、C++ 多线程/C++ 并发、复习间隔/review interval），3 个反例（C++/C、互斥锁/数据竞争、复习间隔/复习引擎）必须不产生候选。
@@ -652,6 +652,7 @@
   - **F-40（建计划与写任务无事务）**：`PlanRepository::createPlanWithTasks` / `replaceIncompleteTasks`（同连接单 `DbTransaction`）；`StudyPlanService` 拆出纯计算 `computeTasks` 后先算后写，失败整体回滚，不留「active 但无任务」的空计划。
   - **F-41（容量提示不可用）**：`fillMetrics` 统一回填——`extendedDays = ceil(skipped / 每日可承载任务数)`、`dailyMinutesNeeded` 覆盖「已排 + 未排」全部新知识时长再按复习比例反推、`skippedCount` 取未安排队列大小。
   - **F-42（审计缺重复表）**：表清单含 `knowledge_duplicates`（FIX-03 已补），本次新增 `duplicateStatusCounts` 四状态分布（无记录填 0）与 `duplicates.subject/source/target/mergedInto` 四个孤儿检查。
+  - **F-45（本批新发现，线程安全）**：`Database` 连接归属登记（`QHash<QString,Qt::HANDLE>` + 互斥），`acquireForCurrentThread` 只复用本线程连接、命中他人连接先删除重建；`releaseAllThreadConnections`/`releaseThreadConnection` 只回收归属当前线程的连接；新增 `static releaseCurrentThreadConnections()` 供工作线程任务收尾调用（`AcquisitionJob`），消除跨线程 `QSqlDatabase` 告警与 `-wal/-shm` 长期占用；不做 thread_local 析构兜底（退出期段错误）。回归 `test_database::foreignThreadConnectionIsNotTouchedOnClose`（提交 `17ef2fa`）。
   - **F-44（本批新发现，门禁可靠性）**：`scripts/run_tests.sh` 把 `$QT_DIR/bin` 强制置顶 `PATH`（`cygpath -u` 转 POSIX 形式、清除重复项），修复 Windows 上 GUI 套件因旧 `libstdc++` 先加载而 `0xc0000139` 假失败。
 - 新增文件：无
 - 修改文件：`src/Infrastructure/{PlanRepository,QuestionRepository,StudyRecordRepository,SubjectRepository,ResourceRepository,KnowledgeRepository}.{h,cpp}`、`src/Infrastructure/{HttpFetcher,TextRankTermExtractor,TermCorpusBuilder,DataQualityAudit}.{h?,cpp}`、`src/Application/{BuildKnowledgeCandidatesUseCase,StatsService,SubjectService,StudyPlanService}.{h,cpp}`、`src/Presentation/pages/KnowledgePage.{h,cpp}`、`scripts/run_tests.sh`、`src/tests/test_{plan,knowledge,dedup,nlp,acquisition,evaluation}.cpp`、`docs/TEST_AUTOMATION.md`、`ERROR`/`错误与优化建议.md`、`PROJECT_PLAN.md`、`README.md`
@@ -662,7 +663,7 @@
 - 未完成项：F-45（跨线程 `QSqlDatabase` 运行时告警，已写入 `错误与优化建议.md` §8，计划在 B02 前置或 FIX-06 修复）；本轮只 push 不发包
 - commit 记录：实现 `b072456`；首轮 CI run `49225730108` 两 macOS 车道 0-warning 门禁失败（`src/Application/SubjectService.h:56` 私有字段 `m_db` 未使用——F-37 下沉统计后遗留），修复提交 `b300b49`；CI run `49226634612` 三车道（windows-latest x64 / macos-15-intel x64 / macos-latest arm64）Build + CTest + 打包全 success，release 按规则跳过
 - 已知风险：① 计划生成现在先算后排，若 `createPlanWithTasks` 失败任务列表被整体丢弃（有意：不留半成品），界面需重新生成；② 知识树搜索有 180ms 防抖，自动化测试必须等结果落地（`QTRY_VERIFY_WITH_TIMEOUT`）；③ 审计新增四个孤儿查询，数据库异常大时审计耗时略增（单条 COUNT，可接受）；④ `dailyMinutesNeeded` 口径变化会让旧的「容量充足」判断文案更严格，属修正而非回归。
-- 是否允许进入下一批次：**是**（CI run `49226634612` 三车道全 success，按 D37 进入 B02；未决项 F-45 跨线程连接告警排入 B02 前置）
+- 是否允许进入下一批次：**是**（CI run `49228464129` 三车道全 success，按 D37 进入 B02；F-45 已在收尾提交 `17ef2fa` 修复并验收）
 - 用户确认情况：**D37**
 
 ## 8. 进入下一批次的规则

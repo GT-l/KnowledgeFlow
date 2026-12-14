@@ -532,6 +532,29 @@ const char *const kMigrationV13[] = {
         ON quiz_papers(subject_id, created_at))",
 };
 
+// ---- v14 迁移（B12）：学习状态评估留痕 ----
+// 每次评估把窗口、参数输入摘要、信号值、结论与调量建议一起落库：
+// 结论必须可复查（D18 ②：识别倦怠/吃力 → 建议调量，不得静默改计划）。
+const char *const kMigrationV14[] = {
+    R"(CREATE TABLE IF NOT EXISTS pacing_assessments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        window_start TEXT NOT NULL,
+        window_end TEXT NOT NULL,
+        state TEXT NOT NULL,
+        confidence REAL NOT NULL DEFAULT 0 CHECK (confidence BETWEEN 0 AND 1),
+        low_confidence INTEGER NOT NULL DEFAULT 0 CHECK (low_confidence IN (0,1)),
+        signals TEXT NOT NULL DEFAULT '[]',
+        secondary_states TEXT NOT NULL DEFAULT '[]',
+        adjustment TEXT NOT NULL DEFAULT '{}',
+        explanation TEXT NOT NULL DEFAULT '[]',
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL))",
+    R"(CREATE INDEX IF NOT EXISTS idx_pacing_subject_time
+        ON pacing_assessments(subject_id, created_at))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -987,6 +1010,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 13;
+    }
+    if (current < 14)
+    {
+        const AppError err = runMigration(db, 14, kMigrationV14,
+                                          sizeof(kMigrationV14) / sizeof(kMigrationV14[0]));
+        if (!err.isOk())
+            return err;
+        current = 14;
     }
     return AppError::ok();
 }

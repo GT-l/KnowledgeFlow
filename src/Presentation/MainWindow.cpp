@@ -148,6 +148,7 @@ void MainWindow::buildPages()
         live.mastery = nullptr;
         live.analysis = nullptr;
         live.adaptive = nullptr;
+        live.pacing = nullptr;
     }
 
     while (m_stack->count() > 0)
@@ -185,7 +186,7 @@ void MainWindow::buildPages()
     m_knowledgePage = new KnowledgePage(live.subjects, live.knowledge, m_stack);
     m_dependencyPage = new DependencyPage(live.subjects, live.dependencies, m_stack);
     m_planPage = new PlanPage(live.subjects, live.plans, live.adaptive, m_stack);
-    m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, m_stack);
+    m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, live.pacing, m_stack);
     m_quizPage = new QuizPage(live.subjects, live.knowledge, live.quizComposition, live.quiz,
                               m_stack);
     m_wrongPage = new WrongPage(live.subjects, live.stats, m_stack);

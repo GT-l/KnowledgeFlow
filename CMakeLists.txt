@@ -51,6 +51,7 @@ add_library(kf_core STATIC
     src/Domain/AdaptivePlan.h
     src/Domain/QuizComposition.h
     src/Domain/Analysis.h
+    src/Domain/Pacing.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -92,6 +93,8 @@ add_library(kf_core STATIC
     src/Application/QuizCompositionService.cpp
     src/Application/AnalysisService.h
     src/Application/AnalysisService.cpp
+    src/Application/PacingService.h
+    src/Application/PacingService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -140,6 +143,12 @@ add_library(kf_core STATIC
     src/Infrastructure/QuizPaperRepository.cpp
     src/Infrastructure/AnalysisRepository.h
     src/Infrastructure/AnalysisRepository.cpp
+    src/Infrastructure/PacingSignalCollector.h
+    src/Infrastructure/PacingSignalCollector.cpp
+    src/Infrastructure/PacingEvaluator.h
+    src/Infrastructure/PacingEvaluator.cpp
+    src/Infrastructure/PacingRepository.h
+    src/Infrastructure/PacingRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -502,3 +511,13 @@ add_executable(kf_integration_phase2_tests
 target_link_libraries(kf_integration_phase2_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_integration_phase2 COMMAND kf_integration_phase2_tests)
+
+# ---------------------------------------------------------------
+# kf_pacing_tests：B12 学习状态识别与动态调量（S1–S7 / 分类 / 落库 / 隔离）
+# ---------------------------------------------------------------
+add_executable(kf_pacing_tests
+    src/tests/test_pacing.cpp
+)
+target_link_libraries(kf_pacing_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_pacing COMMAND kf_pacing_tests)

@@ -104,7 +104,7 @@ void TestPhaseTwoIntegration::initTestCase()
     m_dbPath = m_dir.path() + QStringLiteral("/phase2-integration.db");
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-phase2-integration"));
     QVERIFY2(m_db->open(m_dbPath).isOk(), "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 13);
+    QCOMPARE(m_db->schemaVersion(), 14);
 
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);
@@ -422,7 +422,7 @@ void TestPhaseTwoIntegration::auditIsCleanAfterPipeline()
     infra::DataQualityReport report;
     const domain::AppError err = infra::DataQualityAudit::run(*m_db, &report);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(report.schemaVersion, 13);
+    QCOMPARE(report.schemaVersion, 14);
 
     for (auto it = report.orphanCounts.constBegin(); it != report.orphanCounts.constEnd(); ++it)
     {
@@ -614,7 +614,7 @@ void TestPhaseTwoIntegration::reopeningDatabaseKeepsPhaseTwoState()
     m_db->close();
     const domain::AppError reopen = m_db->open(dbPath());
     QVERIFY2(reopen.isOk(), qPrintable(reopen.message()));
-    QCOMPARE(m_db->schemaVersion(), 13);
+    QCOMPARE(m_db->schemaVersion(), 14);
 
     // 服务持的是同一个 Database 对象，重开后必须仍能读到全部阶段二结论。
     QCOMPARE(countRows(QStringLiteral("knowledge_relations"), m_pipelineSubject), relationsBefore);

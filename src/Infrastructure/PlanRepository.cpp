@@ -226,6 +226,55 @@ AppError PlanRepository::updatePlanStatus(qint64 id, domain::PlanStatus status)
     return AppError::ok();
 }
 
+AppError PlanRepository::updateDailyMinutes(qint64 planId, int dailyMinutes,
+                                           const QString &summary, const QString &algorithm,
+                                           const QString &version)
+{
+    if (planId <= 0 || dailyMinutes <= 0)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("updateDailyMinutes: invalid plan or minutes"));
+
+    QSqlDatabase connection = m_db.acquireForCurrentThread();
+    DbTransaction tx(connection);
+    if (!tx.isActive())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("cannot begin pacing apply transaction: %1")
+                            .arg(tx.errorText()));
+
+    QSqlQuery q(connection);
+    q.prepare(QStringLiteral("UPDATE study_plans SET daily_minutes = ? WHERE id = ?"));
+    q.addBindValue(dailyMinutes);
+    q.addBindValue(planId);
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("update daily minutes failed: %1")
+                            .arg(q.lastError().text()));
+    if (q.numRowsAffected() == 0)
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("study_plan %1 not found").arg(planId));
+
+    // 留痕：改了每日分钟数就必须能说清「为什么改」，否则和静默改计划没有区别。
+    QSqlQuery revision(connection);
+    revision.prepare(QStringLiteral(
+        "INSERT INTO plan_revisions "
+        "(plan_id, added, removed, moved, kept_completed, kept_locked, summary, "
+        " algorithm, algorithm_version, created_at) VALUES (?, 0, 0, 0, 0, 0, ?, ?, ?, ?)"));
+    revision.addBindValue(planId);
+    revision.addBindValue(summary);
+    revision.addBindValue(algorithm);
+    revision.addBindValue(version);
+    revision.addBindValue(Database::nowIsoUtc());
+    if (!revision.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("insert pacing revision failed: %1")
+                            .arg(revision.lastError().text()));
+
+    if (!tx.commit())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("commit pacing apply failed: %1").arg(tx.errorText()));
+    return AppError::ok();
+}
+
 AppError PlanRepository::deletePlan(qint64 id)
 {
     QSqlQuery q(m_db.acquireForCurrentThread());

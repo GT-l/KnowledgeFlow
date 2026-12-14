@@ -11,6 +11,7 @@
 #include <QVBoxLayout>
 
 #include "Application/LearningService.h"
+#include "Application/PacingService.h"
 #include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
 #include "Domain/Subject.h"
@@ -53,11 +54,13 @@ QString taskLabel(const domain::DailyTask &task)
 TodayPage::TodayPage(application::SubjectService *subjects,
                      application::StudyPlanService *plans,
                      application::LearningService *learning,
+                     application::PacingService *pacing,
                      QWidget *parent)
     : QWidget(parent)
     , m_subjects(subjects)
     , m_plans(plans)
     , m_learning(learning)
+    , m_pacing(pacing)
 {
     setObjectName(QStringLiteral("todayPage"));
     auto *outer = new QVBoxLayout(this);
@@ -129,6 +132,18 @@ TodayPage::TodayPage(application::SubjectService *subjects,
     m_summaryLabel->setFont(Theme::fontSecondary());
     outer->addWidget(m_summaryLabel);
 
+    m_pacingBanner = new QLabel(this);
+    m_pacingBanner->setObjectName(QStringLiteral("todayPacingBanner"));
+    m_pacingBanner->setFont(Theme::fontSecondary());
+    m_pacingBanner->setWordWrap(true);
+    m_pacingBanner->setVisible(false);
+    outer->addWidget(m_pacingBanner);
+
+    m_pacingApply = new QPushButton(this);
+    m_pacingApply->setObjectName(QStringLiteral("todayPacingApply"));
+    m_pacingApply->setVisible(false);
+    outer->addWidget(m_pacingApply);
+
     m_noteLabel = new QLabel(this);
     m_noteLabel->setObjectName(QStringLiteral("todayNote"));
     m_noteLabel->setFont(Theme::fontSecondary());
@@ -146,6 +161,7 @@ TodayPage::TodayPage(application::SubjectService *subjects,
     connect(m_startButton, &QPushButton::clicked, this, &TodayPage::startSelectedTask);
     connect(m_completeButton, &QPushButton::clicked, this, &TodayPage::completeSelectedTask);
     connect(m_abandonButton, &QPushButton::clicked, this, &TodayPage::abandonSelectedTask);
+    connect(m_pacingApply, &QPushButton::clicked, this, &TodayPage::applyPacing);
 
     reloadSubjects();
 }
@@ -255,6 +271,7 @@ void TodayPage::reloadTasks()
     {
         m_summaryLabel->setText(QStringLiteral("没有进行中的学习计划。"));
         setNote(QStringLiteral("先在「学习计划」页生成一个进行中的计划。"), false);
+        reloadPacing();
         return;
     }
 
@@ -263,6 +280,7 @@ void TodayPage::reloadTasks()
     if (!err.isOk())
     {
         setNote(QStringLiteral("读取今日任务失败：%1").arg(err.userMessage()), true);
+        reloadPacing();
         return;
     }
 
@@ -287,6 +305,97 @@ void TodayPage::reloadTasks()
                   .arg(minutes));
     if (!tasks.isEmpty() && m_taskList->currentRow() < 0)
         m_taskList->setCurrentRow(0);
+
+    reloadPacing();
+}
+
+void TodayPage::reloadPacing()
+{
+    if (!m_pacingBanner)
+        return;
+    m_pacingBanner->setVisible(false);
+    if (m_pacingApply)
+        m_pacingApply->setVisible(false);
+    m_assessment = domain::PacingAssessment();
+    if (!m_pacing)
+        return;
+
+    const qint64 subjectId = selectedSubjectId();
+    if (subjectId <= 0)
+        return;
+
+    domain::PacingAssessment assessment;
+    const domain::AppError err = m_pacing->preview(subjectId, QDate::currentDate(), &assessment);
+    if (!err.isOk())
+    {
+        // 评估失败不得阻断学习流程：退回普通计划，只说明「暂不可用」。
+        m_pacingBanner->setText(QStringLiteral("学习状态评估暂不可用：%1（今日任务照常显示）。")
+                                    .arg(err.userMessage()));
+        m_pacingBanner->setVisible(true);
+        return;
+    }
+    m_assessment = assessment;
+
+    QStringList lines;
+    lines.append(QStringLiteral("学习状态：%1（置信度 %2%3）")
+                     .arg(domain::pacingStateLabel(assessment.state))
+                     .arg(QString::number(assessment.confidence, 'f', 2))
+                     .arg(assessment.lowConfidence ? QStringLiteral("，仅供参考")
+                                                   : QString()));
+    lines += assessment.explanation;
+    if (!assessment.adjustment.splitSuggestions.isEmpty())
+    {
+        lines.append(QStringLiteral("有 %1 个知识点反复答错，建议拆成 ≤10 分钟的小段；"
+                                    "是否拆分由你确认，系统不会自动改知识点。")
+                         .arg(assessment.adjustment.splitSuggestions.size()));
+    }
+    m_pacingBanner->setText(lines.join(QStringLiteral("\n")));
+    m_pacingBanner->setVisible(true);
+
+    if (assessment.adjustment.empty() || assessment.adjustment.dailyMinutesFactor >= 1.0)
+        return;
+    int minutes = 0;
+    if (!m_pacing->suggestDailyMinutes(selectedPlanId(), assessment, &minutes).isOk()
+        || minutes <= 0)
+        return;
+    m_pacingApply->setText(
+        QStringLiteral("采纳建议：每日计划改为 %1 分钟（不影响已完成任务与历史记录）")
+            .arg(minutes));
+    m_pacingApply->setVisible(true);
+}
+
+void TodayPage::applyPacing()
+{
+    if (!m_pacing)
+        return;
+    const qint64 subjectId = selectedSubjectId();
+    const qint64 planId = selectedPlanId();
+    if (subjectId <= 0 || planId <= 0)
+    {
+        setNote(QStringLiteral("先选择主题与计划，再采纳建议。"), true);
+        return;
+    }
+
+    domain::PacingAssessment assessment;
+    const domain::AppError assessed = m_pacing->assess(subjectId, QDate::currentDate(),
+                                                       &assessment);
+    if (!assessed.isOk())
+    {
+        setNote(QStringLiteral("评估失败：%1").arg(assessed.userMessage()), true);
+        return;
+    }
+    int minutes = 0;
+    const domain::AppError applied = m_pacing->applyDailyMinutes(planId, assessment, &minutes);
+    if (!applied.isOk())
+    {
+        setNote(QStringLiteral("采纳建议失败：%1").arg(applied.userMessage()), true);
+        return;
+    }
+    setNote(QStringLiteral("已采纳：每日计划改为 %1 分钟（评估 #%2 已留痕；已完成任务与历史记录不动）。")
+                .arg(minutes)
+                .arg(assessment.id),
+            false);
+    reloadPacing();
 }
 
 void TodayPage::startSelectedTask()

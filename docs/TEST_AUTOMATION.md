@@ -45,11 +45,14 @@
 | `kf_quizengine` | `kf_quizengine_tests` | 20 | B09 组卷：覆盖优先铺满知识点、同 seed 复现/异 seed 不同序、章节子树不外溢、综合难度蓝图 4/4/2、错题池只含错题且已掌握跳过、错得多的先做、题池不足/未审核/难度区间空/题型过滤空/覆盖率不可达逐项如实报告、落库按原顺序还原、历史新→旧、preview 不落库、参数非法清单、`questionOptions` 只对选择题返回选项 |
 | `kf_analysis` | `kf_analysis_tests` | 14 | B10 学习分析：空区间如实说明无记录（30 天全 0 且 gaps 命中）、热力图按 UTC 日期聚合学习/答题且区间外记录不计入、正确率趋势样本 ≥3 才出点（2 次样本跳过并登记缺口）、薄弱项复用 B07 判定（5 错→薄弱、6 对→不薄弱、证据不足不入列）、复习状态未登记 gap 与 enroll 后消失、参数校验（days 0/366、日期非法、out=null、主题不存在 NotFound）、同库双服务实例结果一致；界面：五个原占位页接入后不再含「尚未实现」且设置页仍显式占位、计划页真实生成（已排 3 项 + 任务列表 3 行）、今日页开始→完成写入 25 分钟真实耗时、统计页热力图 30 格 + 缺口文案 + 复习「已登记 0」、分析服务缺失时 `statsUnavailable` 明确说明不可用 |
 | `kf_integration_phase2` | `kf_integration_phase2_tests` | 7 | B11 阶段二整阶段集成：全链路（去重建议→分类降级→关系 pending→确认前置进图且拓扑序前置在前→估时条数=确认数→复习登记与首次间隔→组卷/服务端判对→3 轮全对后 uncertain=0→重排预览与应用计数一致→分析复习数/答题数一致）、审计（schema 13 + orphan 全 0 + 确实看到阶段二 5 张表有数据）、级联删除（11 张表删除前有数据/删除后归零，关系与流水经知识点关联计数）、多主题隔离、关库重开（行数/掌握度/试卷回看/分析一致） |
-| **合计** | **25 套件** | **376** | **25/25 passed，0 failed，0 warning**（B11 后实测，2026-12-14） |
+| `kf_pacing` | `kf_pacing_tests` | 22 | B12 学习状态与调量：空数据 `insufficient_data` 且零调整、吃力 factor=0.7（解释含 1.50 倍与 0.45 正确率原始数字）、倦怠 factor=0.6 且超载作为次要状态一并报告、超载按实际/计划中位重算为 0.75、稀薄样本全信号 insufficient、反复错误产出 ≤10 分钟/段的拆分建议且不改每日量、单一信号不判倦怠并写明「证据不足」、信号恒为 S1–S7 且每条带数字解释、调量系数夹在 [0.5,1.0] 且绝不升量；落库：评估可复查/preview 不写库/latest 无记录 NotFound/未知主题与非法参数被拒/`user_settings` 覆盖与脏值回落/跨主题隔离/级联删除；采纳：每日 45→32 分钟、已完成任务不动、plan_revisions 留痕、空建议不得改计划、suggest 只读；界面：今日页状态横幅 + 采纳按钮，点击后计划被改且评估落库 |
+| **合计** | **26 套件** | **398** | **26/26 passed，0 failed，0 warning**（B12 后实测，2026-12-14） |
 
 口径：按 Qt Test `Totals:` 原始输出统计（含每个套件的 init/cleanupTestCase）；数字随批次滚动更新，历史口径不再复述。
 
 > B09 同口径复查时修正了三处历史少记：`kf_review` 18→20、`kf_mastery` 15→17、`kf_adaptive` 14→16（此前表格按槽位数记，漏了 init/cleanup）。因此 327 → 355 的差额为：新增 `kf_quizengine` 20 + `kf_ui` 2 + 复查修正 6。
+
+> B12 之后：376 → **398**（新增 `kf_pacing` 22 项，套件 25 → 26），schema v13 → v14（`pacing_assessments`）。
 
 > B11 之后：369 → **376**（新增 `kf_integration_phase2` 7 项，套件 24 → 25），无 schema 变更。
 
@@ -98,6 +101,7 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 
 ## 7. 执行记录
 
+- **2026-12-14（B12 学习状态识别与动态调量）**：新增 `kf_pacing` 套件（22 项）——纯函数 T1–T8（空数据 `insufficient_data` 且零调整、吃力 factor=0.7 且解释含 1.50 倍与 0.45 正确率原始数字、倦怠 factor=0.6 且超载作为**次要状态**一并报告、超载按实际/计划中位重算为 0.75、稀薄样本全信号 insufficient、反复错误产出 ≤10 分钟/段拆分建议且不改每日量、单一信号不判倦怠并写明「证据不足」、异常记录剔除后与无它时逐项一致）、边界（信号恒为 S1–S7 且每条带数字解释、调量系数夹在 [0.5,1.0] 且绝不升量）、落库（评估可复查/preview 不写库/latest 无记录 NotFound/未知主题与非法参数被拒/`user_settings` 覆盖与脏值回落/跨主题隔离/级联删除）、采纳（每日 45→32 分钟、已完成任务不动、`plan_revisions` 留痕、空建议不得改计划、suggest 只读）、界面（今日页状态横幅 + 采纳按钮，点击后计划被改且评估落库）。实现侧新增 `Domain/Pacing.h`、`Infrastructure/{PacingSignalCollector,PacingEvaluator,PacingRepository}.{h,cpp}`、`Application/PacingService.{h,cpp}`、`PlanRepository::updateDailyMinutes`、`TodayPage` 状态横幅与采纳按钮；schema **v13 → v14**（`pacing_assessments` + `idx_pacing_subject_time`），`kf_database` 的两条降级-升级路径同步删建新表并断言表与索引存在、17 处 `schemaVersion()==13` 断言升到 14。同批记录三处实现取舍：S7 的「可用时间」用当日真实学习分钟代理；`overloaded` 重算 = 实际中位 ÷ 计划中位（只降不升）；异常记录改由单独一条 SQL 统一计数（否则任务查询与会话查询会把同一条记录数两次）。另修一处**测试自身**缺陷：查询用完不 `finish()` 会让该连接停在旧快照上，导致「采纳后读回来还是 45 分钟」的假失败。套件口径 **376 → 398**，本地门禁 **26/26、0 warning**（Qt 6.9.1/MSYS2，`K:/KnowledgeFlow/build-b12`）。
 - **2026-12-12（QA 门禁建设）**：修复合并环、`LanguageDetector` 恒假比较、MSVC C4003；CI run `48954485543` 抓出 C4003 并阻断，修复后 `48955020537` 三车道全 success。
 - **2026-12-13（A13 基线）**：阶段一 13/13 套件通过；发现 `StatsService::markResolved` 无调用点空实现导致 `-Wunused-parameter`，删除死桩后 13/13 全绿。
 - **2026-12-14（FIX-01 整改）**：修复 P0 语义类缺陷 7 项（F-01/F-02/F-03/F-04/F-05/F-06/F-43），schema 升到 **v5**（计划用户设置 + 人工审核痕迹）；新增 23 项回归用例，套件口径 **163 → 186**；本地全量门禁 **15/15、0 warning**（Total Test time 12.34s，Qt 6.9.1/MSYS2，ASCII 路径 `K:\KnowledgeFlow`）；CI run `49198847336` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）Build + CTest + 打包全 success。

@@ -7,6 +7,7 @@
 #include "Application/KnowledgeService.h"
 #include "Application/LearningService.h"
 #include "Application/MasteryService.h"
+#include "Application/PacingService.h"
 #include "Application/QuizCompositionService.h"
 #include "Application/QuizService.h"
 #include "Application/ReviewService.h"
@@ -66,6 +67,7 @@ int main(int argc, char *argv[])
     kf::application::MasteryService mastery(db);
     kf::application::AnalysisService analysis(db);
     kf::application::AdaptivePlanService adaptive(db);
+    kf::application::PacingService pacing(db);
 
     kf::presentation::AppServices services;
     services.subjects = &subjects;
@@ -80,6 +82,7 @@ int main(int argc, char *argv[])
     services.mastery = &mastery;
     services.analysis = &analysis;
     services.adaptive = &adaptive;
+    services.pacing = &pacing;
 
     kf::infra::Database *const dbPtr = &db;
     const auto retryDb = [dbPtr, dbPath](QString *outReason) -> bool {

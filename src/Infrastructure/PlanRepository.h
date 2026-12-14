@@ -44,6 +44,11 @@ public:
     AppError findPlan(qint64 id, domain::StudyPlan *out);
     AppError listPlansBySubject(qint64 subjectId, QList<domain::StudyPlan> *out);
     AppError updatePlanStatus(qint64 id, domain::PlanStatus status);
+
+    /// B12：按学习状态建议调整每日分钟数（只改计划表，**不动**任何已完成任务与历史记录），
+    /// 并写一条 plan_revisions 说明「为什么改」，可复查可撤销。
+    AppError updateDailyMinutes(qint64 planId, int dailyMinutes, const QString &summary,
+                                const QString &algorithm, const QString &version);
     AppError deletePlan(qint64 id);
 
     /// FIX-05 F-37：主题下计划总数与 active 计划数（供学习统计聚合）。

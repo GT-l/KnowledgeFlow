@@ -21,6 +21,7 @@ class DependencyService;
 class KnowledgeService;
 class LearningService;
 class MasteryService;
+class PacingService;
 class QuizCompositionService;
 class QuizService;
 class ReviewService;
@@ -66,6 +67,7 @@ struct AppServices
     application::MasteryService *mastery = nullptr;
     application::AnalysisService *analysis = nullptr;
     application::AdaptivePlanService *adaptive = nullptr;
+    application::PacingService *pacing = nullptr;
 };
 
 /**

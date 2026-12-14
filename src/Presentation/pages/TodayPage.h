@@ -2,6 +2,7 @@
 
 #include <QWidget>
 
+#include "Domain/Pacing.h"
 #include "Domain/StudyPlan.h"
 
 class QComboBox;
@@ -16,6 +17,7 @@ namespace kf
 namespace application
 {
 class LearningService;
+class PacingService;
 class StudyPlanService;
 class SubjectService;
 }
@@ -40,6 +42,7 @@ public:
     explicit TodayPage(application::SubjectService *subjects,
                        application::StudyPlanService *plans,
                        application::LearningService *learning,
+                       application::PacingService *pacing = nullptr,
                        QWidget *parent = nullptr);
 
 protected:
@@ -49,6 +52,8 @@ private:
     void reloadSubjects();
     void reloadPlans();
     void reloadTasks();
+    void reloadPacing();
+    void applyPacing();
     void startSelectedTask();
     void completeSelectedTask();
     void abandonSelectedTask();
@@ -60,6 +65,7 @@ private:
     application::SubjectService *m_subjects = nullptr;
     application::StudyPlanService *m_plans = nullptr;
     application::LearningService *m_learning = nullptr;
+    application::PacingService *m_pacing = nullptr;
 
     QComboBox *m_subjectCombo = nullptr;
     QComboBox *m_planCombo = nullptr;
@@ -69,7 +75,10 @@ private:
     QPushButton *m_abandonButton = nullptr;
     QLabel *m_summaryLabel = nullptr;
     QLabel *m_noteLabel = nullptr;
+    QLabel *m_pacingBanner = nullptr;
+    QPushButton *m_pacingApply = nullptr;
     QListWidget *m_taskList = nullptr;
+    domain::PacingAssessment m_assessment;
 };
 
 } // namespace presentation

@@ -60,6 +60,42 @@ PlanRepository::PlanRepository(Database &db) : m_db(db)
 
 AppError PlanRepository::createPlan(const domain::PlanConfig &config, qint64 *outId)
 {
+    // 单行 INSERT 本身即原子，无需要额外事务。
+    return insertPlanRow(config, outId);
+}
+
+AppError PlanRepository::createPlanWithTasks(const domain::PlanConfig &config,
+                                             const QList<domain::DailyTask> &tasks,
+                                             qint64 *outId)
+{
+    // FIX-05 F-40：校验放在开事务之前，避免为一次非法调用产生 BEGIN/ROLLBACK。
+    if (!config.subjectId)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("subjectId is required"));
+    if (config.resolvedDates().isEmpty())
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("no valid study dates in config"));
+
+    DbTransaction tx(m_db.acquireForCurrentThread());
+    qint64 planId = 0;
+    AppError err = insertPlanRow(config, &planId);
+    if (!err.isOk())
+        return err; // tx 析构自动 ROLLBACK
+    err = insertTaskRows(planId, tasks);
+    if (!err.isOk())
+        return err; // 计划行随事务一起回滚，不留「active 但无任务」的空计划
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("create plan with tasks commit failed: %1")
+                            .arg(tx.errorText()));
+    }
+    if (outId) *outId = planId;
+    return AppError::ok();
+}
+
+AppError PlanRepository::insertPlanRow(const domain::PlanConfig &config, qint64 *outId)
+{
     if (!config.subjectId)
         return AppError(ErrorCode::InvalidArgument,
                         QStringLiteral("subjectId is required"));
@@ -213,6 +249,44 @@ AppError PlanRepository::addTasks(qint64 planId,
         return AppError::ok();
 
     DbTransaction tx(m_db.acquireForCurrentThread());
+    AppError err = insertTaskRows(planId, tasks);
+    if (!err.isOk())
+        return err;
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("insert tasks commit failed: %1")
+                            .arg(tx.errorText()));
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::replaceIncompleteTasks(qint64 planId,
+                                                const QList<domain::DailyTask> &tasks)
+{
+    // FIX-05 F-40：删除与写入同一事务，避免「删了就写不回去」。
+    DbTransaction tx(m_db.acquireForCurrentThread());
+    AppError err = deleteIncompleteTaskRows(planId);
+    if (!err.isOk())
+        return err;
+    err = insertTaskRows(planId, tasks);
+    if (!err.isOk())
+        return err;
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("replace tasks commit failed: %1")
+                            .arg(tx.errorText()));
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::insertTaskRows(qint64 planId,
+                                        const QList<domain::DailyTask> &tasks)
+{
+    if (tasks.isEmpty())
+        return AppError::ok();
+
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(INSERT INTO daily_tasks
         (plan_id, date, task_type, knowledge_id, estimated_minutes,
@@ -235,11 +309,6 @@ AppError PlanRepository::addTasks(qint64 planId,
                             QStringLiteral("insert daily_task failed: %1")
                                 .arg(q.lastError().text()));
         }
-    }
-    if (!tx.commit())
-    {
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("insert tasks commit failed"));
     }
     return AppError::ok();
 }
@@ -389,6 +458,20 @@ AppError PlanRepository::countByStatus(qint64 planId, domain::TaskStatus status,
 AppError PlanRepository::deleteIncompleteTasks(qint64 planId)
 {
     DbTransaction tx(m_db.acquireForCurrentThread());
+    AppError err = deleteIncompleteTaskRows(planId);
+    if (!err.isOk())
+        return err;
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("delete incomplete tasks commit failed: %1")
+                            .arg(tx.errorText()));
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::deleteIncompleteTaskRows(qint64 planId)
+{
     QSqlQuery q(m_db.acquireForCurrentThread());
 
     // 删除 pending / in_progress / skipped；保留 completed
@@ -406,12 +489,11 @@ AppError PlanRepository::deleteIncompleteTasks(qint64 planId)
     q.prepare(R"(UPDATE daily_tasks SET locked_by_user = 0
                  WHERE plan_id = ? AND locked_by_user = 1)");
     q.addBindValue(planId);
-    q.exec();
-
-    if (!tx.commit())
+    if (!q.exec())
     {
         return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("delete incomplete tasks commit failed"));
+                        QStringLiteral("unlock tasks failed: %1")
+                            .arg(q.lastError().text()));
     }
     return AppError::ok();
 }
@@ -510,6 +592,36 @@ AppError PlanRepository::countConfirmedKnowledge(qint64 subjectId, int *out)
         return AppError(ErrorCode::DatabaseError,
                         QStringLiteral("count confirmed knowledge failed: no row returned"));
     if (out) *out = q.value(0).toInt();
+    return AppError::ok();
+}
+
+
+// FIX-05 F-37：计划计数下沉到仓储。
+AppError PlanRepository::countPlans(qint64 subjectId, int *total, int *active)
+{
+    if (total)
+        *total = 0;
+    if (active)
+        *active = 0;
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    if (!q.prepare(QStringLiteral(
+            "SELECT COUNT(*), SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) "
+            "FROM study_plans WHERE subject_id = ?")))
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("prepare count plans failed: %1").arg(q.lastError().text()));
+    }
+    q.addBindValue(subjectId);
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("count plans failed: %1").arg(q.lastError().text()));
+    if (q.next())
+    {
+        if (total)
+            *total = q.value(0).toInt();
+        if (active)
+            *active = q.value(1).toInt();
+    }
     return AppError::ok();
 }
 

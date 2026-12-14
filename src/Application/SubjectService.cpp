@@ -130,31 +130,8 @@ AppError SubjectService::findById(qint64 id, domain::Subject *out)
 
 AppError SubjectService::deletionImpact(qint64 id, int *resourceCount, int *knowledgeCount)
 {
-    *resourceCount = 0;
-    *knowledgeCount = 0;
-
-    QSqlQuery q(m_db.connection());
-    q.prepare(QStringLiteral("SELECT count(*) FROM resources WHERE subject_id = ?"));
-    q.addBindValue(id);
-    // FIX-04 F-22：exec 失败与无行分开（虽然都归 DatabaseError，但原因不同）。
-    if (!q.exec())
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("统计资料数失败: %1").arg(q.lastError().text()));
-    if (!q.next())
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("统计资料数失败：查询未返回行"));
-    *resourceCount = q.value(0).toInt();
-
-    q.prepare(QStringLiteral("SELECT count(*) FROM knowledge_points WHERE subject_id = ?"));
-    q.addBindValue(id);
-    if (!q.exec())
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("统计知识点数失败: %1").arg(q.lastError().text()));
-    if (!q.next())
-        return AppError(ErrorCode::DatabaseError,
-                        QStringLiteral("统计知识点数失败：查询未返回行"));
-    *knowledgeCount = q.value(0).toInt();
-    return AppError::ok();
+    // FIX-05 F-37：统计 SQL 下沉到 SubjectRepository（Application 层不再手写 SQL）。
+    return m_repo.deletionImpact(id, resourceCount, knowledgeCount);
 }
 
 } // namespace application

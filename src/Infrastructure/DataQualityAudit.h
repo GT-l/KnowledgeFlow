@@ -23,6 +23,9 @@ struct DataQualityReport
     int schemaVersion = -1;
     QHash<QString, int> rowCounts;
     QHash<QString, int> orphanCounts;
+    /// FIX-05 F-42：knowledge_duplicates 的 status 分布（四个合法状态都会出现，
+    /// 没有记录的状态填 0），用于发现 suggested 长期堆积。
+    QHash<QString, int> duplicateStatusCounts;
     int pointsWithoutEvidence = 0;
     int duplicateSubjectNames = 0;
     int duplicateKnowledgeNames = 0;

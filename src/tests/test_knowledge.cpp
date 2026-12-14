@@ -745,9 +745,26 @@ void TestKnowledge::treeFilterKeepsAncestorsVisible()
     QVERIFY2(parentItem != nullptr, "parent node must exist in tree");
     QVERIFY2(childItem != nullptr, "child node must exist in tree");
     QVERIFY2(otherItem != nullptr, "unrelated node must exist in tree");
+
+    // FIX-05 F-39：输入有 180ms 防抖，等结果落地再断言（旧实现是同步的）。
+    QTRY_VERIFY_WITH_TIMEOUT(otherItem->isHidden(), 2000);
     QVERIFY2(!parentItem->isHidden(), "ancestor must stay visible so the hit can be shown");
     QVERIFY2(!childItem->isHidden(), "matched child must be visible");
-    QVERIFY2(otherItem->isHidden(), "non-matching node must be filtered out");
+
+    // 清空搜索框后全部恢复可见，且树项指针不变（说明只是切 hidden，没有重建整棵树）
+    filter->setText(QString());
+    QTRY_VERIFY_WITH_TIMEOUT(!otherItem->isHidden(), 2000);
+    QVERIFY(!parentItem->isHidden());
+    QVERIFY(!childItem->isHidden());
+
+    bool sameTopLevel = false;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+    {
+        if (tree->topLevelItem(i) == parentItem)
+            sameTopLevel = true;
+    }
+    QVERIFY2(sameTopLevel,
+             "filtering must not rebuild the tree: item pointers must stay stable");
 }
 
 QTEST_MAIN(TestKnowledge)

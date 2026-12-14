@@ -37,6 +37,25 @@ BUILD_LOG="$RESULTS/build.log"
 CTEST_LOG="$RESULTS/ctest.log"
 JUNIT="$RESULTS/ctest.xml"
 
+# Qt 运行时目录必须在 PATH 最前：Windows 上常见 PATH 里已有 PortableGit 的
+# mingw64/bin，其中的 libstdc++-6.dll / libgcc_s_seh-1.dll 会先于 UCRT64 被加载，
+# Qt6Widgets 等 GUI 库会因缺少新版符号直接 0xc0000139（STATUS_ENTRYPOINT_NOT_FOUND）。
+# CI 里 Qt 已在 PATH 中，这里只是让本地门禁与 CI 行为一致。
+qt_bin="$QT_DIR/bin"
+# MSYS2/Git Bash 的 PATH 按 ':' 分隔，直接放 "C:/..." 会被拆成两个无效项，
+# 所以先用 cygpath 转成 POSIX 形式再加入。
+if [[ "$qt_bin" == [A-Za-z]:[\\/]* ]] && command -v cygpath >/dev/null 2>&1; then
+    qt_bin="$(cygpath -u "$qt_bin")"
+fi
+if [[ -d "$qt_bin" ]]; then
+    # 关键：不是「有就跳过」而是「必须排在最前」。PATH 里往往已经有 UCRT64 bin，
+    # 但排在 PortableGit 的 mingw64/bin 之后，GUI 套件仍会先加载旧 libstdc++。
+    rest="${PATH//"$qt_bin":/}"
+    PATH="$qt_bin:$rest"
+    unset rest
+    export PATH
+fi
+
 echo "[gate] root   = $ROOT"
 echo "[gate] build  = $BUILD_DIR"
 echo "[gate] Qt     = $QT_DIR"

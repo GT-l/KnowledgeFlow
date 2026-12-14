@@ -56,13 +56,34 @@ domain::AppError StudyPlanService::generate(const domain::PlanConfig &config,
     err = m_repo.listConfirmedKnowledge(config.subjectId, &knowledge);
     if (!err.isOk()) return err;
 
-    // 3. 创建计划
-    qint64 planId = 0;
-    err = m_repo.createPlan(config, &planId);
+    // 3. 排课计算（纯内存，不落库）
+    QList<domain::DailyTask> scheduled;
+    QList<domain::DailyTask> unscheduled;
+    QSet<QDate> overloaded;
+    err = computeTasks(0, config, QSet<qint64>(), knowledge,
+                       &scheduled, &unscheduled, &overloaded);
     if (!err.isOk()) return err;
 
-    // 4. 构建任务
-    return buildTasks(planId, config, totalConfirmed, knowledge, out);
+    // 4. 原子落库：计划行 + 全部任务同一个事务（FIX-05 F-40）。
+    //    旧实现 createPlan 与 addTasks 各自开事务，addTasks 失败会留下
+    //    一个 active 但没有任务的空计划。
+    qint64 planId = 0;
+    err = m_repo.createPlanWithTasks(config, scheduled, &planId);
+    if (!err.isOk()) return err;
+
+    // 5. 回执（任务带库内 ID）
+    QList<domain::DailyTask> persisted;
+    err = m_repo.listTasks(planId, &persisted);
+    if (!err.isOk()) return err;
+
+    if (out)
+    {
+        out->planId = planId;
+        out->totalKnowledgePoints = totalConfirmed;
+        out->tasks = persisted;
+    }
+    fillMetrics(config, 0, totalConfirmed, scheduled, unscheduled, overloaded, out);
+    return domain::AppError::ok();
 }
 
 domain::AppError StudyPlanService::regenerate(qint64 planId,
@@ -79,9 +100,11 @@ domain::AppError StudyPlanService::regenerate(qint64 planId,
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                  QStringLiteral("only active plan can be regenerated"));
 
-    // 2. 删除未完成任务（保留 completed）
-    err = m_repo.deleteIncompleteTasks(planId);
+    // 2. 已完成任务涉及的知识点集合（重新生成时用于计划内去重）
+    QList<qint64> completedIds;
+    err = m_repo.listCompletedKnowledgeIds(planId, &completedIds);
     if (!err.isOk()) return err;
+    const QSet<qint64> completedSet(completedIds.begin(), completedIds.end());
 
     // 3. 构建新配置：**从既有计划读回用户设置**，绝不硬编码覆盖
     //    （旧实现写死 {1..5} / allowWeekend=false，用户的周末/工作日设置直接丢失）。
@@ -115,7 +138,32 @@ domain::AppError StudyPlanService::regenerate(qint64 planId,
     err = m_repo.listConfirmedKnowledge(plan.subjectId, &knowledge);
     if (!err.isOk()) return err;
 
-    return buildTasks(planId, config, totalConfirmed, knowledge, out);
+    // 5. 排课计算（纯内存）
+    QList<domain::DailyTask> scheduled;
+    QList<domain::DailyTask> unscheduled;
+    QSet<QDate> overloaded;
+    err = computeTasks(planId, config, completedSet, knowledge,
+                       &scheduled, &unscheduled, &overloaded);
+    if (!err.isOk()) return err;
+
+    // 6. 原子替换：删除未完成任务 + 写入新任务同一事务（FIX-05 F-40）。
+    //    旧实现删完再写，写入失败会让用户的未完成任务凭空消失。
+    err = m_repo.replaceIncompleteTasks(planId, scheduled);
+    if (!err.isOk()) return err;
+
+    // 7. 回执
+    QList<domain::DailyTask> persisted;
+    err = m_repo.listTasks(planId, &persisted);
+    if (!err.isOk()) return err;
+    if (out)
+    {
+        out->planId = planId;
+        out->totalKnowledgePoints = totalConfirmed;
+        out->tasks = persisted;
+    }
+    fillMetrics(config, completedSet.size(), totalConfirmed,
+                scheduled, unscheduled, overloaded, out);
+    return domain::AppError::ok();
 }
 
 domain::AppError StudyPlanService::find(qint64 planId, domain::StudyPlan *out)
@@ -151,31 +199,30 @@ domain::AppError StudyPlanService::cancelPlan(qint64 planId)
     return m_repo.updatePlanStatus(planId, domain::PlanStatus::Cancelled);
 }
 
-domain::AppError StudyPlanService::buildTasks(
+domain::AppError StudyPlanService::computeTasks(
     qint64 planId, const domain::PlanConfig &config,
-    int totalConfirmed, const QList<domain::KnowledgeNode> &knowledge,
-    domain::PlanGenerationResult *out)
+    const QSet<qint64> &completedSet,
+    const QList<domain::KnowledgeNode> &knowledge,
+    QList<domain::DailyTask> *scheduled,
+    QList<domain::DailyTask> *unscheduled,
+    QSet<QDate> *overloaded)
 {
-    QList<QDate> dates = config.resolvedDates();
+    if (!scheduled || !unscheduled || !overloaded)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("output pointers must not be null"));
+    scheduled->clear();
+    unscheduled->clear();
+    overloaded->clear();
 
-    // 计划内去重：本计划内已有 completed 任务的知识点不再重复排课
-    // （保留已完成任务的同时，不允许同一知识点出现第二条任务）。
-    QList<qint64> completedKnowledgeIds;
-    domain::AppError err = m_repo.listCompletedKnowledgeIds(planId, &completedKnowledgeIds);
-    if (!err.isOk()) return err;
-    const QSet<qint64> completedSet(completedKnowledgeIds.begin(), completedKnowledgeIds.end());
-
-    if (out)
-    {
-        out->planId = planId;
-        out->totalKnowledgePoints = totalConfirmed;
-        out->preservedCompletedCount = completedKnowledgeIds.size();
-    }
+    const QList<QDate> dates = config.resolvedDates();
+    if (dates.isEmpty())
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("no valid study dates in config"));
 
     const double newRatio = 1.0 - config.reviewRatio;
     const int dailyNewMinutes = qMax(1, static_cast<int>(config.dailyMinutes * newRatio));
 
-    // 构建待分配知识点队列（按 importance/score 已排序；排除已完成任务的知识点）
+    // 构建待分配知识点队列（按 importance/score 已排序；排除本计划已完成任务的知识点）
     QList<domain::DailyTask> pending;
     for (const domain::KnowledgeNode &k : knowledge)
     {
@@ -183,13 +230,11 @@ domain::AppError StudyPlanService::buildTasks(
             continue;
         domain::DailyTask t;
         t.taskType = domain::TaskType::New;
+        t.planId = planId;
         t.knowledgeId = k.id;
         t.estimatedMinutes = qMax(5, k.estimatedMinutes);
         pending.append(t);
     }
-
-    QList<domain::DailyTask> allTasks;
-    QSet<QDate> overloaded;
 
     for (const QDate &date : dates)
     {
@@ -216,90 +261,90 @@ domain::AppError StudyPlanService::buildTasks(
             {
                 // 当前装不下 → 标记超载（但不跳过，后续更小的可能能装）
                 if (used == 0)
-                    overloaded.insert(date);
+                    overloaded->insert(date);
                 idx++;
             }
         }
 
-        // 把已分配的从 pending 移出并收集
-        int remaining = 0;
-        for (int i = 0; i < pending.size(); ++i)
+        // 收集本日已分配任务
+        for (const domain::DailyTask &t : pending)
         {
-            domain::DailyTask &t = pending[i];
             if (t.date == date)
             {
-                t.sortOrder = allTasks.size();
-                allTasks.append(t);
-            }
-            else
-            {
-                remaining++;
+                domain::DailyTask assigned = t;
+                assigned.sortOrder = scheduled->size();
+                scheduled->append(assigned);
             }
         }
 
         // 重新构建 pending（只保留 date 未设置的）
         QList<domain::DailyTask> newPending;
         for (const domain::DailyTask &t : pending)
+        {
             if (!t.date.isValid())
                 newPending.append(t);
+        }
         pending = newPending;
-        Q_UNUSED(remaining);
     }
 
     // 还有剩余 = 超出容量（超载）
     if (!pending.isEmpty())
-    {
-        if (!dates.isEmpty())
-            overloaded.insert(dates.last());
-    }
+        overloaded->insert(dates.last());
 
-    // 持久化
-    err = m_repo.addTasks(planId, allTasks);
-    if (!err.isOk()) return err;
+    *unscheduled = pending;
+    return domain::AppError::ok();
+}
+
+void StudyPlanService::fillMetrics(const domain::PlanConfig &config,
+                                   int preservedCount, int totalConfirmed,
+                                   const QList<domain::DailyTask> &scheduled,
+                                   const QList<domain::DailyTask> &unscheduled,
+                                   const QSet<QDate> &overloaded,
+                                   domain::PlanGenerationResult *out)
+{
+    if (!out)
+        return;
+
+    const QList<QDate> dates = config.resolvedDates();
+    const int studyDays = qMax(1, dates.size());
+    const double newRatio = 1.0 - config.reviewRatio;
 
     // 本次新建任务数（不含保留下来的 completed 任务）
-    const int newTaskCount = allTasks.size();
+    out->totalKnowledgePoints = totalConfirmed;
+    out->preservedCompletedCount = preservedCount;
+    out->scheduledCount = scheduled.size();
+    // 未安排数恒 >= 0（旧实现用 totalConfirmed - persisted.size()，可能为负）
+    out->skippedCount = unscheduled.size();
+    out->hasOverload = !overloaded.isEmpty();
+    out->overloadedDates = overloaded.values();
+    out->extendedDays = 0;
+    out->dailyMinutesNeeded = 0;
 
-    // 从数据库取回带完整 ID 的任务列表（含保留下来的 completed 任务）
-    QList<domain::DailyTask> persisted;
-    err = m_repo.listTasks(planId, &persisted);
-    if (!err.isOk()) return err;
+    if (unscheduled.isEmpty())
+        return;
 
-    // 本次未安排数 = 待分配队列 - 本次新建任务数（恒 >= 0，不会出现负数）
-    const int skipped = qMax(0, pending.size());
+    // ---- 预计延长天数 ----
+    // 以「本次实际排下的任务数 / 学习日」推导每日可承载任务数（向上取整，至少 1），
+    // 再向上取整得到容纳剩余任务所需的天数。
+    const int dailyCapacity = qMax(1, (out->scheduledCount + studyDays - 1) / studyDays);
+    out->extendedDays = qMax(1, (out->skippedCount + dailyCapacity - 1) / dailyCapacity);
 
-    // 回填结果
-    if (out)
-    {
-        out->tasks = persisted;
-        out->scheduledCount = newTaskCount;
-        out->skippedCount = skipped;
-        out->hasOverload = !overloaded.isEmpty();
-        out->overloadedDates = overloaded.values();
-        out->extendedDays = 0;
-        out->dailyMinutesNeeded = 0;
+    // ---- 若不延长计划，需要的每日分钟数 ----
+    // FIX-05 F-41：旧实现只把「未安排任务的分钟数」摊到学习日，
+    // 再与 dailyMinutes 取 max——当所有学习日都已被现有任务占满时，
+    // 结果会等于 dailyMinutes，等于告诉用户「不用改」。
+    // 正确口径：本次全部新知识（已排 + 未排）的总时长摊到现有学习日，
+    // 再按复习比例反推每日总时长。
+    int totalNewMinutes = 0;
+    for (const domain::DailyTask &t : scheduled)
+        totalNewMinutes += t.estimatedMinutes;
+    for (const domain::DailyTask &t : unscheduled)
+        totalNewMinutes += t.estimatedMinutes;
 
-        if (skipped > 0)
-        {
-            const int studyDays = qMax(1, dates.size());
-            // 预计延长天数：以本次新建任务数推导每日可安排数量，向上取整。
-            const int dailyCapacity =
-                qMax(1, (newTaskCount + studyDays - 1) / studyDays);
-            out->extendedDays = qMax(1, (skipped + dailyCapacity - 1) / dailyCapacity);
-
-            // 若不延长计划，则需要的每日分钟数：把未安排知识点摊到现有学习日上，
-            // 再按复习比例反推每日总时长。
-            int pendingMinutes = 0;
-            for (const domain::DailyTask &t : pending)
-                pendingMinutes += t.estimatedMinutes;
-            const int dailyNewNeeded = (pendingMinutes + studyDays - 1) / studyDays;
-            const int dailyTotalNeeded = static_cast<int>(
-                std::ceil(static_cast<double>(dailyNewNeeded) / qMax(0.01, newRatio)));
-            out->dailyMinutesNeeded = qMax(config.dailyMinutes, dailyTotalNeeded);
-        }
-    }
-
-    return domain::AppError::ok();
+    const int dailyNewNeeded = (totalNewMinutes + studyDays - 1) / studyDays;
+    const int dailyTotalNeeded = static_cast<int>(
+        std::ceil(static_cast<double>(dailyNewNeeded) / qMax(0.01, newRatio)));
+    out->dailyMinutesNeeded = qMax(config.dailyMinutes, dailyTotalNeeded);
 }
 
 } // namespace application

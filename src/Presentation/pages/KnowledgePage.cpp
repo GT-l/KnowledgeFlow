@@ -16,6 +16,7 @@
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
@@ -156,7 +157,17 @@ KnowledgePage::KnowledgePage(application::SubjectService *subjects,
             this, &KnowledgePage::onSubjectChanged);
     connect(m_tree, &QTreeWidget::itemSelectionChanged,
             this, &KnowledgePage::onSelectionChanged);
-    connect(m_filter, &QLineEdit::textChanged, this, [this] { loadTree(); });
+    // FIX-05 F-39：搜索防抖。旧实现每敲一个字符就整棵树 clear + 重建 + 重查数据库，
+    // 输入「卷积神经网络」等于 6 次全量查询与 6 次重建；现在停顿 180ms 才重算一次，
+    // 且复用已加载的节点（applyFilter 不碰数据库）。
+    m_filterDebounce = new QTimer(this);
+    m_filterDebounce->setSingleShot(true);
+    m_filterDebounce->setInterval(180);
+    connect(m_filterDebounce, &QTimer::timeout, this, &KnowledgePage::applyFilter);
+    connect(m_filter, &QLineEdit::textChanged, this, [this] {
+        if (m_filterDebounce)
+            m_filterDebounce->start();
+    });
     connect(createBtn, &QPushButton::clicked, this, &KnowledgePage::onCreate);
     connect(saveBtn, &QPushButton::clicked, this, &KnowledgePage::onSave);
     connect(m_confirmBtn, &QPushButton::clicked, this, &KnowledgePage::onConfirm);
@@ -205,6 +216,8 @@ void KnowledgePage::loadTree()
 {
     m_tree->clear();
     m_nodes.clear();
+    m_loadedNodes.clear();
+    m_treeItems.clear();
     clearDetail();
     const qint64 subjectId = currentSubjectId();
     if (!m_knowledge || subjectId <= 0)
@@ -244,36 +257,10 @@ void KnowledgePage::loadTree()
     }
     m_tree->expandAll();
 
-    const QString filter = m_filter->text().trimmed();
-    if (!filter.isEmpty())
-    {
-        // FIX-04 F-29：命中的知识点连同**所有祖先**都要可见，
-        // 否则命中子节点会被折叠的父链挡住（旧实现只对命中项本身 setHidden）。
-        QSet<qint64> visible;
-        for (const domain::KnowledgeNode &node : nodes)
-        {
-            if (!node.name.contains(filter))
-                continue;
-            qint64 cursor = node.id;
-            int guard = 0;
-            while (cursor > 0 && guard++ < 256)
-            {
-                if (visible.contains(cursor))
-                    break;
-                visible.insert(cursor);
-                const auto it = m_nodes.constFind(cursor);
-                if (it == m_nodes.constEnd())
-                    break;
-                cursor = it->parentId;
-            }
-        }
-        for (const domain::KnowledgeNode &node : nodes)
-        {
-            if (items.contains(node.id))
-                items.value(node.id)->setHidden(!visible.contains(node.id));
-        }
-        m_tree->expandAll(); // 祖先展开，命中项才真的看得见
-    }
+    // FIX-05 F-39：节点与树项缓存下来，后续过滤只重算可见性。
+    m_loadedNodes = nodes;
+    m_treeItems = items;
+    applyFilter();
 
     m_hint->setText(nodes.isEmpty()
                         ? QStringLiteral("当前主题尚无知识点：可在右侧填写名称后点击「新建」，"
@@ -283,6 +270,49 @@ void KnowledgePage::loadTree()
 
     // 新建也能指定父节点（F-30）：无选中时保留全部可选节点。
     populateNodeChoices(0);
+}
+
+void KnowledgePage::applyFilter()
+{
+    const QString filter = m_filter ? m_filter->text().trimmed() : QString();
+
+    if (filter.isEmpty())
+    {
+        for (auto it = m_treeItems.cbegin(); it != m_treeItems.cend(); ++it)
+        {
+            if (it.value())
+                it.value()->setHidden(false);
+        }
+        return;
+    }
+
+    // FIX-04 F-29：命中的知识点连同**所有祖先**都要可见，
+    // 否则命中子节点会被折叠的父链挡住（旧实现只对命中项本身 setHidden）。
+    QSet<qint64> visible;
+    for (const domain::KnowledgeNode &node : m_loadedNodes)
+    {
+        if (!node.name.contains(filter))
+            continue;
+        qint64 cursor = node.id;
+        int guard = 0;
+        while (cursor > 0 && guard++ < 256)
+        {
+            if (visible.contains(cursor))
+                break;
+            visible.insert(cursor);
+            const auto it = m_nodes.constFind(cursor);
+            if (it == m_nodes.constEnd())
+                break;
+            cursor = it->parentId;
+        }
+    }
+    for (auto it = m_treeItems.cbegin(); it != m_treeItems.cend(); ++it)
+    {
+        if (it.value())
+            it.value()->setHidden(!visible.contains(it.key()));
+    }
+    if (!visible.isEmpty())
+        m_tree->expandAll(); // 祖先展开，命中项才真的看得见
 }
 
 void KnowledgePage::selectNode(qint64 id)

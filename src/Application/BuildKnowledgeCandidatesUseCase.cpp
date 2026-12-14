@@ -94,7 +94,22 @@ domain::AppError BuildKnowledgeCandidatesUseCase::build(
     }
 
     // ---- 组装文档：每个资料标题 + 每个资料片段各算一篇文档 ----
+    // FIX-05 F-32：片段改为**一次查询**取回并按资料归组，替代「每篇资料查一次」的 N+1。
+    QHash<qint64, QList<domain::StoredSegment>> segmentsByResource;
+    const domain::AppError segmentError = m_resourceRepository.listCleanedSegmentsBySubject(
+        subjectId, &segmentsByResource);
+    if (!segmentError.isOk())
+    {
+        if (result)
+        {
+            ++result->failed;
+            result->errors.append(segmentError.message());
+        }
+        return segmentError;
+    }
+
     QList<domain::TermDocument> documents;
+    documents.reserve(resources.size() * 2);
     for (const domain::ResourceRecord &record : resources)
     {
         if (token.isCancelled())
@@ -118,18 +133,7 @@ domain::AppError BuildKnowledgeCandidatesUseCase::build(
             documents.append(titleDocument);
         }
 
-        QList<domain::StoredSegment> segments;
-        const domain::AppError segmentError =
-            m_resourceRepository.listSegments(record.id, &segments);
-        if (!segmentError.isOk())
-        {
-            if (result)
-            {
-                ++result->failed;
-                result->errors.append(segmentError.message());
-            }
-            continue;
-        }
+        const QList<domain::StoredSegment> segments = segmentsByResource.value(record.id);
         for (const domain::StoredSegment &segment : segments)
         {
             if (segment.text.trimmed().isEmpty())
@@ -153,6 +157,16 @@ domain::AppError BuildKnowledgeCandidatesUseCase::build(
     const QList<domain::TermScore> scores =
         m_extractor.extract(statistics, options.extraction);
 
+    // FIX-05 F-32：一次性建「术语 → 文档下标」倒排索引。旧实现每个术语都遍历全部文档
+    // 与文档内全部术语，代价是 O(术语数 × 文档数 × 文档内术语数)；现在只看命中文档。
+    QHash<QString, QList<int>> termDocumentIndex;
+    for (int docIndex = 0; docIndex < statistics.documentTermCounts.size(); ++docIndex)
+    {
+        const QHash<QString, int> &counts = statistics.documentTermCounts.at(docIndex);
+        for (auto it = counts.constBegin(); it != counts.constEnd(); ++it)
+            termDocumentIndex[it.key()].append(docIndex);
+    }
+
     // ---- 生成候选并落库 ----
     for (const domain::TermScore &score : scores)
     {
@@ -166,7 +180,7 @@ domain::AppError BuildKnowledgeCandidatesUseCase::build(
         }
 
         const domain::KnowledgeCandidate candidate =
-            buildCandidate(score, documents, statistics, options);
+            buildCandidate(score, documents, statistics, termDocumentIndex, options);
 
         infra::KnowledgeRepository::UpsertOutcome outcome =
             infra::KnowledgeRepository::UpsertOutcome::Created;
@@ -206,6 +220,7 @@ domain::KnowledgeCandidate BuildKnowledgeCandidatesUseCase::buildCandidate(
     const domain::TermScore &score,
     const QList<domain::TermDocument> &documents,
     const domain::TermStatistics &statistics,
+    const QHash<QString, QList<int>> &termDocumentIndex,
     const Options &options) const
 {
     domain::KnowledgeCandidate candidate;
@@ -280,12 +295,14 @@ domain::KnowledgeCandidate BuildKnowledgeCandidatesUseCase::buildCandidate(
     }
 
     // ---- 关键词：同一文档中与该术语共现的高分术语 ----
+    // FIX-05 F-32：用倒排索引只访问命中该术语的文档（结果与旧的全量扫描一致）。
     QList<QPair<double, QString>> related;
-    for (int docIndex = 0; docIndex < statistics.documentTermCounts.size(); ++docIndex)
+    const QList<int> hitDocuments = termDocumentIndex.value(score.term);
+    for (int docIndex : hitDocuments)
     {
-        const QHash<QString, int> &counts = statistics.documentTermCounts.at(docIndex);
-        if (!counts.contains(score.term))
+        if (docIndex < 0 || docIndex >= statistics.documentTermCounts.size())
             continue;
+        const QHash<QString, int> &counts = statistics.documentTermCounts.at(docIndex);
         for (auto it = counts.constBegin(); it != counts.constEnd(); ++it)
         {
             if (it.key() == score.term)

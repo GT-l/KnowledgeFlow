@@ -5,6 +5,7 @@
 
 #include "Domain/AppError.h"
 #include "Domain/Question.h"
+#include "Domain/Stats.h"
 #include "Infrastructure/Database.h"
 
 namespace kf
@@ -39,6 +40,14 @@ public:
     AppError listByQuestion(qint64 questionId,
                             QList<domain::QuestionRecord> *out);
     AppError deleteRecordsBySession(const QString &sessionId);
+
+    // ---- FIX-05 F-37：统计查询下沉到仓储（Application 层不再手写 SQL）----
+    /// 主题下题目总数。
+    AppError countBySubject(qint64 subjectId, int *out);
+    /// 主题下答题总数与答对数（question_records JOIN questions）。
+    AppError answerStats(qint64 subjectId, int *total, int *correct);
+    /// 主题下错题聚合（按题目分组，含最后作答与错误次数）。
+    AppError wrongQuestions(qint64 subjectId, QList<domain::WrongQuestion> *out);
 
 private:
     AppError hydrate(const QSqlQuery &q, domain::Question *out);

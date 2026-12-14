@@ -1,5 +1,6 @@
 #include "TermCorpusBuilder.h"
 
+#include <QHash>
 #include <QSet>
 
 #include <algorithm>
@@ -32,14 +33,32 @@ bool isNumeric(const QString &text)
     return !text.isEmpty();
 }
 
-/// 组合词窗口：(文档序号, 起始 token, 结束 token, 拼接文本)
-struct CompoundWindow
+/// FIX-05 F-35：判断 tokens[first..last] 是否能拼成一个合法组合词窗口。
+/// 与原实现的内联判定等价（任一 token 非中文/停用词、或字符数越界 → 不再扩展）。
+bool compoundWindowText(const QList<domain::TextToken> &tokens, int first, int last,
+                        const domain::TermExtractionOptions &options,
+                        QString *text, int *charCount)
 {
-    int documentIndex = 0;
-    int firstToken = 0;
-    int lastToken = 0;
-    QString text;
-};
+    QString combined;
+    int chars = 0;
+    for (int k = first; k <= last; ++k)
+    {
+        const domain::TextToken &token = tokens.at(k);
+        if (!isChineseToken(token) || token.stopWord)
+            return false;
+        combined.append(token.text);
+        chars += token.charCount;
+        if (chars > options.maxCompoundChars)
+            return false;
+    }
+    if (chars < options.minTermLength || combined.isEmpty())
+        return false;
+    if (text)
+        *text = combined;
+    if (charCount)
+        *charCount = chars;
+    return true;
+}
 
 } // namespace
 
@@ -101,7 +120,10 @@ domain::TermStatistics TermCorpusBuilder::build(
     //  (f) 不是停用词。
     if (options.discoverCompounds && options.maxCompoundLength >= 2)
     {
-        QList<CompoundWindow> windows;
+        // FIX-05 F-35：改两趟扫描——
+        //  第 1 趟只累计 windowCount / windowDocuments 两个哈希（**不驻留窗口对象**，
+        //  旧实现把每个窗口都塞进 QList，内存与文档规模线性相乘）；
+        //  第 2 趟按同一顺序重建窗口，只为通过门槛的候选生成 span。
         QHash<QString, int> windowCount;
         QHash<QString, QSet<int>> windowDocuments;
 
@@ -112,108 +134,105 @@ domain::TermStatistics TermCorpusBuilder::build(
             {
                 if (!isChineseToken(tokens.at(i)) || tokens.at(i).stopWord)
                     continue;
-                QString text;
-                int charCount = 0;
-                for (int j = i; j < tokens.size() && j < i + options.maxCompoundLength; ++j)
+                for (int j = i + 1;
+                     j < tokens.size() && j < i + options.maxCompoundLength; ++j)
                 {
-                    const domain::TextToken &token = tokens.at(j);
-                    if (!isChineseToken(token) || token.stopWord)
-                        break;
-                    text.append(token.text);
-                    charCount += token.charCount;
-                    if (charCount > options.maxCompoundChars)
-                        break;
-                    if (j == i)
-                        continue; // 窗口至少两个 token
-                    if (charCount < options.minTermLength)
-                        continue;
-
-                    CompoundWindow window;
-                    window.documentIndex = docIndex;
-                    window.firstToken = i;
-                    window.lastToken = j;
-                    window.text = text;
-                    windows.append(window);
+                    QString text;
+                    if (!compoundWindowText(tokens, i, j, options, &text, nullptr))
+                        break; // 与旧实现一致：窗口一旦越界/遇到非中文即停止扩展
                     windowCount[text] += 1;
                     windowDocuments[text].insert(docIndex);
                 }
             }
         }
 
-        for (const CompoundWindow &window : windows)
+        for (int docIndex = 0; docIndex < documents.size(); ++docIndex)
         {
-            const QString &text = window.text;
-            const int count = windowCount.value(text);
-            if (count < options.minCompoundCount)
-                continue;
-            if (windowDocuments.value(text).size() < options.minCompoundDocs)
-                continue;
-            if (stopWords && stopWords->isStopWord(text))
-                continue;
-
-            const QList<domain::TextToken> &tokens =
-                documents.at(window.documentIndex).tokens;
-
-            bool hasSingleCharacterToken = false;
-            for (int k = window.firstToken; k <= window.lastToken; ++k)
+            const QList<domain::TextToken> &tokens = documents.at(docIndex).tokens;
+            // 去重集合预置本已存在的词级 span，避免与词级发现重复（O(1) 查重）。
+            QSet<QString> spanKeys;
+            for (const domain::TermSpan &existing : stats.documentSpans.at(docIndex))
             {
-                if (tokens.at(k).charCount == 1)
+                spanKeys.insert(QStringLiteral("%1@%2@%3")
+                                    .arg(existing.term)
+                                    .arg(existing.start)
+                                    .arg(existing.length));
+            }
+
+            for (int i = 0; i < tokens.size(); ++i)
+            {
+                if (!isChineseToken(tokens.at(i)) || tokens.at(i).stopWord)
+                    continue;
+                for (int j = i + 1;
+                     j < tokens.size() && j < i + options.maxCompoundLength; ++j)
                 {
-                    hasSingleCharacterToken = true;
-                    break;
+                    QString text;
+                    if (!compoundWindowText(tokens, i, j, options, &text, nullptr))
+                        break;
+
+                    const int count = windowCount.value(text);
+                    if (count < options.minCompoundCount)
+                        continue;
+                    if (windowDocuments.value(text).size() < options.minCompoundDocs)
+                        continue;
+                    if (stopWords && stopWords->isStopWord(text))
+                        continue;
+
+                    bool hasSingleCharacterToken = false;
+                    for (int k = i; k <= j; ++k)
+                    {
+                        if (tokens.at(k).charCount == 1)
+                        {
+                            hasSingleCharacterToken = true;
+                            break;
+                        }
+                    }
+                    if (!hasSingleCharacterToken)
+                        continue; // 全部由词典词拼成：属于普通短语，不是新术语
+
+                    // 极大性检查：紧邻的更长窗口若次数相同，则本词只是它的片段
+                    bool extended = false;
+                    if (i > 0)
+                    {
+                        const domain::TextToken &left = tokens.at(i - 1);
+                        if (isChineseToken(left) && !left.stopWord)
+                        {
+                            if (windowCount.value(left.text + text) == count)
+                                extended = true;
+                        }
+                    }
+                    if (!extended && j + 1 < tokens.size())
+                    {
+                        const domain::TextToken &right = tokens.at(j + 1);
+                        if (isChineseToken(right) && !right.stopWord)
+                        {
+                            if (windowCount.value(text + right.text) == count)
+                                extended = true;
+                        }
+                    }
+                    if (extended)
+                        continue;
+
+                    const domain::TextToken &first = tokens.at(i);
+                    const domain::TextToken &last = tokens.at(j);
+                    domain::TermSpan span;
+                    span.term = text;
+                    span.start = first.start;
+                    span.length = last.start + last.length - first.start;
+                    span.compound = true;
+
+                    const QString key = QStringLiteral("%1@%2@%3")
+                                            .arg(span.term)
+                                            .arg(span.start)
+                                            .arg(span.length);
+                    if (spanKeys.contains(key))
+                        continue;
+                    spanKeys.insert(key);
+
+                    stats.documentTermCounts[docIndex][text] += 1;
+                    stats.documentSpans[docIndex].append(span);
                 }
             }
-            if (!hasSingleCharacterToken)
-                continue; // 全部由词典词拼成：属于普通短语，不是新术语
-
-            // 极大性检查：紧邻的更长窗口若次数相同，则本词只是它的片段
-            bool extended = false;
-            if (window.firstToken > 0)
-            {
-                const domain::TextToken &left = tokens.at(window.firstToken - 1);
-                if (isChineseToken(left) && !left.stopWord)
-                {
-                    const QString extendedText = left.text + text;
-                    if (windowCount.value(extendedText) == count)
-                        extended = true;
-                }
-            }
-            if (!extended && window.lastToken + 1 < tokens.size())
-            {
-                const domain::TextToken &right = tokens.at(window.lastToken + 1);
-                if (isChineseToken(right) && !right.stopWord)
-                {
-                    const QString extendedText = text + right.text;
-                    if (windowCount.value(extendedText) == count)
-                        extended = true;
-                }
-            }
-            if (extended)
-                continue;
-
-            const domain::TextToken &first = tokens.at(window.firstToken);
-            const domain::TextToken &last = tokens.at(window.lastToken);
-            domain::TermSpan span;
-            span.term = text;
-            span.start = first.start;
-            span.length = last.start + last.length - first.start;
-            span.compound = true;
-
-            bool duplicate = false;
-            for (const domain::TermSpan &existing : stats.documentSpans.at(window.documentIndex))
-            {
-                if (existing.term == span.term && existing.start == span.start
-                    && existing.length == span.length)
-                {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (duplicate)
-                continue;
-
-            stats.documentTermCounts[window.documentIndex][text] += 1;
-            stats.documentSpans[window.documentIndex].append(span);
         }
     }
 

@@ -44,6 +44,9 @@ public:
     /// 统计摘要。
     AppError summary(qint64 subjectId, domain::LearningSummary *out);
 
+    /// FIX-05 F-37：主题下已完成学习的总时长（秒），供学习统计聚合。
+    AppError totalCompletedSeconds(qint64 subjectId, qint64 *out);
+
 private:
     AppError hydrate(const QSqlQuery &q, domain::StudyRecord *out);
 

@@ -3,6 +3,7 @@
 #include <QSqlQuery>
 #include <QString>
 
+#include "Domain/Dedup.h"
 #include "Infrastructure/Database.h"
 
 namespace kf
@@ -37,6 +38,32 @@ void countOrphan(const QSqlDatabase &db, const QString &key, const QString &sql,
                  DataQualityReport *out, bool *ok)
 {
     out->orphanCounts.insert(key, scalarCount(db, sql, ok));
+}
+
+/// FIX-05 F-42：knowledge_duplicates 的 status 分布。
+/// 四个合法状态即使一条都没有也要出现在报告里（填 0），
+/// 否则「某状态一条都没有」与「审计根本没查这个状态」无法区分。
+void duplicateStatusDistribution(const QSqlDatabase &db, DataQualityReport *out, bool *ok)
+{
+    QSqlQuery q(db);
+    if (!q.exec(QStringLiteral("SELECT status, COUNT(*) FROM knowledge_duplicates "
+                               "GROUP BY status")))
+    {
+        if (ok) *ok = false;
+        return;
+    }
+    while (q.next())
+        out->duplicateStatusCounts.insert(q.value(0).toString(), q.value(1).toInt());
+
+    for (const auto status : {domain::DuplicateStatus::Suggested,
+                              domain::DuplicateStatus::Confirmed,
+                              domain::DuplicateStatus::Rejected,
+                              domain::DuplicateStatus::Merged})
+    {
+        const QString key = domain::duplicateStatusToString(status);
+        if (!out->duplicateStatusCounts.contains(key))
+            out->duplicateStatusCounts.insert(key, 0);
+    }
 }
 
 } // namespace
@@ -116,6 +143,25 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                 QStringLiteral("SELECT COUNT(*) FROM study_records sr "
                                "WHERE sr.knowledge_id NOT IN "
                                "(SELECT id FROM knowledge_points)"), out, &ok);
+    // FIX-05 F-42：重复审核表的三个外键都要查孤儿——外键失效（F-23 场景）时
+    // 一条指向已删除知识点的建议会让用户在审核界面看到空白对象。
+    countOrphan(connection, QStringLiteral("duplicates.subject"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_duplicates d "
+                               "WHERE d.subject_id NOT IN (SELECT id FROM subjects)"),
+                out, &ok);
+    countOrphan(connection, QStringLiteral("duplicates.source"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_duplicates d "
+                               "WHERE d.source_id NOT IN (SELECT id FROM knowledge_points)"),
+                out, &ok);
+    countOrphan(connection, QStringLiteral("duplicates.target"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_duplicates d "
+                               "WHERE d.target_id NOT IN (SELECT id FROM knowledge_points)"),
+                out, &ok);
+    countOrphan(connection, QStringLiteral("duplicates.mergedInto"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_duplicates d "
+                               "WHERE d.merged_into_id IS NOT NULL AND d.merged_into_id<>0 "
+                               "AND d.merged_into_id NOT IN (SELECT id FROM knowledge_points)"),
+                out, &ok);
     countOrphan(connection, QStringLiteral("review.knowledge"),
                 QStringLiteral("SELECT COUNT(*) FROM review_records rr "
                                "WHERE rr.knowledge_id NOT IN "
@@ -134,6 +180,7 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
         connection,
         QStringLiteral("SELECT COUNT(*) FROM (SELECT subject_id,name FROM knowledge_points "
                        "GROUP BY subject_id,name HAVING COUNT(*)>1)"), &ok);
+    duplicateStatusDistribution(connection, out, &ok);
     out->emptyResources = scalarCount(
         connection,
         QStringLiteral("SELECT COUNT(*) FROM resources WHERE TRIM(COALESCE(content,''))=''"),

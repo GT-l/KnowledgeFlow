@@ -74,6 +74,11 @@ AppError HttpFetcher::fetch(const QUrl &url, CancellationToken token, FetchedCon
     timeoutTimer.setSingleShot(true);
 
     bool timedOut = false;
+    // FIX-05 F-36：边读边累计字节，超过上限立即 abort——旧实现先 readAll() 把整个
+    // 响应读进内存再判断 maxBytes，超大响应会在检查前就吃满内存。
+    bool tooLarge = false;
+    qint64 receivedBytes = 0;
+    QByteArray body;
     QObject::connect(&timeoutTimer, &QTimer::timeout, &loop, [&]() {
         timedOut = true;
         reply->abort();
@@ -81,6 +86,18 @@ AppError HttpFetcher::fetch(const QUrl &url, CancellationToken token, FetchedCon
     QObject::connect(&cancelPoll, &QTimer::timeout, &loop, [&]() {
         if (token.isCancelled())
             reply->abort();
+    });
+    QObject::connect(reply, &QNetworkReply::readyRead, &loop, [&]() {
+        if (tooLarge)
+            return;
+        const QByteArray chunk = reply->readAll();
+        receivedBytes += chunk.size();
+        body.append(chunk);
+        if (receivedBytes > m_options.maxBytes)
+        {
+            tooLarge = true;
+            reply->abort(); // 立刻停止下载，不再把余量读进内存
+        }
     });
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
 
@@ -92,7 +109,12 @@ AppError HttpFetcher::fetch(const QUrl &url, CancellationToken token, FetchedCon
 
     const QNetworkReply::NetworkError netError = reply->error();
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray body = reply->readAll();
+    if (!tooLarge)
+    {
+        const QByteArray trailing = reply->readAll();
+        receivedBytes += trailing.size();
+        body.append(trailing);
+    }
     const QByteArray contentType = reply->rawHeader("Content-Type");
     const QUrl effectiveUrl = reply->url();
     const QString errorText = reply->errorString();
@@ -100,6 +122,13 @@ AppError HttpFetcher::fetch(const QUrl &url, CancellationToken token, FetchedCon
 
     if (token.isCancelled())
         return AppError(domain::ErrorCode::UserCancelled, QStringLiteral("fetch cancelled by user"));
+
+    if (tooLarge)
+    {
+        return AppError(domain::ErrorCode::OutOfCapacity,
+                        QStringLiteral("response exceeded %1 bytes (aborted after %2 bytes) from %3")
+                            .arg(m_options.maxBytes).arg(receivedBytes).arg(url.toString()));
+    }
 
     if (timedOut)
     {
@@ -132,7 +161,6 @@ AppError HttpFetcher::fetch(const QUrl &url, CancellationToken token, FetchedCon
                         QStringLiteral("response too large: %1 bytes from %2")
                             .arg(body.size()).arg(url.toString()));
     }
-
     QString charset;
     const QString mime = mimeOf(contentType, &charset);
     if (!m_options.allowedMimeTypes.contains(mime))

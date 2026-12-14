@@ -29,6 +29,8 @@ private slots:
     void baselineMetricsStayInValidRange();
     void cleanDatabasePassesQualityAudit();
     void auditDetectsOrphanRows();
+    // ---- FIX-05 F-42：重复审核表的状态分布与孤儿检查 ----
+    void auditCoversDuplicateReviewTable();
 
 private:
     QList<domain::EvaluationDocument> sampleDocuments() const;
@@ -146,6 +148,55 @@ void TestEvaluation::auditDetectsOrphanRows()
     QVERIFY(report.orphanCounts.value(QStringLiteral("resources.subject")) > 0);
     QVERIFY(!report.ok());
     QVERIFY(report.issues.join(QLatin1Char(';')).contains(QStringLiteral("resources.subject")));
+}
+
+void TestEvaluation::auditCoversDuplicateReviewTable()
+{
+    // FIX-05 F-42：knowledge_duplicates 必须进审计清单，
+    // 且 status 分布与 source/target 孤儿都要有结论。
+    infra::Database db;
+    QVERIFY(db.open(m_dir.path() + QStringLiteral("/b00-dup-audit.db")).isOk());
+
+    // 空表时四个合法状态仍要出现在报告里（值为 0），
+    // 否则「没有记录」与「根本没查」无法区分。
+    {
+        infra::DataQualityReport empty;
+        QVERIFY(infra::DataQualityAudit::run(db, &empty).isOk());
+        QVERIFY(empty.rowCounts.contains(QStringLiteral("knowledge_duplicates")));
+        QCOMPARE(empty.rowCounts.value(QStringLiteral("knowledge_duplicates")), 0);
+        QCOMPARE(empty.duplicateStatusCounts.size(), 4);
+        for (const QString &status : {QStringLiteral("suggested"), QStringLiteral("confirmed"),
+                                      QStringLiteral("rejected"), QStringLiteral("merged")})
+        {
+            QVERIFY2(empty.duplicateStatusCounts.contains(status), qPrintable(status));
+            QCOMPARE(empty.duplicateStatusCounts.value(status), 0);
+        }
+    }
+
+    // 注入一行孤儿建议（source_id 指向不存在的知识点）：外键先关掉，
+    // 模拟外键失效后遗留的脏数据（F-23 场景）。
+    {
+        QSqlQuery q(db.connection());
+        QVERIFY(q.exec(QStringLiteral("PRAGMA foreign_keys = OFF")));
+        QVERIFY(q.exec(QStringLiteral(
+            "INSERT INTO knowledge_duplicates "
+            "(subject_id, source_id, target_id, score, created_at) "
+            "VALUES (999, 888, 777, 0.9, 't')")));
+        QVERIFY(q.exec(QStringLiteral("PRAGMA foreign_keys = ON")));
+    }
+
+    infra::DataQualityReport report;
+    QVERIFY(infra::DataQualityAudit::run(db, &report).isOk());
+    QCOMPARE(report.rowCounts.value(QStringLiteral("knowledge_duplicates")), 1);
+    QCOMPARE(report.duplicateStatusCounts.value(QStringLiteral("suggested")), 1);
+    QCOMPARE(report.duplicateStatusCounts.value(QStringLiteral("confirmed")), 0);
+    QCOMPARE(report.orphanCounts.value(QStringLiteral("duplicates.subject")), 1);
+    QCOMPARE(report.orphanCounts.value(QStringLiteral("duplicates.source")), 1);
+    QCOMPARE(report.orphanCounts.value(QStringLiteral("duplicates.target")), 1);
+    QVERIFY2(!report.ok(), "orphan duplicate rows must fail the audit");
+    const QString issues = report.issues.join(QLatin1Char(';'));
+    QVERIFY2(issues.contains(QStringLiteral("duplicates.source")), qPrintable(issues));
+    QVERIFY2(issues.contains(QStringLiteral("duplicates.target")), qPrintable(issues));
 }
 
 QTEST_MAIN(TestEvaluation)

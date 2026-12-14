@@ -31,10 +31,22 @@ public:
 
     // ---- study_plans ----
     AppError createPlan(const domain::PlanConfig &config, qint64 *outId);
+
+    /// FIX-05 F-40：「创建计划 + 写入任务」必须原子。
+    /// 旧实现分两步（createPlan → addTasks）且各自开事务，第二步失败会留下
+    /// 一个 status='active' 但没有任何任务的空计划——界面上就是一个
+    /// 永远学不完、也无法开始学计划。这里把两步放进同一个 DbTransaction，
+    /// 任一步失败都整体回滚，不留半成品。
+    AppError createPlanWithTasks(const domain::PlanConfig &config,
+                                 const QList<domain::DailyTask> &tasks,
+                                 qint64 *outId);
     AppError findPlan(qint64 id, domain::StudyPlan *out);
     AppError listPlansBySubject(qint64 subjectId, QList<domain::StudyPlan> *out);
     AppError updatePlanStatus(qint64 id, domain::PlanStatus status);
     AppError deletePlan(qint64 id);
+
+    /// FIX-05 F-37：主题下计划总数与 active 计划数（供学习统计聚合）。
+    AppError countPlans(qint64 subjectId, int *total, int *active);
 
     // ---- daily_tasks ----
     /// 批量插入任务（单次事务）。
@@ -51,6 +63,12 @@ public:
     /// 删除计划下未完成的任务（保留 completed）；重新生成时调用。
     AppError deleteIncompleteTasks(qint64 planId);
 
+    /// FIX-05 F-40：「删除未完成任务 + 写入新任务」同一事务。
+    /// 重新生成时若只做 deleteIncompleteTasks 再 addTasks，第二步失败会让
+    /// 用户的未完成任务凭空消失。
+    AppError replaceIncompleteTasks(qint64 planId,
+                                    const QList<domain::DailyTask> &tasks);
+
     /// 取计划内**已完成**任务涉及的知识点 ID 集合（重新生成时用于计划内去重）。
     AppError listCompletedKnowledgeIds(qint64 planId, QList<qint64> *out);
 
@@ -62,6 +80,13 @@ public:
     AppError countConfirmedKnowledge(qint64 subjectId, int *out);
 
 private:
+    /// 仅插入 study_plans 单行（不开事务，供 createPlan / createPlanWithTasks 复用）。
+    AppError insertPlanRow(const domain::PlanConfig &config, qint64 *outId);
+    /// 仅批量插入 daily_tasks（不开事务，供 addTasks / createPlanWithTasks 复用）。
+    AppError insertTaskRows(qint64 planId, const QList<domain::DailyTask> &tasks);
+    /// 仅删除未完成任务（不开事务）。
+    AppError deleteIncompleteTaskRows(qint64 planId);
+
     Database &m_db;
 };
 

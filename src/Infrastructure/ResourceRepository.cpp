@@ -456,6 +456,50 @@ AppError ResourceRepository::applyCleaned(qint64 id, const QString &title,
     return AppError::ok();
 }
 
+AppError ResourceRepository::listCleanedSegmentsBySubject(
+    qint64 subjectId, QHash<qint64, QList<domain::StoredSegment>> *out)
+{
+    // FIX-05 F-32：单条 JOIN 查询替代「每篇资料一次 listSegments」。
+    if (out)
+        out->clear();
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for parsing"));
+    }
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT s.id,s.resource_id,s.segment_index,s.heading,s.content,"
+            "s.start_offset,s.end_offset "
+            "FROM resource_segments s JOIN resources r ON s.resource_id = r.id "
+            "WHERE r.subject_id=:s AND r.status='cleaned' "
+            "ORDER BY s.resource_id, s.segment_index, s.id")))
+    {
+        return sqlError(QStringLiteral("prepare list subject segments"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("list subject segments"), q.lastError());
+
+    while (q.next())
+    {
+        if (!out)
+            continue;
+        domain::StoredSegment segment;
+        segment.id = q.value(QStringLiteral("id")).toLongLong();
+        segment.resourceId = q.value(QStringLiteral("resource_id")).toLongLong();
+        segment.index = q.value(QStringLiteral("segment_index")).toInt();
+        segment.heading = q.value(QStringLiteral("heading")).toString();
+        segment.text = q.value(QStringLiteral("content")).toString();
+        segment.startOffset = q.value(QStringLiteral("start_offset")).toInt();
+        segment.endOffset = q.value(QStringLiteral("end_offset")).toInt();
+        (*out)[segment.resourceId].append(segment);
+    }
+    return AppError::ok();
+}
+
 AppError ResourceRepository::listSegments(qint64 resourceId,
                                           QList<domain::StoredSegment> *out)
 {

@@ -45,6 +45,8 @@ private slots:
     void symbolBearingTermsAreNotCollapsed();
     void symbolAliasPairIsStillSimilar();
     void b00SampleReportsBaselineComparison();
+    // ---- FIX-05 F-33：人工标注别名对正例/反例 + 具体数值断言 ----
+    void annotatedAliasPairsAreDetected();
 
     // ---- FIX-03 F-18/F-13：UPDATE 行数检查 + 不存在候选返回 NotFound ----
     void reviewMissingCandidateReturnsNotFound();
@@ -471,16 +473,99 @@ void TestDedup::b00SampleReportsBaselineComparison()
     const domain::EvaluationConfusion after = infra::EvaluationMetrics::evaluateTerms(
         documents, statistics, deduped, kftest::b00Labels());
 
-    QCOMPARE(deduped.size(), predicted.size() - static_cast<int>(suppressed.size()));
-
-    // 注意：B00 指标按「术语原文 + 跨度」匹配，强行删除别名变体会丢失证据跨度，
-    // 因此这里只如实报告对照数字，不把 B01 输出直接塞回 A07 候选集。
+    // FIX-05 F-33：这里原本是两条恒真断言
+    //   QCOMPARE(deduped.size(), predicted.size() - suppressed.size());
+    //   QVERIFY(after.f1() >= 0.0 && after.f1() <= 1.0);
+    // 两侧都来自同一构造过程，去重整体失效时仍然通过。改为具体数值：
+    // 固定样本 b00-terms-v1 内**只有** Mutex / mutex 一对别名变体。
     qInfo("B01 b00-terms-v1: baseline tp=%d fp=%d fn=%d f1=%.4f | dedup tp=%d fp=%d fn=%d f1=%.4f | pairs=%d",
           baseline.truePositive, baseline.falsePositive, baseline.falseNegative, baseline.f1(),
           after.truePositive, after.falsePositive, after.falseNegative, after.f1(),
           static_cast<int>(pairs.size()));
-    QVERIFY(after.falsePositive <= baseline.falsePositive);
-    QVERIFY(after.f1() >= 0.0 && after.f1() <= 1.0);
+
+    QCOMPARE(baseline.truePositive, 5);
+    QCOMPARE(baseline.falsePositive, 19);
+    QCOMPARE(baseline.falseNegative, 8);
+
+    QCOMPARE(pairs.size(), 1);                       // 恰好一对别名变体
+    QCOMPARE(deduped.size(), predicted.size() - 1);   // 恰好移除一个术语
+    // 去重压掉一条重复候选：fp 必须减少 1；同时该变体原本是一个正确命中，
+    // 因此 tp 也减少 1（术语级 F1 会略降，这是 B00 口径的记录事实，不是回归失败）。
+    QCOMPARE(after.falsePositive, baseline.falsePositive - 1);
+    QCOMPARE(after.truePositive, baseline.truePositive - 1);
+}
+
+void TestDedup::annotatedAliasPairsAreDetected()
+{
+    // FIX-05 F-33：人工标注的别名对（正例）与反例。
+    // 每个正例单独建主题，避免不同标注对之间互相产生额外候选，
+    // 断言才能写成确定数字，而不是「>= 0」这类恒真式。
+    struct AliasCase
+    {
+        const char *left;
+        const char *right;
+    };
+    const AliasCase positives[] = {
+        {"Mutex", "mutex"},              // 大小写差异
+        {"Ｍｕｔｅｘ", "Mutex"},           // 全角折叠
+        {"互斥锁", "mutex"},              // 中英别名
+        {"C++ 多线程", "C++ 并发"},       // 项目内显式登记的别名对（FIX-02 F-07）
+        {"复习间隔", "review interval"},  // 复合词别名
+    };
+
+    int detected = 0;
+    for (const AliasCase &item : positives)
+    {
+        const QString left = QString::fromUtf8(item.left);
+        const QString right = QString::fromUtf8(item.right);
+        const domain::SimilarityResult sim = infra::TextSimilarity::score(left, right);
+        QVERIFY2(sim.score >= domain::DedupOptions().suggestThreshold,
+                 qPrintable(QStringLiteral("%1 vs %2 scored %3, threshold %4")
+                                .arg(left, right)
+                                .arg(sim.score)
+                                .arg(domain::DedupOptions().suggestThreshold)));
+
+        const qint64 subject = newSubject(QStringLiteral("alias-%1").arg(++m_seq));
+        QVERIFY(subject > 0);
+        QVERIFY(addKnowledge(subject, left, {}) > 0);
+        QVERIFY(addKnowledge(subject, right, {}) > 0);
+
+        QList<domain::KnowledgeNode> nodes;
+        QVERIFY(m_repo->listNodes(subject, &nodes).isOk());
+        QCOMPARE(nodes.size(), 2);
+
+        const QList<domain::DuplicateCandidate> found =
+            infra::DuplicateDetector::detect(nodes, domain::DedupOptions());
+        QVERIFY2(found.size() == 1,
+                 qPrintable(QStringLiteral("%1 vs %2 produced %3 candidates")
+                                .arg(left, right)
+                                .arg(found.size())));
+        ++detected;
+    }
+    QCOMPARE(detected, 5); // 5 个标注正例必须全部被识别
+
+    // 反例：语义相关但**不是**同一知识点，不得进入人工审核队列
+    const AliasCase negatives[] = {
+        {"C++", "C"},                  // 符号折叠会把两者混为一谈（FIX-02 F-07）
+        {"互斥锁", "数据竞争"},          // 同一段落里的两个不同概念
+        {"复习间隔", "复习引擎"},        // 同一领域的两个不同概念
+    };
+    for (const AliasCase &item : negatives)
+    {
+        const QString left = QString::fromUtf8(item.left);
+        const QString right = QString::fromUtf8(item.right);
+        const qint64 subject = newSubject(QStringLiteral("alias-neg-%1").arg(++m_seq));
+        QVERIFY(subject > 0);
+        QVERIFY(addKnowledge(subject, left, {}) > 0);
+        QVERIFY(addKnowledge(subject, right, {}) > 0);
+
+        QList<domain::KnowledgeNode> nodes;
+        QVERIFY(m_repo->listNodes(subject, &nodes).isOk());
+        QCOMPARE(nodes.size(), 2);
+        QVERIFY2(infra::DuplicateDetector::detect(nodes, domain::DedupOptions()).isEmpty(),
+                 qPrintable(QStringLiteral("%1 vs %2 must not be suggested as duplicate")
+                                .arg(left, right)));
+    }
 }
 
 void TestDedup::reviewMissingCandidateReturnsNotFound()

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QDate>
 #include <QList>
+#include <QSet>
 
 #include "Domain/AppError.h"
 #include "Domain/StudyPlan.h"
@@ -45,11 +47,22 @@ public:
     domain::AppError cancelPlan(qint64 planId);
 
 private:
-    /// 内部生成逻辑（供 generate 与 regenerate 复用）。
-    domain::AppError buildTasks(qint64 planId, const domain::PlanConfig &config,
-                                int totalConfirmed,
-                                const QList<domain::KnowledgeNode> &knowledge,
-                                domain::PlanGenerationResult *out);
+    /// FIX-05 F-40：只做排课计算，不碰数据库。
+    /// 先算后写，才有可能把「创建计划行 + 写任务」放进同一个事务。
+    domain::AppError computeTasks(qint64 planId, const domain::PlanConfig &config,
+                                  const QSet<qint64> &completedSet,
+                                  const QList<domain::KnowledgeNode> &knowledge,
+                                  QList<domain::DailyTask> *scheduled,
+                                  QList<domain::DailyTask> *unscheduled,
+                                  QSet<QDate> *overloaded);
+
+    /// 回填回执字段（超载日期 / 未安排数 / 预计延长天数 / 所需每日分钟数）。
+    void fillMetrics(const domain::PlanConfig &config, int preservedCount,
+                     int totalConfirmed,
+                     const QList<domain::DailyTask> &scheduled,
+                     const QList<domain::DailyTask> &unscheduled,
+                     const QSet<QDate> &overloaded,
+                     domain::PlanGenerationResult *out);
 
     infra::PlanRepository m_repo;
 };

@@ -1,5 +1,6 @@
 #include "TextRankTermExtractor.h"
 
+#include <QHash>
 #include <QMap>
 #include <QSet>
 
@@ -61,6 +62,22 @@ QList<domain::TermScore> TextRankTermExtractor::extract(
     for (const QString &node : graph.keys())
         scoresMap[node] = 1.0 / static_cast<double>(nodeCount);
 
+    // FIX-05 F-34：一次性预计算每个节点的 outSum 并建立「入边」邻接表，
+    // 单次迭代从 O(节点数 × 边数) 降到 O(边数)。旧实现在每个节点内层
+    // 又遍历全部节点并重算 outSum，实际复杂度 O(迭代数 × N × E)。
+    QHash<QString, double> outSum;
+    QHash<QString, QList<QPair<QString, double>>> incomingEdges;
+    for (auto node = graph.constBegin(); node != graph.constEnd(); ++node)
+    {
+        double sum = 0.0;
+        for (auto weight = node.value().constBegin(); weight != node.value().constEnd(); ++weight)
+        {
+            sum += weight.value();
+            incomingEdges[weight.key()].append(qMakePair(node.key(), weight.value()));
+        }
+        outSum.insert(node.key(), sum);
+    }
+
     for (int iteration = 0; iteration < kMaxIterations; ++iteration)
     {
         QMap<QString, double> next = scoresMap;
@@ -68,18 +85,13 @@ QList<domain::TermScore> TextRankTermExtractor::extract(
         for (const QString &node : graph.keys())
         {
             double incoming = 0.0;
-            for (auto edge = graph.constBegin(); edge != graph.constEnd(); ++edge)
+            const QList<QPair<QString, double>> &links = incomingEdges.value(node);
+            for (const QPair<QString, double> &link : links)
             {
-                const QString &neighbour = edge.key();
-                if (!edge.value().contains(node))
+                const double sourceOut = outSum.value(link.first);
+                if (sourceOut <= 0.0)
                     continue;
-                double outSum = 0.0;
-                for (auto weight = edge.value().constBegin();
-                     weight != edge.value().constEnd(); ++weight)
-                    outSum += weight.value();
-                if (outSum <= 0.0)
-                    continue;
-                incoming += (edge.value().value(node) / outSum) * scoresMap.value(neighbour);
+                incoming += (link.second / sourceOut) * scoresMap.value(link.first);
             }
             const double updated = (1.0 - kDamping) + kDamping * incoming;
             delta += std::abs(updated - scoresMap.value(node));

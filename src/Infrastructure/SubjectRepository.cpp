@@ -177,5 +177,45 @@ AppError SubjectRepository::remove(qint64 id)
     return AppError::ok();
 }
 
+
+// FIX-05 F-37：删除影响统计的 SQL 从此只出现在仓储层（原在 SubjectService 手写）。
+AppError SubjectRepository::deletionImpact(qint64 subjectId, int *resources, int *knowledge)
+{
+    if (resources)
+        *resources = 0;
+    if (knowledge)
+        *knowledge = 0;
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for subjects"));
+    }
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral("SELECT COUNT(*) FROM resources WHERE subject_id = ?")))
+        return queryError(q, "prepare count subject resources");
+    q.addBindValue(subjectId);
+    if (!q.exec())
+        return queryError(q, "count subject resources");
+    if (!q.next())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("count subject resources returned no row"));
+    if (resources)
+        *resources = q.value(0).toInt();
+
+    if (!q.prepare(QStringLiteral("SELECT COUNT(*) FROM knowledge_points WHERE subject_id = ?")))
+        return queryError(q, "prepare count subject knowledge");
+    q.addBindValue(subjectId);
+    if (!q.exec())
+        return queryError(q, "count subject knowledge");
+    if (!q.next())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("count subject knowledge returned no row"));
+    if (knowledge)
+        *knowledge = q.value(0).toInt();
+    return AppError::ok();
+}
+
 } // namespace infra
 } // namespace kf

@@ -203,5 +203,30 @@ AppError StudyRecordRepository::summary(qint64 subjectId, domain::LearningSummar
     return AppError::ok();
 }
 
+
+// FIX-05 F-37：学习时长统计下沉到仓储。
+AppError StudyRecordRepository::totalCompletedSeconds(qint64 subjectId, qint64 *out)
+{
+    if (out)
+        *out = 0;
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    if (!q.prepare(R"(SELECT COALESCE(SUM(sr.duration_seconds), 0)
+                     FROM study_records sr
+                     JOIN knowledge_points kp ON sr.knowledge_id = kp.id
+                     WHERE kp.subject_id = ? AND sr.completed_at IS NOT NULL)"))
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("prepare total study seconds failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    q.addBindValue(subjectId);
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("total study seconds failed: %1").arg(q.lastError().text()));
+    if (q.next() && out)
+        *out = q.value(0).toLongLong();
+    return AppError::ok();
+}
+
 } // namespace infra
 } // namespace kf

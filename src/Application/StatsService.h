@@ -29,7 +29,10 @@ public:
     domain::AppError summary(qint64 subjectId, domain::StatsSummary *out);
 
 private:
-    infra::Database &m_db;
+    // FIX-05 F-37：Application 层不再手写 SQL，统计查询全部走仓储。
+    infra::QuestionRepository m_questions;
+    infra::StudyRecordRepository m_records;
+    infra::PlanRepository m_plans;
 };
 
 } // namespace application

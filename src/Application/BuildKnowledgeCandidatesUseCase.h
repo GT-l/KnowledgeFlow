@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -50,6 +51,7 @@ private:
         const domain::TermScore &score,
         const QList<domain::TermDocument> &documents,
         const domain::TermStatistics &statistics,
+        const QHash<QString, QList<int>> &termDocumentIndex,
         const Options &options) const;
 
     const domain::ITokenizer &m_tokenizer;

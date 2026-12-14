@@ -49,6 +49,8 @@ private slots:
     void cancelPlanMarksCancelled();
     void planSurvivesRestart();
     void invalidInputRejected();
+    void planCreationRollsBackWhenTaskInsertFails();
+    void overloadMetricsAreActionable();
 
 private:
     /// 新建主题并在其内创建 n 个已确认知识点。
@@ -588,6 +590,100 @@ void TestPlan::invalidInputRejected()
     cfg4.reviewRatio = 0.3;
     domain::PlanGenerationResult r4;
     QVERIFY(!m_service->generate(cfg4, &r4).isOk());
+}
+
+void TestPlan::planCreationRollsBackWhenTaskInsertFails()
+{
+    // FIX-05 F-40：createPlan + addTasks 必须原子。
+    // 注入失败：任务的 knowledge_id 指向不存在的知识点，触发 FK 约束，
+    // 插入任务这一步必然失败。
+    TestFixture f = setupSubjectWithKnowledge(3);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19);
+    cfg.dailyMinutes = 120;
+    cfg.reviewRatio = 0.0;
+
+    domain::DailyTask bad;
+    bad.taskType = domain::TaskType::New;
+    bad.knowledgeId = 999999; // 不存在 → FK 失败
+    bad.date = cfg.startDate;
+    bad.estimatedMinutes = 10;
+
+    infra::PlanRepository repo(*m_db);
+    qint64 planId = -1;
+    const domain::AppError err =
+        repo.createPlanWithTasks(cfg, QList<domain::DailyTask>{bad}, &planId);
+    QVERIFY2(!err.isOk(), "task insert failure must be reported");
+    QCOMPARE(planId, qint64(-1));
+
+    // 不得留下「active 但没有任何任务」的空计划
+    QList<domain::StudyPlan> plans;
+    QVERIFY(repo.listPlansBySubject(f.subjectId, &plans).isOk());
+    QCOMPARE(plans.size(), 0);
+
+    // 直接查库复核（防止仓储自身的查询口径掩盖问题）；按主题过滤，
+    // 本用例之前其它用例已在同一库内建过计划。
+    QSqlQuery q(m_db->connection());
+    q.prepare(QStringLiteral(
+        "SELECT COUNT(*) FROM study_plans WHERE subject_id = ?"));
+    q.addBindValue(f.subjectId);
+    QVERIFY(q.exec());
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 0);
+
+    QSqlQuery tq(m_db->connection());
+    tq.prepare(QStringLiteral(
+        "SELECT COUNT(*) FROM daily_tasks WHERE plan_id NOT IN (SELECT id FROM study_plans)"));
+    QVERIFY(tq.exec());
+    QVERIFY(tq.next());
+    QCOMPARE(tq.value(0).toInt(), 0);
+}
+
+void TestPlan::overloadMetricsAreActionable()
+{
+    // FIX-05 F-41：超载回执必须给出可执行结论。
+    // 20 个知识点、5 个学习日、每日 60 分钟新知识预算 → 每天只能排 1 条，
+    // 剩下 15 条装不下。
+    TestFixture f = setupSubjectWithKnowledge(20, 10);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19); // 5 个工作日
+    cfg.dailyMinutes = 60;
+    cfg.reviewRatio = 0.0;
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+
+    QVERIFY(result.hasOverload);
+    QVERIFY(result.skippedCount > 0);
+    QCOMPARE(result.scheduledCount + result.skippedCount, 20);
+
+    // 需要的每日分钟数必须严格大于当前设置（旧口径会返回 == dailyMinutes，
+    // 等于告诉用户「不用调整」，与「还有 15 个知识点没排上」自相矛盾）。
+    QVERIFY2(result.dailyMinutesNeeded > cfg.dailyMinutes,
+             qPrintable(QStringLiteral("dailyMinutesNeeded=%1 should exceed %2")
+                            .arg(result.dailyMinutesNeeded)
+                            .arg(cfg.dailyMinutes)));
+
+    // 延长天数不得低估：按本次实际每日最大任务数推算，延长后必须能装下全部剩余任务
+    QMap<QDate, int> perDay;
+    for (const domain::DailyTask &t : result.tasks)
+        perDay[t.date] += 1;
+    int maxPerDay = 0;
+    for (auto it = perDay.cbegin(); it != perDay.cend(); ++it)
+        maxPerDay = qMax(maxPerDay, it.value());
+    QVERIFY(maxPerDay >= 1);
+    QVERIFY(result.extendedDays >= 1);
+    QVERIFY2(result.extendedDays * maxPerDay >= result.skippedCount,
+             qPrintable(QStringLiteral("extendedDays=%1 * %2 < skipped=%3")
+                            .arg(result.extendedDays)
+                            .arg(maxPerDay)
+                            .arg(result.skippedCount)));
 }
 
 QTEST_MAIN(TestPlan)

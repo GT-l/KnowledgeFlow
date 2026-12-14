@@ -41,6 +41,9 @@ public:
 
     AppError remove(qint64 id);
 
+    /// FIX-05 F-37：删除前影响统计（资料数 / 知识点数），SQL 只在本层出现。
+    AppError deletionImpact(qint64 subjectId, int *resources, int *knowledge);
+
     /// 重名预检（供 UI/A04 在保存前提示）。excludeId 用于编辑时排除自身。
     AppError nameExists(const QString &name, qint64 excludeId, bool *out);
 

@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include <QElapsedTimer>
+
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
@@ -58,6 +60,8 @@ private slots:
     void cancelledRunProducesNothing();
     void candidatesSurviveRestart();
     void sparseEvidenceYieldsLowConfidence();
+    // ---- FIX-05 F-32/F-34/F-35：规模回归（倒排索引 / 两趟扫描 / 入度预计算）----
+    void largeCorpusBuildsRepeatablyWithinBound();
 
 private:
     qint64 newSubject(const QString &name);
@@ -767,6 +771,79 @@ void TestNlp::sparseEvidenceYieldsLowConfidence()
     {
         QVERIFY(candidate.confidence < 0.5); // 证据不足 → 低置信
     }
+}
+
+void TestNlp::largeCorpusBuildsRepeatablyWithinBound()
+{
+    // FIX-05 F-32/F-34/F-35：
+    //  - 术语构建改两趟扫描（不再全量留 CompoundWindow）、
+    //  - 关键词共现改用倒排索引、
+    //  - TextRank 预计算 outSum 与入边邻接表。
+    // 这里用 200 篇 × 60 词的固定语料做可重复的规模回归：同一输入两次结果必须
+    // 完全一致，且耗时留出宽松上限——平方级实现会明显超出，而小样本用例仍会全绿。
+    const auto word = [](int index) {
+        QString suffix;
+        int value = index;
+        for (int k = 0; k < 4; ++k)
+        {
+            suffix.prepend(QChar(QLatin1Char('a' + (value % 26))));
+            value /= 26;
+        }
+        return QStringLiteral("t") + suffix;
+    };
+
+    QStringList vocabulary;
+    vocabulary.reserve(300);
+    for (int i = 0; i < 300; ++i)
+        vocabulary.append(word(i));
+
+    QList<domain::TermDocument> corpus;
+    for (int d = 0; d < 200; ++d)
+    {
+        domain::TermDocument document;
+        document.id = QStringLiteral("doc%1").arg(d);
+        QStringList parts;
+        for (int t = 0; t < 60; ++t)
+            parts.append(vocabulary.at((d * 7 + t * 11) % vocabulary.size()));
+        document.text = parts.join(QLatin1Char(' '));
+        document.tokens = m_tokenizer->tokenize(document.text);
+        corpus.append(document);
+    }
+
+    domain::TermExtractionOptions options;
+    options.minTermFrequency = 5;
+    options.minCompoundDocs = 2;
+
+    QElapsedTimer timer;
+    timer.start();
+    const domain::TermStatistics first =
+        infra::TermCorpusBuilder::build(corpus, options, m_stopWords.get());
+    const qint64 buildMs = timer.elapsed();
+
+    const domain::TermStatistics second =
+        infra::TermCorpusBuilder::build(corpus, options, m_stopWords.get());
+
+    QCOMPARE(first.documentCount, 200);
+    QVERIFY(!first.termFrequency.isEmpty());
+    QVERIFY(first.termFrequency == second.termFrequency);
+    QVERIFY(first.documentFrequency == second.documentFrequency);
+    QCOMPARE(first.documentSpans.size(), 200);
+    QVERIFY2(buildMs < 5000,
+             qPrintable(QStringLiteral("corpus build took %1 ms").arg(buildMs)));
+
+    infra::TextRankTermExtractor ranker;
+    QElapsedTimer rankTimer;
+    rankTimer.start();
+    const QList<domain::TermScore> rankedFirst = ranker.extract(first, options);
+    const qint64 rankMs = rankTimer.elapsed();
+    const QList<domain::TermScore> rankedSecond = ranker.extract(first, options);
+
+    QVERIFY(!rankedFirst.isEmpty());
+    QCOMPARE(rankedSecond.size(), rankedFirst.size());
+    for (int i = 0; i < rankedFirst.size(); ++i)
+        QCOMPARE(rankedSecond.at(i).term, rankedFirst.at(i).term);
+    QVERIFY2(rankMs < 5000,
+             qPrintable(QStringLiteral("textrank took %1 ms").arg(rankMs)));
 }
 
 QTEST_MAIN(TestNlp)

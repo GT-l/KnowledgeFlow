@@ -170,6 +170,8 @@ private slots:
     void asyncJobEmitsProgressAndFinish();
     // ---- FIX-04 F-31：采集中销毁 Job 不崩溃且后台有界结束 ----
     void jobDestructionDuringCollectIsBounded();
+    // ---- FIX-05 F-36：超大响应按容量错误中止，不读满内存 ----
+    void oversizedResponseFailsWithCapacityError();
 
 private:
     qint64 newSubject(const QString &name);
@@ -577,6 +579,30 @@ void TestAcquisition::jobDestructionDuringCollectIsBounded()
              qPrintable(QStringLiteral("shutdown must be bounded, took %1 ms").arg(elapsed)));
     // 慢响应不该被记成成功资料
     QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
+}
+
+void TestAcquisition::oversizedResponseFailsWithCapacityError()
+{
+    // FIX-05 F-36：旧实现先把整个响应读进内存再比对 maxBytes，
+    // 上限形同虚设（一个 2GB 的响应会先把进程撑爆）。
+    // 现在 readyRead 边读边累计，超限立即 abort 并返回 OutOfCapacity。
+    FakeHttpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    const QByteArray big(2 * 1024 * 1024, 'x'); // 2MB
+    server.respondWith(200, big);
+
+    domain::AcquisitionOptions options = fastOptions();
+    options.http.maxBytes = 64 * 1024; // 64KB 上限
+    infra::HttpFetcher fetcher(options.http);
+    infra::FetchedContent fetched;
+    const domain::AppError err =
+        fetcher.fetch(serverUrl(server), domain::CancellationToken(), &fetched);
+
+    QCOMPARE(err.code(), domain::ErrorCode::OutOfCapacity);
+    QVERIFY2(err.message().contains(QStringLiteral("65536")),
+             qPrintable(err.message()));
+    QVERIFY2(fetched.raw.size() < big.size(),
+             "oversized body must be aborted before it is fully buffered");
 }
 
 QTEST_MAIN(TestAcquisition)

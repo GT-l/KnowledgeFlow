@@ -387,20 +387,40 @@ AppError KnowledgeRepository::listCandidates(qint64 subjectId,
         ids.append(q.value(QStringLiteral("id")).toLongLong());
     }
 
-    for (int i = 0; out && i < out->size(); ++i)
+    // FIX-05 F-38：证据改为一次 `IN (...)` 批量取回后按 knowledge_id 分组回填，
+    // 不再「每个候选查一次」（旧实现 N 个候选 → N 次查询）。
+    if (out && !ids.isEmpty())
     {
+        QStringList placeholders;
+        placeholders.reserve(ids.size());
+        for (int i = 0; i < ids.size(); ++i)
+            placeholders << QStringLiteral(":k%1").arg(i);
+
         QSqlQuery evidenceQuery(db);
         if (!evidenceQuery.prepare(QStringLiteral(
-                "SELECT resource_id,segment_id,evidence_text,evidence_start,evidence_end,"
-                "weight FROM knowledge_sources WHERE knowledge_id=:k ORDER BY weight DESC, id")))
+                "SELECT knowledge_id,resource_id,segment_id,evidence_text,evidence_start,"
+                "evidence_end,weight FROM knowledge_sources WHERE knowledge_id IN (%1) "
+                "ORDER BY knowledge_id, weight DESC, id")
+                .arg(placeholders.join(QLatin1Char(',')))))
         {
-            return sqlError(QStringLiteral("prepare list evidence"), evidenceQuery.lastError());
+            return sqlError(QStringLiteral("prepare list evidence batch"), evidenceQuery.lastError());
         }
-        evidenceQuery.bindValue(QStringLiteral(":k"), ids.at(i));
+        for (int i = 0; i < ids.size(); ++i)
+            evidenceQuery.bindValue(QStringLiteral(":k%1").arg(i), ids.at(i));
         if (!evidenceQuery.exec())
-            return sqlError(QStringLiteral("list evidence"), evidenceQuery.lastError());
+            return sqlError(QStringLiteral("list evidence batch"), evidenceQuery.lastError());
+
+        QHash<qint64, int> rowOf;
+        rowOf.reserve(ids.size());
+        for (int i = 0; i < ids.size(); ++i)
+            rowOf.insert(ids.at(i), i);
+
         while (evidenceQuery.next())
         {
+            const qint64 knowledgeId = evidenceQuery.value(QStringLiteral("knowledge_id")).toLongLong();
+            const auto row = rowOf.constFind(knowledgeId);
+            if (row == rowOf.constEnd())
+                continue;
             domain::CandidateEvidence item;
             item.resourceId = evidenceQuery.value(QStringLiteral("resource_id")).toLongLong();
             item.segmentId = evidenceQuery.value(QStringLiteral("segment_id")).toLongLong();
@@ -408,7 +428,7 @@ AppError KnowledgeRepository::listCandidates(qint64 subjectId,
             item.evidenceStart = evidenceQuery.value(QStringLiteral("evidence_start")).toInt();
             item.evidenceEnd = evidenceQuery.value(QStringLiteral("evidence_end")).toInt();
             item.weight = evidenceQuery.value(QStringLiteral("weight")).toDouble();
-            out->operator[](i).evidence.append(item);
+            (*out)[row.value()].evidence.append(item);
         }
     }
 

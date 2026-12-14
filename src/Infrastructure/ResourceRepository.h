@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QString>
 
@@ -60,6 +61,10 @@ public:
 
     /// A07：读取某资料的已落库片段（含片段 id，供术语证据回指）。
     AppError listSegments(qint64 resourceId, QList<domain::StoredSegment> *out);
+    /// FIX-05 F-32：一次查询取回该主题下 status='cleaned' 资料的全部片段，
+    /// 按 resourceId 归组——替代「遍历资料逐条 listSegments」的 N+1 查询。
+    AppError listCleanedSegmentsBySubject(
+        qint64 subjectId, QHash<qint64, QList<domain::StoredSegment>> *out);
 
 private:
     AppError insert(const domain::ResourceRecord &record, qint64 *outId);

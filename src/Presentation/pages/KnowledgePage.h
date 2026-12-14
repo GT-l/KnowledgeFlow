@@ -11,6 +11,7 @@ class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
+class QTimer;
 class QTextBrowser;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -61,6 +62,8 @@ private slots:
 private:
     void loadSubjects();
     void loadTree();
+    /// FIX-05 F-39：只用已加载节点重算可见性（不查库、不重建树）。
+    void applyFilter();
     qint64 currentSubjectId() const;
     void selectNode(qint64 id);
     qint64 selectedId(bool *ok) const;
@@ -94,6 +97,10 @@ private:
     QPushButton *m_upBtn = nullptr;
     QPushButton *m_downBtn = nullptr;
     QHash<qint64, domain::KnowledgeNode> m_nodes;
+    /// FIX-05 F-39：搜索输入防抖 + 已加载节点缓存。
+    QTimer *m_filterDebounce = nullptr;
+    QList<domain::KnowledgeNode> m_loadedNodes;
+    QHash<qint64, QTreeWidgetItem *> m_treeItems;
 };
 
 } // namespace presentation

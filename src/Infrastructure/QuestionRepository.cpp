@@ -271,5 +271,93 @@ AppError QuestionRepository::deleteRecordsBySession(const QString &sessionId)
     return AppError::ok();
 }
 
+
+// ---- FIX-05 F-37：统计查询下沉（Application 层不再手写 SQL）----
+
+AppError QuestionRepository::countBySubject(qint64 subjectId, int *out)
+{
+    if (out)
+        *out = 0;
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    if (!q.prepare(QStringLiteral("SELECT COUNT(*) FROM questions WHERE subject_id = ?")))
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("prepare count questions failed: %1")
+                            .arg(q.lastError().text()));
+    q.addBindValue(subjectId);
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("count questions failed: %1").arg(q.lastError().text()));
+    if (q.next() && out)
+        *out = q.value(0).toInt();
+    return AppError::ok();
+}
+
+AppError QuestionRepository::answerStats(qint64 subjectId, int *total, int *correct)
+{
+    if (total)
+        *total = 0;
+    if (correct)
+        *correct = 0;
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    if (!q.prepare(R"(SELECT COUNT(*) AS total,
+                            SUM(CASE WHEN qr.is_correct = 1 THEN 1 ELSE 0 END) AS correct
+                     FROM question_records qr
+                     JOIN questions q ON qr.question_id = q.id
+                     WHERE q.subject_id = ?)"))
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("prepare answer stats failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    q.addBindValue(subjectId);
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("answer stats failed: %1").arg(q.lastError().text()));
+    if (q.next())
+    {
+        if (total)
+            *total = q.value(0).toInt();
+        if (correct)
+            *correct = q.value(1).toInt();
+    }
+    return AppError::ok();
+}
+
+AppError QuestionRepository::wrongQuestions(qint64 subjectId,
+                                            QList<domain::WrongQuestion> *out)
+{
+    if (out)
+        out->clear();
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    if (!q.prepare(R"(SELECT qr.question_id, qr.user_answer, COUNT(*) AS cnt,
+                            MAX(qr.answered_at)
+                     FROM question_records qr
+                     JOIN questions q ON qr.question_id = q.id
+                     WHERE q.subject_id = ? AND qr.is_correct = 0
+                     GROUP BY qr.question_id
+                     ORDER BY MAX(qr.answered_at) DESC)"))
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("prepare wrong questions failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    q.addBindValue(subjectId);
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("wrong questions failed: %1").arg(q.lastError().text()));
+    while (q.next())
+    {
+        if (!out)
+            continue;
+        domain::WrongQuestion item;
+        item.questionId = q.value(0).toLongLong();
+        item.lastUserAnswer = q.value(1).toString();
+        item.wrongCount = q.value(2).toInt();
+        item.lastWrongAt = q.value(3).toString();
+        out->append(item);
+    }
+    return AppError::ok();
+}
+
 } // namespace infra
 } // namespace kf

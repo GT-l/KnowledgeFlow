@@ -104,7 +104,9 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                  // B07：掌握度快照（分数与证据计数一起存）。
                                  QStringLiteral("knowledge_mastery"),
                                  // B08：计划重排历史。
-                                 QStringLiteral("plan_revisions")})
+                                 QStringLiteral("plan_revisions"),
+                                 // B09：试卷留痕（卷面题目、覆盖与缺口）。
+                                 QStringLiteral("quiz_papers")})
     {
         countTable(connection, table, out, &ok);
     }
@@ -195,6 +197,17 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
     countOrphan(connection, QStringLiteral("effort.knowledge"),
                 QStringLiteral("SELECT COUNT(*) FROM knowledge_effort_estimates e "
                                "WHERE e.knowledge_id NOT IN (SELECT id FROM knowledge_points)"),
+                out, &ok);
+
+    // B09：试卷的主题外键（主题被删后试卷仍在，等于一份查不到归属的卷子）。
+    countOrphan(connection, QStringLiteral("quizPapers.subject"),
+                QStringLiteral("SELECT COUNT(*) FROM quiz_papers p "
+                               "WHERE p.subject_id NOT IN (SELECT id FROM subjects)"),
+                out, &ok);
+    countOrphan(connection, QStringLiteral("quizPapers.knowledge"),
+                QStringLiteral("SELECT COUNT(*) FROM quiz_papers p "
+                               "WHERE p.knowledge_id IS NOT NULL AND p.knowledge_id<>0 "
+                               "AND p.knowledge_id NOT IN (SELECT id FROM knowledge_points)"),
                 out, &ok);
 
     // B02：分类建议的三个外键——指向已删除的知识点会让审核界面出现空白对象。

@@ -4,6 +4,8 @@
 
 #include "Application/DependencyService.h"
 #include "Application/KnowledgeService.h"
+#include "Application/QuizCompositionService.h"
+#include "Application/QuizService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AppError.h"
 #include "Domain/AppPaths.h"
@@ -49,6 +51,8 @@ int main(int argc, char *argv[])
     kf::application::SubjectService subjects(db);
     kf::application::KnowledgeService knowledge(db);
     kf::application::DependencyService dependencies(db);
+    kf::application::QuizCompositionService quizComposition(db);
+    kf::application::QuizService quiz(db);
     kf::infra::Database *const dbPtr = &db;
     const auto retryDb = [dbPtr, dbPath](QString *outReason) -> bool {
         const kf::domain::AppError again = dbPtr->open(dbPath);
@@ -66,7 +70,7 @@ int main(int argc, char *argv[])
         return false;
     };
     kf::presentation::MainWindow window(&subjects, &knowledge, dataError, retryDb,
-                                        &dependencies);
+                                        &dependencies, &quizComposition, &quiz);
     window.show();
 
     const int rc = app.exec();

@@ -12,6 +12,7 @@
 #include "pages/HomePage.h"
 #include "pages/KnowledgePage.h"
 #include "pages/PlaceholderPage.h"
+#include "pages/QuizPage.h"
 #include "pages/SubjectsPage.h"
 
 namespace kf
@@ -30,6 +31,7 @@ QString pageBatch(int id)
     case MainWindow::PageDependency: return QStringLiteral("B04 · 知识依赖图与 DAG");
     case MainWindow::PagePlan:       return QStringLiteral("A09 · 学习计划生成");
     case MainWindow::PageToday:      return QStringLiteral("A10 · 今日任务");
+    case MainWindow::PageQuiz:       return QStringLiteral("B09 · 组卷测试");
     case MainWindow::PageWrong:      return QStringLiteral("A11/A12 · 错题本");
     case MainWindow::PageStats:      return QStringLiteral("A12 · 学习统计");
     case MainWindow::PageSettings:   return QStringLiteral("C07 · 设置与备份（外观/提醒/来源/备份）");
@@ -46,6 +48,7 @@ QString placeholderTitle(int id)
     case MainWindow::PageDependency: return QStringLiteral("知识依赖图");
     case MainWindow::PagePlan:       return QStringLiteral("学习计划");
     case MainWindow::PageToday:      return QStringLiteral("今日任务");
+    case MainWindow::PageQuiz:       return QStringLiteral("组卷测试");
     case MainWindow::PageWrong:      return QStringLiteral("错题本");
     case MainWindow::PageStats:      return QStringLiteral("学习统计");
     case MainWindow::PageSettings:   return QStringLiteral("设置");
@@ -59,11 +62,15 @@ MainWindow::MainWindow(application::SubjectService *subjectService,
                        const QString &dataError,
                        std::function<bool(QString *)> retry,
                        application::DependencyService *dependencyService,
+                       application::QuizCompositionService *quizCompositionService,
+                       application::QuizService *quizService,
                        QWidget *parent)
     : QMainWindow(parent)
     , m_subjectService(subjectService)
     , m_knowledgeService(knowledgeService)
     , m_dependencyService(dependencyService)
+    , m_quizCompositionService(quizCompositionService)
+    , m_quizService(quizService)
     , m_retry(std::move(retry))
     , m_dataReason(dataError)
     , m_dataAvailable(dataError.isEmpty() && subjectService != nullptr)
@@ -139,6 +146,7 @@ void MainWindow::buildPages()
     m_subjectsPage = nullptr;
     m_knowledgePage = nullptr;
     m_dependencyPage = nullptr;
+    m_quizPage = nullptr;
 
     m_homePage = new HomePage(subjects, m_stack);
     connect(m_homePage, &HomePage::requestCreateSubject, this, [this] {
@@ -163,6 +171,17 @@ void MainWindow::buildPages()
             // A08：真实知识体系页（候选整理 / 知识树 / 来源查看）。
             m_knowledgePage = new KnowledgePage(subjects, knowledge, m_stack);
             m_stack->addWidget(m_knowledgePage);
+            continue;
+        }
+        if (id == PageQuiz)
+        {
+            // B09：真实组卷与答题页（四种模式 / 难度区间 / 种子 / 覆盖与缺口）。
+            m_quizPage = new QuizPage(subjects,
+                                      knowledge,
+                                      m_dataAvailable ? m_quizCompositionService : nullptr,
+                                      m_dataAvailable ? m_quizService : nullptr,
+                                      m_stack);
+            m_stack->addWidget(m_quizPage);
             continue;
         }
         if (id == PageDependency)
@@ -239,6 +258,7 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
         {"知识依赖图", PageDependency},
         {"学习计划", PagePlan},
         {"今日任务", PageToday},
+        {"组卷测试", PageQuiz},
         {"错题本", PageWrong},
         {"学习统计", PageStats},
     };

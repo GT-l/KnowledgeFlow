@@ -1,5 +1,8 @@
 #include <QtTest/QtTest>
 
+#include "Application/KnowledgeService.h"
+#include "Application/QuizCompositionService.h"
+#include "Application/QuizService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AppPaths.h"
 #include "Infrastructure/Database.h"
@@ -7,7 +10,11 @@
 #include "Presentation/Theme.h"
 
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
+#include <QRadioButton>
+#include <QSpinBox>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <memory>
@@ -33,6 +40,10 @@ private slots:
     // ---- FIX-04 F-26/F-27：数据不可用必须可见、可重试、不得伪装空状态 ----
     void dataUnavailableDisablesDataPagesAndShowsRetry();
     void homeDistinguishesDataErrorFromEmptyState();
+
+    // ---- B09：组卷页在服务缺失时必须明说「不可用」，不得伪装成空卷 ----
+    void quizPageStatesServiceUnavailable();
+    void quizPageComposesAndGradesAnswers();
 
 private:
     QTemporaryDir m_dir;
@@ -134,7 +145,7 @@ void TestUi::allNavButtonsNavigable()
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
-    QCOMPARE(navButtons.size(), 10); // 9 主导航 + 设置（B04 新增「知识依赖图」）
+    QCOMPARE(navButtons.size(), 11); // 10 主导航 + 设置（B04 依赖图、B09 组卷测试）
 
     for (QPushButton *btn : navButtons)
     {
@@ -178,7 +189,7 @@ void TestUi::dataUnavailableDisablesDataPagesAndShowsRetry()
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
-    QCOMPARE(navButtons.size(), 10);
+    QCOMPARE(navButtons.size(), 11);
     QVERIFY2(!navButtons.at(presentation::MainWindow::PageHome)->isEnabled(),
              "data pages must be disabled while the database is unavailable");
     QVERIFY2(navButtons.at(presentation::MainWindow::PageSettings)->isEnabled(),
@@ -231,6 +242,103 @@ void TestUi::homeDistinguishesDataErrorFromEmptyState()
             sawEmptyState = true;
     }
     QVERIFY2(!sawEmptyState, "failure must never degrade into the empty state");
+}
+
+void TestUi::quizPageStatesServiceUnavailable()
+{
+    // 只传主题服务、不给组卷/答题服务：组卷页必须说明原因并禁用组卷动作。
+    presentation::MainWindow win(m_service.get());
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageQuiz);
+    QCOMPARE(win.currentPageIndex(), presentation::MainWindow::PageQuiz);
+
+    QLabel *unavailable = win.findChild<QLabel *>(QStringLiteral("quizUnavailable"));
+    QVERIFY2(unavailable != nullptr, "组卷页在服务缺失时必须给出明确说明");
+    QVERIFY(unavailable->text().contains(QStringLiteral("题库服务不可用")));
+    QVERIFY2(win.findChild<QPushButton *>(QStringLiteral("quizComposeButton")) == nullptr,
+             "服务不可用时不应提供可点的「组卷」按钮");
+}
+
+void TestUi::quizPageComposesAndGradesAnswers()
+{
+    // B09 端到端：组卷 → 作答 → 判分 → 交卷统计，全部走真实服务与真实数据库。
+    QSqlQuery q(m_db->connection());
+    q.prepare(QStringLiteral(
+        "INSERT INTO subjects (name,keyword,description,status,created_at,updated_at) "
+        "VALUES ('UI组卷','','','active',?,?)"));
+    q.addBindValue(infra::Database::nowIsoUtc());
+    q.addBindValue(infra::Database::nowIsoUtc());
+    QVERIFY(q.exec());
+    const qint64 subjectId = q.lastInsertId().toLongLong();
+
+    q.prepare(QStringLiteral(
+        "INSERT INTO knowledge_points (subject_id,parent_id,name,description,content,difficulty,"
+        "estimated_minutes,importance,review_status,keywords,algorithm,algorithm_version,score,"
+        "confidence,source_type,sort_order,created_at,updated_at) "
+        "VALUES (?,NULL,'UI知识点','','',2,15,2,'confirmed','','manual','',0,0,'user',0,?,?)"));
+    q.addBindValue(subjectId);
+    q.addBindValue(infra::Database::nowIsoUtc());
+    q.addBindValue(infra::Database::nowIsoUtc());
+    QVERIFY(q.exec());
+    const qint64 knowledgeId = q.lastInsertId().toLongLong();
+
+    q.prepare(QStringLiteral(
+        "INSERT INTO questions (subject_id,knowledge_id,question_type,content,answer_data,"
+        "explanation,difficulty,verification_status,created_at,updated_at) "
+        "VALUES (?,?,'judge','组卷测试题目','{\"answer\":true}','',2,'verified',?,?)"));
+    q.addBindValue(subjectId);
+    q.addBindValue(knowledgeId);
+    q.addBindValue(infra::Database::nowIsoUtc());
+    q.addBindValue(infra::Database::nowIsoUtc());
+    QVERIFY(q.exec());
+
+    application::KnowledgeService knowledge(*m_db);
+    application::QuizCompositionService composition(*m_db);
+    application::QuizService quiz(*m_db);
+    presentation::MainWindow win(m_service.get(), &knowledge, QString(), nullptr, nullptr,
+                                 &composition, &quiz);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageQuiz);
+
+    QPushButton *composeBtn = win.findChild<QPushButton *>(QStringLiteral("quizComposeButton"));
+    QVERIFY2(composeBtn != nullptr, "服务可用时必须提供组卷按钮");
+    QSpinBox *countSpin = win.findChild<QSpinBox *>(QStringLiteral("quizCountSpin"));
+    QVERIFY(countSpin != nullptr);
+    countSpin->setValue(1);
+    QTest::mouseClick(composeBtn, Qt::LeftButton);
+
+    QListWidget *paper = win.findChild<QListWidget *>(QStringLiteral("quizPaperList"));
+    QVERIFY(paper != nullptr);
+    QCOMPARE(paper->count(), 1);
+    QVERIFY(paper->item(0)->text().contains(QStringLiteral("组卷测试题目")));
+
+    // 判断题：点「正确」→ 提交 → 服务端判对（界面不自行判分）。
+    QRadioButton *right = nullptr;
+    for (QRadioButton *radio : win.findChildren<QRadioButton *>())
+    {
+        if (radio->text() == QStringLiteral("正确"))
+            right = radio;
+    }
+    QVERIFY2(right != nullptr, "判断题必须给出「正确 / 错误」选项");
+    right->setChecked(true);
+
+    QPushButton *submitBtn = win.findChild<QPushButton *>(QStringLiteral("quizSubmitButton"));
+    QVERIFY(submitBtn != nullptr && submitBtn->isEnabled());
+    QTest::mouseClick(submitBtn, Qt::LeftButton);
+
+    QLabel *feedback = win.findChild<QLabel *>(QStringLiteral("quizFeedback"));
+    QVERIFY(feedback != nullptr);
+    QVERIFY2(feedback->text().contains(QStringLiteral("回答正确")), qPrintable(feedback->text()));
+    QVERIFY2(!submitBtn->isEnabled(), "同一题不得重复提交（避免重复流水）");
+
+    QPushButton *finishBtn = win.findChild<QPushButton *>(QStringLiteral("quizFinishButton"));
+    QVERIFY(finishBtn != nullptr && finishBtn->isEnabled());
+    QTest::mouseClick(finishBtn, Qt::LeftButton);
+    QLabel *result = win.findChild<QLabel *>(QStringLiteral("quizResult"));
+    QVERIFY(result != nullptr);
+    QVERIFY2(result->text().contains(QStringLiteral("已答 1/1")), qPrintable(result->text()));
 }
 
 QTEST_MAIN(TestUi)

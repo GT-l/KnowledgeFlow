@@ -40,6 +40,21 @@ inline QuestionType questionTypeFromString(const QString &s)
 }
 
 /**
+ * @brief 题型中文标签（界面展示用）。
+ */
+inline QString questionTypeLabel(QuestionType t)
+{
+    switch (t)
+    {
+    case QuestionType::Single:    return QStringLiteral("单选");
+    case QuestionType::Multiple:  return QStringLiteral("多选");
+    case QuestionType::TrueFalse: return QStringLiteral("判断");
+    case QuestionType::FillBlank: return QStringLiteral("填空");
+    }
+    return QString();
+}
+
+/**
  * @brief A11 题目审核状态（questions.verification_status CHECK 词表）。
  *
  * 单一事实来源：审核状态词表只在此处定义，Domain / Application / Infrastructure

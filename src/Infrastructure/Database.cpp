@@ -506,8 +506,33 @@ const char *const kMigrationV12[] = {
         ON plan_revisions(plan_id, created_at))",
 };
 
-constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
+// ---- v13 迁移（B09 批次）：试卷留痕 ----
+// 组卷必须可复现、可回看：session_id 里虽有 seed，但「当时这份卷子到底出了哪些题、
+// 覆盖了多少知识点、缺了多少题」只有落库才能回答。题目 id 以 JSON 保存（卷面顺序），
+// 题目被删除后读取会按缺失数如实提示，而不是悄悄换成别的题。
+const char *const kMigrationV13[] = {
+    R"(CREATE TABLE IF NOT EXISTS quiz_papers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL UNIQUE,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('topic','chapter','comprehensive','wrong_retry')),
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        seed INTEGER NOT NULL DEFAULT 0,
+        requested_count INTEGER NOT NULL DEFAULT 0 CHECK (requested_count >= 0),
+        question_count INTEGER NOT NULL DEFAULT 0 CHECK (question_count >= 0),
+        coverage_ratio REAL NOT NULL DEFAULT 0 CHECK (coverage_ratio BETWEEN 0 AND 1),
+        shortfall TEXT NOT NULL DEFAULT 'none',
+        explanation TEXT NOT NULL DEFAULT '',
+        question_ids TEXT NOT NULL DEFAULT '[]',
+        coverage TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE INDEX IF NOT EXISTS idx_qpapers_subject
+        ON quiz_papers(subject_id, created_at))",
+};
 
+constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
     for (size_t i = 0; i < count; ++i)
@@ -954,6 +979,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 12;
+    }
+    if (current < 13)
+    {
+        const AppError err = runMigration(db, 13, kMigrationV13,
+                                          sizeof(kMigrationV13) / sizeof(kMigrationV13[0]));
+        if (!err.isOk())
+            return err;
+        current = 13;
     }
     return AppError::ok();
 }

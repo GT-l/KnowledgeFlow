@@ -17,6 +17,8 @@ namespace application
 {
 class DependencyService;
 class KnowledgeService;
+class QuizCompositionService;
+class QuizService;
 class SubjectService;
 }
 }
@@ -29,6 +31,7 @@ namespace presentation
 class DependencyPage;
 class HomePage;
 class KnowledgePage;
+class QuizPage;
 class SubjectsPage;
 
 /**
@@ -54,6 +57,7 @@ public:
         PageDependency, ///< B04 知识依赖图与 DAG
         PagePlan,       ///< A09
         PageToday,      ///< A10
+        PageQuiz,       ///< B09 组卷测试
         PageWrong,      ///< A11/A12
         PageStats,      ///< A12
         PageSettings
@@ -68,6 +72,8 @@ public:
                         const QString &dataError = QString(),
                         std::function<bool(QString *)> retry = nullptr,
                         application::DependencyService *dependencyService = nullptr,
+                        application::QuizCompositionService *quizCompositionService = nullptr,
+                        application::QuizService *quizService = nullptr,
                         QWidget *parent = nullptr);
 
     int currentPageIndex() const;
@@ -92,6 +98,8 @@ private:
     application::SubjectService *m_subjectService = nullptr;
     application::KnowledgeService *m_knowledgeService = nullptr;
     application::DependencyService *m_dependencyService = nullptr;
+    application::QuizCompositionService *m_quizCompositionService = nullptr;
+    application::QuizService *m_quizService = nullptr;
     std::function<bool(QString *)> m_retry;
     QString m_dataReason;
     bool m_dataAvailable = true;
@@ -105,6 +113,7 @@ private:
     SubjectsPage *m_subjectsPage = nullptr;
     KnowledgePage *m_knowledgePage = nullptr;
     DependencyPage *m_dependencyPage = nullptr;
+    QuizPage *m_quizPage = nullptr;
 };
 
 } // namespace presentation

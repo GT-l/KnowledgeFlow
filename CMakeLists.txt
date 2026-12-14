@@ -49,6 +49,7 @@ add_library(kf_core STATIC
     src/Domain/Review.h
     src/Domain/Mastery.h
     src/Domain/AdaptivePlan.h
+    src/Domain/QuizComposition.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -86,6 +87,8 @@ add_library(kf_core STATIC
     src/Application/MasteryService.cpp
     src/Application/AdaptivePlanService.h
     src/Application/AdaptivePlanService.cpp
+    src/Application/QuizCompositionService.h
+    src/Application/QuizCompositionService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -128,6 +131,10 @@ add_library(kf_core STATIC
     src/Infrastructure/MasteryRepository.cpp
     src/Infrastructure/AdaptivePlanBuilder.h
     src/Infrastructure/AdaptivePlanBuilder.cpp
+    src/Infrastructure/QuizComposer.h
+    src/Infrastructure/QuizComposer.cpp
+    src/Infrastructure/QuizPaperRepository.h
+    src/Infrastructure/QuizPaperRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -185,6 +192,8 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/KnowledgePage.cpp
     src/Presentation/pages/DependencyPage.h
     src/Presentation/pages/DependencyPage.cpp
+    src/Presentation/pages/QuizPage.h
+    src/Presentation/pages/QuizPage.cpp
     src/Presentation/pages/DependencyGraphView.h
     src/Presentation/pages/DependencyGraphView.cpp
     src/Presentation/pages/PlaceholderPage.h
@@ -446,3 +455,13 @@ add_executable(kf_adaptive_tests
 target_link_libraries(kf_adaptive_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_adaptive COMMAND kf_adaptive_tests)
+
+# ---------------------------------------------------------------
+# kf_quizengine_tests：B09 组卷引擎（四种模式 / 覆盖率 / 难度蓝图 / 种子复现 / 缺口）
+# ---------------------------------------------------------------
+add_executable(kf_quizengine_tests
+    src/tests/test_quizengine.cpp
+)
+target_link_libraries(kf_quizengine_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_quizengine COMMAND kf_quizengine_tests)

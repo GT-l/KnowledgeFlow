@@ -2,6 +2,7 @@
 
 #include <QList>
 
+#include "Domain/AdaptivePlan.h"
 #include "Domain/AppError.h"
 #include "Domain/Knowledge.h"
 #include "Domain/StudyPlan.h"
@@ -71,6 +72,14 @@ public:
 
     /// 取计划内**已完成**任务涉及的知识点 ID 集合（重新生成时用于计划内去重）。
     AppError listCompletedKnowledgeIds(qint64 planId, QList<qint64> *out);
+
+    // ---- B08 自适应重排 ----
+    /// 单事务：删除「未完成且未锁定」任务 → 写入新任务 → 写入 plan_revisions。
+    /// 已完成与用户锁定任务**不删除**（保留历史与用户决定）。
+    AppError applyAdaptive(qint64 planId, const QList<domain::DailyTask> &tasks,
+                           const domain::PlanDiff &diff, const QString &algorithm,
+                           const QString &version, qint64 *revisionId);
+    AppError listRevisions(qint64 planId, QList<domain::PlanRevision> *out);
 
     // ---- 辅助：为计划生成提供数据 ----
     /// 取主题下所有已确认且未合并未归档的知识点（按 importance DESC, score DESC 排序）。

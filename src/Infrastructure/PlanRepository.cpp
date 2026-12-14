@@ -498,6 +498,104 @@ AppError PlanRepository::deleteIncompleteTaskRows(qint64 planId)
     return AppError::ok();
 }
 
+AppError PlanRepository::applyAdaptive(qint64 planId, const QList<domain::DailyTask> &tasks,
+                                         const domain::PlanDiff &diff, const QString &algorithm,
+                                         const QString &version, qint64 *revisionId)
+{
+    if (planId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("plan id must be positive"));
+
+    QSqlDatabase connection = m_db.acquireForCurrentThread();
+    DbTransaction tx(connection);
+    if (!tx.isActive())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("cannot begin adaptive transaction: %1").arg(tx.errorText()));
+    }
+
+    QSqlQuery del(connection);
+    del.prepare(QStringLiteral(
+        "DELETE FROM daily_tasks WHERE plan_id = ? AND status <> 'completed' "
+        "AND locked_by_user = 0"));
+    del.addBindValue(planId);
+    if (!del.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("clear adaptive tasks failed: %1").arg(del.lastError().text()));
+    }
+
+    const AppError insertErr = insertTaskRows(planId, tasks);
+    if (!insertErr.isOk())
+        return insertErr;
+
+    QSqlQuery revision(connection);
+    revision.prepare(QStringLiteral(
+        "INSERT INTO plan_revisions "
+        "(plan_id, added, removed, moved, kept_completed, kept_locked, summary, "
+        " algorithm, algorithm_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+    revision.addBindValue(planId);
+    revision.addBindValue(diff.added);
+    revision.addBindValue(diff.removed);
+    revision.addBindValue(diff.moved);
+    revision.addBindValue(diff.keptCompleted);
+    revision.addBindValue(diff.keptLocked);
+    revision.addBindValue(diff.summary);
+    revision.addBindValue(algorithm);
+    revision.addBindValue(version);
+    revision.addBindValue(Database::nowIsoUtc());
+    if (!revision.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("insert plan revision failed: %1")
+                            .arg(revision.lastError().text()));
+    }
+    const qint64 newRevisionId = revision.lastInsertId().toLongLong();
+
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("commit adaptive plan failed: %1").arg(tx.errorText()));
+    }
+    if (revisionId) *revisionId = newRevisionId;
+    return AppError::ok();
+}
+
+AppError PlanRepository::listRevisions(qint64 planId, QList<domain::PlanRevision> *out)
+{
+    if (out) out->clear();
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    q.prepare(QStringLiteral(
+        "SELECT id, plan_id, added, removed, moved, kept_completed, kept_locked, summary, "
+        "algorithm, algorithm_version, created_at FROM plan_revisions "
+        "WHERE plan_id = ? ORDER BY created_at DESC, id DESC"));
+    q.addBindValue(planId);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("list plan revisions failed: %1").arg(q.lastError().text()));
+    }
+    if (out)
+    {
+        while (q.next())
+        {
+            domain::PlanRevision revision;
+            revision.id = q.value(0).toLongLong();
+            revision.planId = q.value(1).toLongLong();
+            revision.added = q.value(2).toInt();
+            revision.removed = q.value(3).toInt();
+            revision.moved = q.value(4).toInt();
+            revision.keptCompleted = q.value(5).toInt();
+            revision.keptLocked = q.value(6).toInt();
+            revision.summary = q.value(7).toString();
+            revision.algorithm = q.value(8).toString();
+            revision.algorithmVersion = q.value(9).toString();
+            revision.createdAt = q.value(10).toString();
+            out->append(revision);
+        }
+    }
+    return AppError::ok();
+}
+
 AppError PlanRepository::listCompletedKnowledgeIds(qint64 planId, QList<qint64> *out)
 {
     if (out) out->clear();

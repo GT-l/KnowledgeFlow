@@ -200,7 +200,7 @@
 | PLAN-001 不同周期/每日时长/任务上限 | P1 | L2 | 配置生效，非法输入被拒 | 已覆盖 | kf_plan::invalidInputRejected / dailyBudgetRespectedOrOverloadMarked |
 | PLAN-002 知识点数 0 / 1 / 极大 | P1 | L2 | 0 个给提示 | 部分 | kf_plan::noConfirmedKnowledgeReturnsHint |
 | PLAN-003 任务估时与难度差异 | P1 | L2 | 按重要性排序 | 已覆盖 | kf_plan::generateBasicPlanSortsByImportance |
-| PLAN-004 前置知识顺序约束 | P0 | L2 | 前置优先 | 待实现 | 依赖 B04（B08 引入） |
+| PLAN-004 前置知识顺序约束 | P0 | L2 | 前置优先 | 已覆盖 | kf_adaptive::dependencyOrdersNewKnowledge（B08） |
 | PLAN-005 容量不足明确告知，不静默丢弃 | P0 | L2 | 给出延长天数与每日时长 | 已覆盖 | kf_plan::dailyBudgetRespectedOrOverloadMarked |
 | PLAN-006 最后一天超载 / 每日时间不足 | P1 | L2 | 标记超载 | 已覆盖 | kf_plan::dailyBudgetRespectedOrOverloadMarked |
 | PLAN-007 重新生成保留已完成与锁定任务 | P0 | L2 | 不重复排课、计数非负 | 已覆盖 | kf_plan::regenerateKeepsCompletedTasks / regenerateDoesNotDuplicateCompletedKnowledge / regenerateCountsNeverNegative；kf_integration::planRegenerateKeepsCompletedAcrossRestart |
@@ -209,7 +209,7 @@
 | PLAN-010 跨月 / 闰年 | P1 | L2 | — | 待补测 | — |
 | PLAN-011 时区变化 / 夏令时 | P1 | L2 | — | 待补测 | — |
 | PLAN-012 历史计划数据恢复 | P1 | L2 | 重启后保留 | 已覆盖 | kf_plan::planSurvivesRestart |
-| PLAN-013 复习任务纳入容量 | P1 | L2 | — | 待实现 | 依赖 B06 / B08 |
+| PLAN-013 复习任务纳入容量 | P1 | L2 | — | 已覆盖 | kf_adaptive::dueReviewIsScheduledAndNotDuplicated / reviewOverloadIsReported（B08） |
 | PLAN-014 非学习日不排普通新知识 | P2 | L2 | 周末过滤 | 已覆盖 | kf_plan::weekdayFilteringDefaultWeekdaysOnly / allowWeekendIncludesSatSun |
 | PLAN-015 无知识点明确提示 | P1 | L2 | 提示而非空计划 | 已覆盖 | kf_plan::noConfirmedKnowledgeReturnsHint |
 | PLAN-016 每日新知识点上限 | P2 | L2 | 生效 | 已覆盖 | kf_plan::maxNewPerDayRespected |
@@ -255,21 +255,21 @@
 | QUIZ-017 作答下标越界 / 格式非法报错（FIX-01 F-02） | P0 | L2 | InvalidArgument | 已覆盖 | kf_quiz::answerIndexOutOfRangeReturnsError / userAnswerOutOfRangeReturnsError / userAnswerMalformedReturnsError |
 | QUIZ-018 审核状态词表与默认值（FIX-01 F-01/F-43） | P0 | L2 | 空→draft；非法→拒绝 | 已覆盖 | kf_quiz::emptyVerificationStatusDefaultsToDraft / invalidVerificationStatusRejected / explicitVerifiedStatusKept |
 
-## 11. 错题、复习和掌握度（REVIEW）— A12 错题本已实现；B06 SM-2 / B07 掌握度待实现
+## 11. 错题、复习和掌握度（REVIEW）— A12 错题本、B06 SM-2、B07 掌握度已实现
 
 | 编号 | 用例 | 优先级 | 层 | 关键预期 | 状态 | 现有映射 |
 |---|---|---|---|---|---|---|
 | REVIEW-001 错题自动记录 / 重复错误 | P1 | L2 | 错题聚合正确 | 已覆盖 | kf_stats::wrongQuestionsAggregated |
 | REVIEW-002 答对后状态更新 / 再次答错 | P1 | L2 | 状态可更新 | 部分 | kf_stats::wrongQuestionsAggregated |
 | REVIEW-003 重复练习不覆盖历史 | P0 | L2 | 历史不被覆盖 | 部分 | kf_stats::wrongQuestionsAggregated / kf_integration::quizStatsAfterRestart |
-| REVIEW-004 SM-2 评分边界与 EF 下限 | P1 | L2 | — | 待实现 | B06 |
-| REVIEW-005 复习间隔与到期计算 | P1 | L2 | — | 待实现 | B06 |
+| REVIEW-004 SM-2 评分边界与 EF 下限 | P1 | L2 | — | 已覆盖 | kf_review::invalidQualityAndDateAreRejected / easeFactorHasFloor |
+| REVIEW-005 复习间隔与到期计算 | P1 | L2 | — | 已覆盖 | kf_review::first/second/thirdSuccess* + leapDayAndMonthBoundary + dueQueueFiltersAndOrders |
 | REVIEW-006 时区变化 | P2 | L2 | — | 待实现 | — |
 | REVIEW-007 学习记录缺失 | P1 | L2 | 空数据不报错 | 部分 | kf_stats::emptySubjectReturnsZero |
 | REVIEW-008 历史题目删除后的引用 | P1 | L2 | 级联清理 | 已覆盖 | kf_quiz::deleteCascades |
-| REVIEW-009 掌握度变化 | P1 | L2 | — | 待实现 | B07 |
-| REVIEW-010 复习历史保护 | P0 | L2 | — | 待实现 | B06 / B07 |
-| REVIEW-011 算法版本升级可追溯 | P1 | L2 | — | 待实现 | B06 |
+| REVIEW-009 掌握度变化 | P1 | L2 | — | 已覆盖 | kf_mastery::perfectQuizIsHighButShrunk / recentFailuresPullScoreDown / stateSurvivesReload |
+| REVIEW-010 复习历史保护 | P0 | L2 | — | 已覆盖 | review_records 只增不改（kf_review::gradeWritesRecordAndState）；kf_adaptive 保留 completed/locked 且 plan_revisions 只增 |
+| REVIEW-011 算法版本升级可追溯 | P1 | L2 | — | 已覆盖 | review_records.algorithm_version + review_states.algorithm_version（`b06-sm2-v1`）；kf_mastery 断言 `b07-mastery` |
 | REVIEW-012 固定输入验证（禁随机结果） | P1 | L2 | 相同输入→相同输出 | 已覆盖 | kf_stats::summaryAggregates |
 
 ## 12. LEDA / Adaptive Pacing（PACING）— 待实现（B12，算法文档先行）

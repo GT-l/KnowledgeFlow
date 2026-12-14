@@ -89,8 +89,8 @@
 | B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | **验收通过**（本地 18/18、0 warning、264 项用例；CI run `49244304664` 三车道全 success） |
 | B05 | 难度与工作量评估 | 难度特征、重要性、预计时长校准和可配置权重 | B00、B04 | **验收通过**（本地 19/19、0 warning、280 项用例；CI run `49251351250` 三车道全 success，B05 独立 run 被并发取消） |
 | B06 | SM-2 复习引擎 | 评分、间隔、EF、到期任务、算法版本和测试 | 阶段一学习记录 | **验收通过**（本地 20/20、0 warning、298 项用例；CI run `49251351250` 三车道全 success） |
-| B07 | 掌握度模型 | 多次作答、近期表现、复习表现、置信度与掌握状态 | B06 | **本地门禁通过，待 CI**（21/21、0 warning、313 项用例） |
-| B08 | 自适应计划 V2 | 前置约束、薄弱项优先、容量重排、保留已完成任务 | B04-B07 | 未开始 |
+| B07 | 掌握度模型 | 多次作答、近期表现、复习表现、置信度与掌握状态 | B06 | **验收通过**（本地 21/21、0 warning、313 项用例；CI run `49253060124` 三车道全 success） |
+| B08 | 自适应计划 V2 | 前置约束、薄弱项优先、容量重排、保留已完成任务 | B04-B07 | **本地门禁通过，待 CI**（22/22、0 warning、327 项用例） |
 | B12 | 学习状态识别与动态调量 | 识别倦怠/学习吃力（纯算法、可解释、离线可用）；动态调整每日任务量；知识点简化建议（用户确认制）；算法文档 `docs/ALGO_ADAPTIVE_PACING_V1.md` | B07、B08 | 未开始 |
 | B09 | 测试引擎增强 | 专项、章节、综合、错题强化、难度与覆盖率组卷 | 阶段一题库 | 未开始 |
 | B10 | 学习分析可视化 | 热力图、薄弱项、掌握趋势、复习统计 | B07-B09 | 未开始 |
@@ -131,13 +131,13 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二（智能知识体系）**：43 项审查发现已全部整改验收；按用户 2026-12-14 指令连续推进 B02→B12 与阶段三 C00→C10
-- 当前批次：**B07 掌握度模型**（多次作答、近期表现、复习表现、置信度与掌握状态）
-- 当前批次状态：**本地门禁通过，等待 CI 三车道**（本地 21/21 套件、0 warning、313 项用例全过；CI 结果回填后才算验收通过）
+- 当前批次：**B08 自适应计划 V2**（前置约束、薄弱项优先、容量重排、保留已完成任务）
+- 当前批次状态：**本地门禁通过，等待 CI 三车道**（本地 22/22 套件、0 warning、327 项用例全过；CI 结果回填后才算验收通过）
 - 已通过批次：A00–A13、**B00**、**B01**、**B02**、**B03**、**B04**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
-- 最近一次测试结果：本地全量门禁 → **21/21 套件全过、0 warning**（B07 后 313 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**B07 本地门禁通过**：21/21 套件、0 warning、313 项用例（298 → 313，新增 `kf_mastery` 15 项）；掌握度 `b07-mastery-v1`——贝叶斯收缩正确率 0.55 + 近期表现 0.30 + 复习质量 0.15，60 天未活动按 21 天半衰期衰减回先验；**答题 <3 一律 uncertain，复习次数不替代答题证据**（记忆调度 ≠ 理解）；schema v11 `knowledge_mastery`（结论 + 当时证据计数 + 分量 JSON）；薄弱项按分数升序供 B08；**未做预测效度评估**；下一批 B08。**B06 本地门禁通过**：20/20 套件、0 warning、298 项用例（280 → 298，新增 `kf_review` 18 项）；SM-2 `b06-sm2-v1`——首次 1 天/第二次 6 天/之后 round(间隔×EF)，失败归零间隔并累计 lapses 但 EF 仍按下调公式（下限 1.3），间隔上限 365，日期按日历（闰日/跨月有测试）；流水 `review_records` 与当前状态 `review_states`（schema v10）同事务写入；到期队列只含已确认且真到期项、按逾期与重要性排序；`enroll` 幂等建初始状态；**未做复习效果评估**（无真实遗忘曲线数据）；下一批 B07。**B05 本地门禁通过**：19/19 套件、0 warning、280 项用例（264 → 280，新增 `kf_effort` 16 项）；难度/估时 `b05-effort-v1`——6 个可数特征（文本量对数压缩/关键词/证据/前置/子节点/题目）加权评分，难度 5 档、分钟线性单调，权重可配置且归一化（全 0 退回默认）；数据缺口（正文<80 字、无证据、无关键词）直接压低 confidence 并列出原因，**未做估时准确率评估**（无真实时长金标准）；schema v9 `knowledge_effort_estimates`（算法列与 user_* 分列，重跑只刷算法列）；排课经 COALESCE 消费「人工 > 算法 > 原值」；下一批 B06。**B04 验收通过**：本地 18/18 套件、0 warning、264 项用例 + CI run `49244304664` 三车道全 success；**B04 本地门禁通过**：18/18 套件、0 warning、264 项用例（243 → 264），新增 `kf_dependency` 21 项；DAG 准入（confirmed 或高可信规则，pending 自动关系一律不算）、方向归一（follow_up 取反）、Kahn 拓扑排序 + 最长路径分层、环检测与建议排除边、环下游 `blockedByCycle`、孤立/多前置统计、修复入口「先取消确认再排除」、分层只读可视化；无 schema 变更（v8 不变）；下一批 B05。**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
+- 最近一次测试结果：本地全量门禁 → **22/22 套件全过、0 warning**（B08 后 327 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近更新日期：2026-12-14（**B08 本地门禁通过**：22/22 套件、0 warning、327 项用例（313 → 327，新增 `kf_adaptive` 14 项）；自适应计划 `b08-adaptive-v1`——保留 completed/locked（不动日期、占预算）、到期复习优先且排不下时硬排并标记超载、新学按「重要性↓ 掌握度↑ 时长↑」、前置必须已完成/已掌握/更早日期、掌握 ≥0.85 跳过、循环依赖节点阻塞并提示先修复；重排前有差异预览（新增/移除/改期/保留计数），应用单事务并写 `plan_revisions`（schema v12，历史只增不减）；二次应用幂等；**未做学习效果评估**；下一批 B09。**B07 本地门禁通过**：21/21 套件、0 warning、313 项用例（298 → 313，新增 `kf_mastery` 15 项）；掌握度 `b07-mastery-v1`——贝叶斯收缩正确率 0.55 + 近期表现 0.30 + 复习质量 0.15，60 天未活动按 21 天半衰期衰减回先验；**答题 <3 一律 uncertain，复习次数不替代答题证据**（记忆调度 ≠ 理解）；schema v11 `knowledge_mastery`（结论 + 当时证据计数 + 分量 JSON）；薄弱项按分数升序供 B08；**未做预测效度评估**；下一批 B08。**B06 本地门禁通过**：20/20 套件、0 warning、298 项用例（280 → 298，新增 `kf_review` 18 项）；SM-2 `b06-sm2-v1`——首次 1 天/第二次 6 天/之后 round(间隔×EF)，失败归零间隔并累计 lapses 但 EF 仍按下调公式（下限 1.3），间隔上限 365，日期按日历（闰日/跨月有测试）；流水 `review_records` 与当前状态 `review_states`（schema v10）同事务写入；到期队列只含已确认且真到期项、按逾期与重要性排序；`enroll` 幂等建初始状态；**未做复习效果评估**（无真实遗忘曲线数据）；下一批 B07。**B05 本地门禁通过**：19/19 套件、0 warning、280 项用例（264 → 280，新增 `kf_effort` 16 项）；难度/估时 `b05-effort-v1`——6 个可数特征（文本量对数压缩/关键词/证据/前置/子节点/题目）加权评分，难度 5 档、分钟线性单调，权重可配置且归一化（全 0 退回默认）；数据缺口（正文<80 字、无证据、无关键词）直接压低 confidence 并列出原因，**未做估时准确率评估**（无真实时长金标准）；schema v9 `knowledge_effort_estimates`（算法列与 user_* 分列，重跑只刷算法列）；排课经 COALESCE 消费「人工 > 算法 > 原值」；下一批 B06。**B04 验收通过**：本地 18/18 套件、0 warning、264 项用例 + CI run `49244304664` 三车道全 success；**B04 本地门禁通过**：18/18 套件、0 warning、264 项用例（243 → 264），新增 `kf_dependency` 21 项；DAG 准入（confirmed 或高可信规则，pending 自动关系一律不算）、方向归一（follow_up 取反）、Kahn 拓扑排序 + 最长路径分层、环检测与建议排除边、环下游 `blockedByCycle`、孤立/多前置统计、修复入口「先取消确认再排除」、分层只读可视化；无 schema 变更（v8 不变）；下一批 B05。**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
 
 ### 当前批次详细记录
 
@@ -204,6 +204,8 @@
 | D47 | （2026-12-14 B06 SM-2 口径）① 只有**已确认**知识点进入复习调度；候选/归档拒绝（InvalidArgument），未登记状态允许「今天首次复习」从 EF 2.5 开始，不静默跳过。② 失败（q<3）归零间隔并 lapses+1，但 **EF 仍按公式更新**（长期难度 ≠ 本次间隔），EF 下限 1.3、间隔上限 365。③ 日期由调用方传入，按日历加法（闰日/跨月有测试），不读系统时间；时间戳统一 UTC。④ 流水 `review_records` 与状态 `review_states` **同一事务**；`preview` 不得落库。⑤ 到期队列只含真到期项并如实给 overdueDays，排序逾期久→重要性；空就空，不凑数。⑥ 掌握度不在本批判断（B07 单独建模）。原因=间隔调度若与历史记录不一致就无法解释「为什么今天复习它」；影响=schema v10、5 个新源文件、`kf_review` 18 项；验证=本地 298 项用例、20/20 套件、0 warning
 
 | D48 | （2026-12-14 B07 掌握度口径）① 只算已确认未合并知识点；证据只来自真实流水（答题/复习/学习），不引入自评「我感觉会了」。② **uncertain 只看答题证据**（<3 次一律证据不足），复习次数再多也不翻案；解释必须写明「复习次数不能替代答题证据」——记忆调度（B06）与理解评估（B07）不得混淆。③ 贝叶斯收缩（prior 0.5、权重 2.0）+ 近期表现 30% + 复习质量 15%；>60 天未活动按 21 天半衰期衰减回先验，避免旧高分永久挂账。④ 置信度以答题为主（0.80/0.12/0.08），答题不足封顶 0.6。⑤ 结论与「当时证据计数+分量」一起持久化，重算幂等；薄弱项 = 非不确定且 <0.55，升序输出供 B08。原因=掌握度会驱动计划与图表，必须先说清证据强度，不能用复习次数冒充理解；影响=Domain/Infra/Application 6 个新源文件、schema v11、`kf_mastery` 15 项；验证=本地 313 项用例、21/21 套件、0 warning
+
+| D49 | （2026-12-14 B08 自适应计划口径）① **completed 与 locked 任务永不删除/改期**，并占用当日预算；历史表（review/study/plan_revisions）只增不改。② 依赖沿用 B04 准入（confirmed 或规则≥0.60），前置必须已完成/已掌握/更早日期；循环依赖节点不排并提示先修复，不静默忽略。③ 到期复习优先，预算不足时**硬排并标记超载**，不丢复习；新学排不下如实计 `unscheduledNew`，前置不满足计 `blockedByDependency`。④ 掌握度非不确定且 ≥0.85 跳过新学；排序重要性↓→掌握度↑→时长↑→id↑，保证确定性。⑤ `preview` 不落库，`apply` 单事务删未完成未锁定→写任务→写 `plan_revisions`；预览与应用计数必须一致。⑥ 只对 active 计划重排。原因=重排会动用户已投入的学习记录，必须先预览、可追溯、不可静默丢任务；影响=schema v12、3 个新源文件 + PlanRepository 扩展、`kf_adaptive` 14 项；验证=本地 327 项用例、22/22 套件、0 warning
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -828,6 +830,29 @@
 - 未完成项：预测效度/校准评估（缺后续测验成绩金标准）；题目难度未入公式；未区分猜对；非 IRT/BKT 模型；掌握度界面与热力图属 B10
 - 已知风险：① 答题全部来自同一知识点映射，题目映射错误会直接污染掌握度；② 「最近 5 次」对题量少的点几乎等于全部历史，近期优势减弱；③ 衰减参数（60/21 天）是经验值，未按真实复习周期校准
 - 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B08）
+- 用户确认情况：**D37 长期授权**
+
+### [B08] 自适应计划 V2（前置约束、薄弱项优先、容量重排、保留已完成任务）
+
+- 完成日期：2026-12-14
+- 状态：**本地门禁通过，等待 CI 三车道**（22/22 套件、0 warning、327 项用例）
+- 实际交付：
+  - **保留**：completed 与 locked 任务原日期不动、占当日预算；不删除任何历史（`review_records`/`study_records`/`plan_revisions`）。
+  - **依赖**：复用 B04 `DependencyGraphBuilder` 的边（只含 confirmed 或规则 ≥0.60），前置必须已完成、已掌握或排在更早日期；循环依赖节点不排并计入 `blockedByCycle`，摘要提示先修复。
+  - **复习优先**：到期复习按到期日→重要性排序；按复习预算找日期；排不下则**硬排并标记超载**（不静默丢复习）。
+  - **新学排序**：重要性降序 → 掌握度升序 → 时长升序 → id 升序；掌握度非不确定且 ≥0.85 跳过（`skippedMastered`）。
+  - **容量**：每日新学预算 = `dailyMinutes×(1−reviewRatio) − 已占用`；`maxNewPerDay` 取计划配置与选项较严者；排不下计入 `unscheduledNew`，前置不满足计入 `blockedByDependency`。
+  - **差异预览**：`PlanDiff` 含 added/removed/moved/keptCompleted/keptLocked/unchanged、新增与复习分钟、超载日期、中文摘要；`preview` 不写库。
+  - **应用与历史**：单事务「删除未完成且未锁定 → 写入新任务 → 写 `plan_revisions`」；`listRevisions` 按时间倒序；二次 apply 幂等且历史累加。
+- 新增文件：`src/Domain/AdaptivePlan.h`、`src/Infrastructure/AdaptivePlanBuilder.{h,cpp}`、`src/Application/AdaptivePlanService.{h,cpp}`、`src/tests/test_adaptive.cpp`、`docs/B08_ADAPTIVE_PLAN.md`
+- 修改文件：`src/Infrastructure/PlanRepository.{h,cpp}`（applyAdaptive/listRevisions）、`src/Infrastructure/Database.cpp/.h`（v12 迁移）、`src/Infrastructure/DataQualityAudit.cpp`（表计数 + 孤儿检查）、`CMakeLists.txt`、全部测试 schema 断言 11→12、`README.md`（**主页精简**）、`docs/TEST_AUTOMATION.md`、`PROJECT_PLAN.md`
+- 数据库迁移：**v12**——`plan_revisions`（计划外键 CASCADE、差异计数、摘要、算法版本、时间；`(plan_id, created_at)` 索引）
+- 接口变化：`domain::AdaptiveKnowledge/PlanChange/PlanDiff/AdaptivePlanOptions/AdaptivePlanInput/AdaptivePlanResult/PlanRevision`；`infra::AdaptivePlanBuilder::{build,describeDiff}`；`PlanRepository::{applyAdaptive,listRevisions}`；`application::AdaptivePlanService::{preview,apply,listRevisions}`
+- 构建命令与结果：`cd K:/KnowledgeFlow && QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-fix05 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **22/22 套件全过、0 failed**；**327 项**用例（313 → 327，新增 `kf_adaptive` 14 项）
+- 未完成项：学习效果评估（缺对照数据）；跨主题前置（C00/C04）；用户空闲时段/日历集成；重排回滚（只留历史摘要，不做版本回退）；自适应界面（计划页仍是占位页）
+- 已知风险：① 依赖来自 B03/B04，漏检前置会让重排把「后续」排早；② 复习硬排可能让某天明显超载（有标记但不阻断）；③ 掌握度是启发式，0.85 阈值一刀切；④ 二次重排以当前任务为新基线，用户手改后的意图只能通过锁定表达
+- 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B09）
 - 用户确认情况：**D37 长期授权**
 
 ## 8. 进入下一批次的规则

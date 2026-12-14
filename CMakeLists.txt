@@ -48,6 +48,7 @@ add_library(kf_core STATIC
     src/Domain/Effort.h
     src/Domain/Review.h
     src/Domain/Mastery.h
+    src/Domain/AdaptivePlan.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -83,6 +84,8 @@ add_library(kf_core STATIC
     src/Application/ReviewService.cpp
     src/Application/MasteryService.h
     src/Application/MasteryService.cpp
+    src/Application/AdaptivePlanService.h
+    src/Application/AdaptivePlanService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -123,6 +126,8 @@ add_library(kf_core STATIC
     src/Infrastructure/MasteryCalculator.cpp
     src/Infrastructure/MasteryRepository.h
     src/Infrastructure/MasteryRepository.cpp
+    src/Infrastructure/AdaptivePlanBuilder.h
+    src/Infrastructure/AdaptivePlanBuilder.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -431,3 +436,13 @@ add_executable(kf_mastery_tests
 target_link_libraries(kf_mastery_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_mastery COMMAND kf_mastery_tests)
+
+# ---------------------------------------------------------------
+# kf_adaptive_tests：B08 自适应计划 V2（依赖 / 掌握度 / 复习 / 预算 / 差异预览）
+# ---------------------------------------------------------------
+add_executable(kf_adaptive_tests
+    src/tests/test_adaptive.cpp
+)
+target_link_libraries(kf_adaptive_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_adaptive COMMAND kf_adaptive_tests)

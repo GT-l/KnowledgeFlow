@@ -77,7 +77,7 @@ void TestPlan::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/plan-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 11);
+    QCOMPARE(m_db->schemaVersion(), 12);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);
     m_service = std::make_unique<application::StudyPlanService>(*m_db);

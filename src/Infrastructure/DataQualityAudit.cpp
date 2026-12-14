@@ -102,7 +102,9 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                  // B06：SM-2 复习状态（一个知识点一行）。
                                  QStringLiteral("review_states"),
                                  // B07：掌握度快照（分数与证据计数一起存）。
-                                 QStringLiteral("knowledge_mastery")})
+                                 QStringLiteral("knowledge_mastery"),
+                                 // B08：计划重排历史。
+                                 QStringLiteral("plan_revisions")})
     {
         countTable(connection, table, out, &ok);
     }
@@ -169,6 +171,12 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                 QStringLiteral("SELECT COUNT(*) FROM relation_evidence e "
                                "WHERE e.segment_id IS NOT NULL AND e.segment_id NOT IN "
                                "(SELECT id FROM resource_segments)"),
+                out, &ok);
+
+    // B08：重排历史的计划外键。
+    countOrphan(connection, QStringLiteral("planRevisions.plan"),
+                QStringLiteral("SELECT COUNT(*) FROM plan_revisions r "
+                               "WHERE r.plan_id NOT IN (SELECT id FROM study_plans)"),
                 out, &ok);
 
     // B07：掌握度行的知识点外键。

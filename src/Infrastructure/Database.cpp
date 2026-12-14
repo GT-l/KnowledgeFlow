@@ -486,6 +486,26 @@ const char *const kMigrationV11[] = {
         ON knowledge_mastery(subject_id, score))",
 };
 
+// ---- v12 迁移（B08 批次）：计划重排历史 ----
+// 「重排前后提供差异预览」需要留痕：只改 daily_tasks 会让用户无法回答
+// 「上次重排到底动了什么」。本表记录每次 apply 的差异摘要与保留计数。
+const char *const kMigrationV12[] = {
+    R"(CREATE TABLE IF NOT EXISTS plan_revisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        plan_id INTEGER NOT NULL REFERENCES study_plans(id) ON DELETE CASCADE,
+        added INTEGER NOT NULL DEFAULT 0,
+        removed INTEGER NOT NULL DEFAULT 0,
+        moved INTEGER NOT NULL DEFAULT 0,
+        kept_completed INTEGER NOT NULL DEFAULT 0,
+        kept_locked INTEGER NOT NULL DEFAULT 0,
+        summary TEXT NOT NULL DEFAULT '',
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE INDEX IF NOT EXISTS idx_previsions_plan
+        ON plan_revisions(plan_id, created_at))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -926,6 +946,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 11;
+    }
+    if (current < 12)
+    {
+        const AppError err = runMigration(db, 12, kMigrationV12,
+                                          sizeof(kMigrationV12) / sizeof(kMigrationV12[0]));
+        if (!err.isOk())
+            return err;
+        current = 12;
     }
     return AppError::ok();
 }

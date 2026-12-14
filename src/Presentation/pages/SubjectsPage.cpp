@@ -44,7 +44,9 @@ SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent
     m_pauseResumeBtn = new QPushButton(QStringLiteral("暂停"), this);
     m_archiveBtn = new QPushButton(QStringLiteral("归档"), this);
     m_deleteBtn = new QPushButton(QStringLiteral("删除"), this);
-    for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+    m_currentBtn = new QPushButton(QStringLiteral("设为当前主题"), this);
+    m_currentBtn->setObjectName(QStringLiteral("subjectsSetCurrentButton"));
+    for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn, m_currentBtn})
         b->setEnabled(false); // 无选中时禁用（真实行为，不摆样子）
 
     btnRow->addWidget(m_createBtn);
@@ -52,8 +54,13 @@ SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent
     btnRow->addWidget(m_pauseResumeBtn);
     btnRow->addWidget(m_archiveBtn);
     btnRow->addWidget(m_deleteBtn);
+    btnRow->addWidget(m_currentBtn);
     btnRow->addStretch(1);
     lay->addLayout(btnRow);
+
+    m_currentLabel = new QLabel(this);
+    m_currentLabel->setObjectName(QStringLiteral("subjectsCurrentLabel"));
+    lay->addWidget(m_currentLabel);
 
     m_errorLabel = new QLabel(this);
     m_errorLabel->setObjectName(QStringLiteral("hint"));
@@ -67,9 +74,11 @@ SubjectsPage::SubjectsPage(application::SubjectService *service, QWidget *parent
     connect(m_pauseResumeBtn, &QPushButton::clicked, this, &SubjectsPage::onPauseResumeClicked);
     connect(m_archiveBtn, &QPushButton::clicked, this, &SubjectsPage::onArchiveClicked);
     connect(m_deleteBtn, &QPushButton::clicked, this, &SubjectsPage::onDeleteClicked);
+    connect(m_currentBtn, &QPushButton::clicked, this, &SubjectsPage::onSetCurrentClicked);
     connect(m_list, &QListWidget::itemSelectionChanged, this, [this] {
         const bool hasSel = !m_list->selectedItems().isEmpty() && m_service != nullptr;
-        for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+        for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn,
+                               m_currentBtn})
             b->setEnabled(hasSel);
         if (hasSel)
         {
@@ -97,8 +106,10 @@ void SubjectsPage::refresh()
     {
         // FIX-04 F-26：数据层不可用时给出持续可见的原因并禁用操作，不让按钮无声失效。
         m_list->clear();
-        for (QPushButton *b : {m_createBtn, m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+        for (QPushButton *b : {m_createBtn, m_editBtn, m_pauseResumeBtn, m_archiveBtn,
+                               m_deleteBtn, m_currentBtn})
             b->setEnabled(false);
+        m_currentLabel->setText(QStringLiteral("当前主题：不可用（本地数据库未打开）"));
         showError(QStringLiteral("数据不可用：本地数据库未打开，无法读取学习主题。"));
         return;
     }
@@ -108,22 +119,51 @@ void SubjectsPage::refresh()
     {
         // 刷新失败不得保留过期行号映射（F-28）：先清空再报错。
         m_list->clear();
-        for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn})
+        for (QPushButton *b : {m_editBtn, m_pauseResumeBtn, m_archiveBtn, m_deleteBtn,
+                               m_currentBtn})
             b->setEnabled(false);
         showError(err.userMessage());
         return;
     }
+    qint64 currentId = 0;
+    m_service->currentSubject(&currentId); // 读失败时保持 0：只影响标记，不阻断列表
+
     m_list->clear();
+    QString currentName;
     for (const domain::Subject &s : subjects)
     {
         // FIX-04 F-28：主题 id 随列表项一起保存，选中时直接读取，
         // 不再「用行号回头查一遍列表」（排序变化会删错主题，且不可逆）。
+        const bool isCurrent = s.id == currentId;
+        if (isCurrent)
+            currentName = s.name;
         auto *item = new QListWidgetItem(
-            QStringLiteral("%1  ·  %2").arg(s.name, domain::subjectStatusToString(s.status)),
+            QStringLiteral("%1%2  ·  %3")
+                .arg(isCurrent ? QStringLiteral("★ ") : QString(),
+                     s.name, domain::subjectStatusToString(s.status)),
             m_list);
         item->setData(Qt::UserRole, s.id);
     }
+    m_currentLabel->setText(currentId > 0
+                                 ? QStringLiteral("当前主题：%1").arg(currentName)
+                                 : QStringLiteral("当前主题：尚未设置（选中主题后点「设为当前主题」）"));
     m_errorLabel->hide();
+}
+
+void SubjectsPage::onSetCurrentClicked()
+{
+    bool ok = false;
+    const qint64 id = selectedSubjectId(&ok);
+    if (!ok || !m_service)
+        return;
+    const domain::AppError err = m_service->setCurrentSubject(id);
+    if (!err.isOk())
+    {
+        showError(QStringLiteral("设置当前主题失败：%1").arg(err.userMessage()));
+        return;
+    }
+    refresh();
+    emit dataChanged();
 }
 
 void SubjectsPage::openCreateDialog()

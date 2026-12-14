@@ -1,4 +1,5 @@
 #include "Application/ReviewService.h"
+#include "Application/SubjectGuard.h"
 
 #include "Infrastructure/Sm2Scheduler.h"
 
@@ -8,7 +9,8 @@ namespace application
 {
 
 ReviewService::ReviewService(infra::Database &db)
-    : m_repo(db)
+    : m_db(db)
+    , m_repo(db)
     , m_knowledge(db)
 {
 }
@@ -73,6 +75,12 @@ domain::AppError ReviewService::preview(qint64 knowledgeId, int quality, const Q
 domain::AppError ReviewService::grade(qint64 knowledgeId, int quality, const QDate &reviewDate,
                                      domain::Sm2Outcome *out)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, knowledgeId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::ReviewState state;
     const domain::AppError err = loadOrCreateState(knowledgeId, reviewDate, &state);
     if (!err.isOk())
@@ -122,6 +130,12 @@ domain::AppError ReviewService::stats(qint64 subjectId, const QDate &date,
 
 domain::AppError ReviewService::enroll(qint64 subjectId, const QDate &dueDate, int *created)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (subjectId <= 0)
     {
         return domain::AppError(domain::ErrorCode::InvalidArgument,

@@ -1,4 +1,5 @@
 #include "Application/ClassificationService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QHash>
 
@@ -43,6 +44,12 @@ domain::AppError ClassificationService::detect(
     qint64 subjectId, const domain::ClassificationOptions &options,
     domain::ClassificationResult *out, int *newCount)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (!out)
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                 QStringLiteral("output result must not be null"));
@@ -276,6 +283,12 @@ domain::AppError ClassificationService::list(
 
 domain::AppError ClassificationService::reject(qint64 suggestionId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSuggestion(m_db, suggestionId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::ClassificationSuggestion item;
     const domain::AppError found = m_repo.find(suggestionId, &item);
     if (!found.isOk())
@@ -291,6 +304,12 @@ domain::AppError ClassificationService::reject(qint64 suggestionId)
 
 domain::AppError ClassificationService::accept(qint64 suggestionId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSuggestion(m_db, suggestionId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::ClassificationSuggestion item;
     const domain::AppError found = m_repo.find(suggestionId, &item);
     if (!found.isOk())

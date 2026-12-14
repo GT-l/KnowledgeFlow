@@ -21,8 +21,52 @@ constexpr int kMaxDescriptionLength = 500;
 } // namespace
 
 SubjectService::SubjectService(infra::Database &db)
-    : m_repo(db)
+    : m_db(db), m_repo(db), m_access(db)
 {
+}
+
+QString SubjectService::currentSubjectKey()
+{
+    return QStringLiteral("app.current_subject_id");
+}
+
+AppError SubjectService::currentSubject(qint64 *out)
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("currentSubject: out is null"));
+    *out = 0;
+    QString value;
+    const AppError err = m_access.setting(currentSubjectKey(), &value);
+    if (err.code() == ErrorCode::NotFound)
+        return AppError::ok(); // 从未设置：不是错误
+    if (!err.isOk())
+        return err;
+
+    bool ok = false;
+    const qint64 id = value.toLongLong(&ok);
+    if (!ok || id <= 0)
+        return AppError::ok();
+
+    // 主题被删除后旧 id 会悬空：这里按「不存在」回落，而不是报数据库错误。
+    domain::Subject subject;
+    const AppError found = m_repo.findById(id, &subject);
+    if (found.code() == ErrorCode::NotFound)
+        return AppError::ok();
+    if (!found.isOk())
+        return found;
+    *out = id;
+    return AppError::ok();
+}
+
+AppError SubjectService::setCurrentSubject(qint64 subjectId)
+{
+    if (subjectId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("setCurrentSubject: invalid id"));
+    domain::Subject subject;
+    const AppError found = m_repo.findById(subjectId, &subject);
+    if (!found.isOk())
+        return found;
+    return m_access.setSetting(currentSubjectKey(), QString::number(subjectId));
 }
 
 AppError SubjectService::validate(const QString &name, qint64 excludeId)

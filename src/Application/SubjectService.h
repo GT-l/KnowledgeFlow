@@ -3,6 +3,8 @@
 #include <QList>
 #include "Domain/AppError.h"
 #include "Domain/Subject.h"
+#include "Infrastructure/Database.h"
+#include "Infrastructure/SubjectAccess.h"
 #include "Infrastructure/SubjectRepository.h"
 
 namespace kf
@@ -49,10 +51,22 @@ public:
     /// 删除影响评估（资源数、知识点数），供删除确认对话框展示。
     domain::AppError deletionImpact(qint64 id, int *resourceCount, int *knowledgeCount);
 
+    // ---- C00：当前主题（跨会话持久化，存 user_settings） ----
+
+    /// 当前主题 id；从未设置或主题已被删除时返回 0（调用方据此回落到第一个可用主题）。
+    domain::AppError currentSubject(qint64 *out);
+
+    /// 切换当前主题：主题必须存在；删除当前主题后本设置自动失效。
+    domain::AppError setCurrentSubject(qint64 subjectId);
+
+    static QString currentSubjectKey();
+
 private:
     domain::AppError validate(const QString &name, qint64 excludeId);
 
+    infra::Database &m_db;
     infra::SubjectRepository m_repo;
+    infra::SubjectAccess m_access;
 };
 
 } // namespace application

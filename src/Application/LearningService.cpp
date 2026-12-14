@@ -1,4 +1,5 @@
 #include "LearningService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QDate>
 #include <QSqlDatabase>
@@ -15,6 +16,12 @@ LearningService::LearningService(infra::Database &db)
 
 domain::AppError LearningService::startTask(qint64 taskId, qint64 *outRecordId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableTask(m_db, taskId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     // 1. 取任务（存在性检查）
     domain::DailyTask task;
     domain::AppError err = m_planRepo.findTask(taskId, &task);
@@ -53,6 +60,12 @@ domain::AppError LearningService::startTask(qint64 taskId, qint64 *outRecordId)
 domain::AppError LearningService::completeTask(qint64 taskId, int durationSeconds,
                                                 const QString &note)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableTask(m_db, taskId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     // 取任务关联的未完成 record
     QList<domain::StudyRecord> records;
     domain::AppError err = m_recordRepo.listByTask(taskId, &records);
@@ -92,6 +105,12 @@ domain::AppError LearningService::completeTask(qint64 taskId, int durationSecond
 
 domain::AppError LearningService::abandonTask(qint64 taskId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableTask(m_db, taskId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     // 1. 先读取任务状态：已完成的任务不得回退，也不得删除学习记录。
     domain::DailyTask task;
     domain::AppError err = m_planRepo.findTask(taskId, &task);

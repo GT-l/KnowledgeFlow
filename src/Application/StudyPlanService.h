@@ -47,6 +47,8 @@ public:
     domain::AppError cancelPlan(qint64 planId);
 
 private:
+    /// C00：仅用于归档主题只读门禁（见 SubjectGuard.h）。
+    infra::Database &m_db;
     /// FIX-05 F-40：只做排课计算，不碰数据库。
     /// 先算后写，才有可能把「创建计划行 + 写任务」放进同一个事务。
     domain::AppError computeTasks(qint64 planId, const domain::PlanConfig &config,

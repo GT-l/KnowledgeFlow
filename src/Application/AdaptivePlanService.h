@@ -38,6 +38,8 @@ public:
     domain::AppError listRevisions(qint64 planId, QList<domain::PlanRevision> *out);
 
 private:
+    /// C00：仅用于归档主题只读门禁（见 SubjectGuard.h）。
+    infra::Database &m_db;
     domain::AppError buildInput(qint64 planId, domain::AdaptivePlanInput *out,
                                 domain::StudyPlan *plan);
 

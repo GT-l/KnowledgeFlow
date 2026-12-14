@@ -52,6 +52,7 @@ add_library(kf_core STATIC
     src/Domain/QuizComposition.h
     src/Domain/Analysis.h
     src/Domain/Pacing.h
+    src/Domain/CrossSubject.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -95,6 +96,9 @@ add_library(kf_core STATIC
     src/Application/AnalysisService.cpp
     src/Application/PacingService.h
     src/Application/PacingService.cpp
+    src/Application/SubjectGuard.h
+    src/Application/CrossSubjectService.h
+    src/Application/CrossSubjectService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -149,6 +153,8 @@ add_library(kf_core STATIC
     src/Infrastructure/PacingEvaluator.cpp
     src/Infrastructure/PacingRepository.h
     src/Infrastructure/PacingRepository.cpp
+    src/Infrastructure/SubjectAccess.h
+    src/Infrastructure/SubjectAccess.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -521,3 +527,13 @@ add_executable(kf_pacing_tests
 target_link_libraries(kf_pacing_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 
 add_test(NAME kf_pacing COMMAND kf_pacing_tests)
+
+# ---------------------------------------------------------------
+# kf_multi_tests：C00 多主题与数据隔离（隔离 / 受控跨主题引用 / 归档只读 / 当前主题）
+# ---------------------------------------------------------------
+add_executable(kf_multi_tests
+    src/tests/test_multi.cpp
+)
+target_link_libraries(kf_multi_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_multi COMMAND kf_multi_tests)

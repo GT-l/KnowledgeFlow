@@ -1,4 +1,5 @@
 #include "Application/AdaptivePlanService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QHash>
 #include <QSet>
@@ -12,7 +13,8 @@ namespace application
 {
 
 AdaptivePlanService::AdaptivePlanService(infra::Database &db)
-    : m_plans(db)
+    : m_db(db)
+    , m_plans(db)
     , m_mastery(db)
     , m_reviews(db)
     , m_relations(db)
@@ -146,6 +148,12 @@ domain::AppError AdaptivePlanService::apply(qint64 planId,
                                             domain::AdaptivePlanResult *out,
                                             qint64 *revisionId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritablePlan(m_db, planId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (revisionId) *revisionId = 0;
     domain::AdaptivePlanInput input;
     domain::AppError err = buildInput(planId, &input, nullptr);

@@ -39,6 +39,8 @@ public:
     domain::AppError clearOverride(qint64 knowledgeId, domain::EffortEstimate *out = nullptr);
 
 private:
+    /// C00：仅用于归档主题只读门禁（见 SubjectGuard.h）。
+    infra::Database &m_db;
     infra::EffortRepository m_repo;
     infra::SubjectRepository m_subjects;
 };

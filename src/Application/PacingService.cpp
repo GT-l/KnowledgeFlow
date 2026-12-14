@@ -1,4 +1,5 @@
 #include "Application/PacingService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QHash>
 #include <QSqlError>
@@ -107,6 +108,12 @@ domain::AppError PacingService::preview(qint64 subjectId, const QDate &today,
 domain::AppError PacingService::assess(qint64 subjectId, const QDate &today,
                                       domain::PacingAssessment *out)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     return run(subjectId, today, true, out);
 }
 
@@ -204,6 +211,12 @@ domain::AppError PacingService::applyDailyMinutes(qint64 planId,
                                                   const domain::PacingAssessment &assessment,
                                                   int *outMinutes)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritablePlan(m_db, planId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (outMinutes)
         *outMinutes = 0;
     if (planId <= 0)

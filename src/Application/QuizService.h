@@ -48,6 +48,8 @@ public:
                                  domain::QuizSession *out);
 
 private:
+    /// C00：仅用于归档主题只读门禁（见 SubjectGuard.h）。
+    infra::Database &m_db;
     /// 按 answerData 的 JSON 契约评分（契约见 Domain/Question.h）。
     /// 解析失败 → ParseError；用户作答格式非法 → InvalidArgument；
     /// 任何数据/输入异常都必须返回错误，**不得**退化成「判错」。

@@ -50,9 +50,10 @@ public:
     domain::AppError withdraw(qint64 relationId);
 
 private:
-    // 说明：本类不直接取连接（事务与 SQL 全部经 Repository / KnowledgeService 完成），
-    // 因此刻意不持有 Database& 成员——Apple clang 的 -Wunused-private-field 会把它
-    // 当成 0-warning 门禁的失败项（同 SubjectService F-46 的历史教训）。
+    /// C00：仅用于归档主题只读门禁（见 SubjectGuard.h）。
+    infra::Database &m_db;
+    // 说明：本类不直接取连接（事务与 SQL 全部经 Repository / KnowledgeService 完成）；
+    // `m_db` 只服务于 C00 的归档只读门禁（SubjectGuard），不参与任何 SQL。
     infra::KnowledgeRepository m_knowledge;
     infra::ResourceRepository m_resources;
     infra::RelationRepository m_repo;

@@ -1,4 +1,5 @@
 #include "Application/RelationService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QHash>
 
@@ -10,7 +11,8 @@ namespace application
 {
 
 RelationService::RelationService(infra::Database &db)
-    : m_knowledge(db)
+    : m_db(db)
+    , m_knowledge(db)
     , m_resources(db)
     , m_repo(db)
     , m_extractor()
@@ -21,6 +23,12 @@ domain::AppError RelationService::detect(
     qint64 subjectId, const domain::RelationOptions &options,
     domain::RelationResult *out, int *newCount)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (!out)
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                 QStringLiteral("output result must not be null"));
@@ -94,6 +102,12 @@ domain::AppError RelationService::listEvidence(
 
 domain::AppError RelationService::accept(qint64 relationId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableRelation(m_db, relationId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::KnowledgeRelation relation;
     const domain::AppError found = m_repo.find(relationId, &relation);
     if (!found.isOk())
@@ -111,6 +125,12 @@ domain::AppError RelationService::accept(qint64 relationId)
 
 domain::AppError RelationService::reject(qint64 relationId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableRelation(m_db, relationId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::KnowledgeRelation relation;
     const domain::AppError found = m_repo.find(relationId, &relation);
     if (!found.isOk())
@@ -128,6 +148,12 @@ domain::AppError RelationService::reject(qint64 relationId)
 
 domain::AppError RelationService::withdraw(qint64 relationId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableRelation(m_db, relationId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::KnowledgeRelation relation;
     const domain::AppError found = m_repo.find(relationId, &relation);
     if (!found.isOk())

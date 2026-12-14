@@ -1,4 +1,5 @@
 #include "StudyPlanService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QDate>
 #include <QSet>
@@ -10,13 +11,19 @@ namespace kf
 namespace application
 {
 
-StudyPlanService::StudyPlanService(infra::Database &db) : m_repo(db)
+StudyPlanService::StudyPlanService(infra::Database &db) : m_db(db), m_repo(db)
 {
 }
 
 domain::AppError StudyPlanService::generate(const domain::PlanConfig &config,
                                              domain::PlanGenerationResult *out)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, config.subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (out) *out = domain::PlanGenerationResult();
 
     // 1. 校验输入
@@ -89,6 +96,12 @@ domain::AppError StudyPlanService::generate(const domain::PlanConfig &config,
 domain::AppError StudyPlanService::regenerate(qint64 planId,
                                                domain::PlanGenerationResult *out)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritablePlan(m_db, planId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (out) *out = domain::PlanGenerationResult();
 
     // 1. 取既有计划
@@ -191,11 +204,23 @@ domain::AppError StudyPlanService::listTodayTasks(qint64 planId,
 
 domain::AppError StudyPlanService::completeTask(qint64 taskId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableTask(m_db, taskId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     return m_repo.updateTaskStatus(taskId, domain::TaskStatus::Completed);
 }
 
 domain::AppError StudyPlanService::cancelPlan(qint64 planId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritablePlan(m_db, planId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     return m_repo.updatePlanStatus(planId, domain::PlanStatus::Cancelled);
 }
 

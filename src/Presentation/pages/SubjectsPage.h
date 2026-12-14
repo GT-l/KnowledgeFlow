@@ -45,6 +45,7 @@ private slots:
     void onPauseResumeClicked();
     void onArchiveClicked();
     void onDeleteClicked();
+    void onSetCurrentClicked();
 
 private:
     qint64 selectedSubjectId(bool *ok) const;
@@ -57,6 +58,8 @@ private:
     QPushButton *m_pauseResumeBtn = nullptr;
     QPushButton *m_archiveBtn = nullptr;
     QPushButton *m_deleteBtn = nullptr;
+    QPushButton *m_currentBtn = nullptr;
+    QLabel *m_currentLabel = nullptr;
     QLabel *m_errorLabel = nullptr;
 };
 

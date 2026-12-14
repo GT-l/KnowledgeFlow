@@ -47,6 +47,8 @@ public:
     domain::AppError enroll(qint64 subjectId, const QDate &dueDate, int *created);
 
 private:
+    /// C00：仅用于归档主题只读门禁（见 SubjectGuard.h）。
+    infra::Database &m_db;
     domain::AppError loadOrCreateState(qint64 knowledgeId, const QDate &reviewDate,
                                        domain::ReviewState *out);
 

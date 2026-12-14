@@ -1,4 +1,5 @@
 #include "QuizService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -101,12 +102,18 @@ domain::AppError invalidAnswer(const QString &detail)
 
 } // namespace
 
-QuizService::QuizService(infra::Database &db) : m_repo(db)
+QuizService::QuizService(infra::Database &db) : m_db(db), m_repo(db)
 {
 }
 
 domain::AppError QuizService::createQuestion(const domain::Question &q, qint64 *outId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, q.subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     // FIX-03 F-16：业务层显式校验必填字段，空值返回 InvalidArgument，
     // 不让空串触发 SQLite NOT NULL 错误（数据库故障 ≠ 参数校验错误）。
     if (q.content.isEmpty() || q.answerData.isEmpty())
@@ -126,6 +133,12 @@ domain::AppError QuizService::findQuestion(qint64 id, domain::Question *out)
 
 domain::AppError QuizService::updateQuestion(qint64 id, const domain::Question &q)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableQuestion(m_db, id);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     // FIX-03 F-16：同 createQuestion，必填字段在业务层校验。
     if (q.content.isEmpty() || q.answerData.isEmpty())
         return domain::AppError(domain::ErrorCode::InvalidArgument,
@@ -139,6 +152,12 @@ domain::AppError QuizService::updateQuestion(qint64 id, const domain::Question &
 
 domain::AppError QuizService::deleteQuestion(qint64 id)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableQuestion(m_db, id);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     return m_repo.deleteQuestion(id);
 }
 
@@ -307,6 +326,12 @@ domain::AppError QuizService::submitAnswer(const QString &sessionId, qint64 ques
                                             int durationSeconds,
                                             domain::QuestionRecord *outRecord)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableQuestion(m_db, questionId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (sessionId.isEmpty())
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                  QStringLiteral("sessionId is required"));

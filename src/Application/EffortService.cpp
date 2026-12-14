@@ -1,4 +1,5 @@
 #include "Application/EffortService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QHash>
 
@@ -10,7 +11,8 @@ namespace application
 {
 
 EffortService::EffortService(infra::Database &db)
-    : m_repo(db)
+    : m_db(db)
+    , m_repo(db)
     , m_subjects(db)
 {
 }
@@ -19,6 +21,12 @@ domain::AppError EffortService::recompute(qint64 subjectId,
                                           const domain::EffortOptions &options,
                                           domain::EffortResult *out)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (subjectId <= 0)
     {
         return domain::AppError(domain::ErrorCode::InvalidArgument,
@@ -112,6 +120,12 @@ domain::AppError validateOverride(int difficulty, int minutes)
 domain::AppError EffortService::override(qint64 knowledgeId, int difficulty, int minutes,
                                          domain::EffortEstimate *out)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, knowledgeId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     const domain::AppError invalid = validateOverride(difficulty, minutes);
     if (!invalid.isOk())
         return invalid;
@@ -141,6 +155,12 @@ domain::AppError EffortService::override(qint64 knowledgeId, int difficulty, int
 
 domain::AppError EffortService::clearOverride(qint64 knowledgeId, domain::EffortEstimate *out)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, knowledgeId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::AppError err = m_repo.setOverride(knowledgeId, 0, 0);
     if (!err.isOk())
         return err;

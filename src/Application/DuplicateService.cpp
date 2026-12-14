@@ -1,4 +1,5 @@
 #include "DuplicateService.h"
+#include "Application/SubjectGuard.h"
 
 #include "Infrastructure/DuplicateDetector.h"
 
@@ -20,6 +21,12 @@ domain::AppError DuplicateService::detect(qint64 subjectId,
                                           QList<domain::DuplicateCandidate> *out,
                                           int *newCount)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     QList<domain::KnowledgeNode> nodes;
     const domain::AppError listed = m_knowledgeRepo.listNodes(subjectId, &nodes);
     if (!listed.isOk())
@@ -45,6 +52,12 @@ domain::AppError DuplicateService::list(qint64 subjectId, int statusFilter,
 
 domain::AppError DuplicateService::reject(qint64 candidateId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableDuplicate(m_db, candidateId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::DuplicateCandidate item;
     const domain::AppError found = m_duplicates.find(candidateId, &item);
     if (!found.isOk())
@@ -58,6 +71,12 @@ domain::AppError DuplicateService::reject(qint64 candidateId)
 
 domain::AppError DuplicateService::accept(qint64 candidateId, qint64 *mergedIntoId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableDuplicate(m_db, candidateId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::DuplicateCandidate item;
     const domain::AppError found = m_duplicates.find(candidateId, &item);
     if (!found.isOk())

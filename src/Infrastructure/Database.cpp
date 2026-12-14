@@ -555,6 +555,26 @@ const char *const kMigrationV14[] = {
         ON pacing_assessments(subject_id, created_at))",
 };
 
+// ---- v15 迁移（C00）：受控的跨主题引用 ----
+// 跨主题引用必须**显式记录**（谁引用谁、为什么），并且默认关闭：
+// 主题隔离是硬约束，引用是用户主动建立的关系，不能由算法悄悄产生。
+const char *const kMigrationV15[] = {
+    R"(CREATE TABLE IF NOT EXISTS cross_subject_refs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        from_subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        to_subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        knowledge_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        reason TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending','confirmed','rejected')),
+        created_at TEXT NOT NULL,
+        reviewed_at TEXT NOT NULL DEFAULT '',
+        CHECK (from_subject_id <> to_subject_id)))",
+    R"(CREATE UNIQUE INDEX IF NOT EXISTS idx_xref_triple
+        ON cross_subject_refs(from_subject_id, to_subject_id, knowledge_id))",
+    R"(CREATE INDEX IF NOT EXISTS idx_xref_to ON cross_subject_refs(to_subject_id, status))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1018,6 +1038,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 14;
+    }
+    if (current < 15)
+    {
+        const AppError err = runMigration(db, 15, kMigrationV15,
+                                          sizeof(kMigrationV15) / sizeof(kMigrationV15[0]));
+        if (!err.isOk())
+            return err;
+        current = 15;
     }
     return AppError::ok();
 }

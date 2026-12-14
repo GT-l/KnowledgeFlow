@@ -1,4 +1,5 @@
 #include "KnowledgeService.h"
+#include "Application/SubjectGuard.h"
 
 #include <QHash>
 #include <QSet>
@@ -48,6 +49,12 @@ domain::AppError KnowledgeService::create(qint64 subjectId, const QString &name,
                                           const QString &description,
                                           const QString &content, qint64 *outId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::KnowledgeDraft draft;
     draft.subjectId = subjectId;
     draft.name = name;
@@ -58,6 +65,12 @@ domain::AppError KnowledgeService::create(qint64 subjectId, const QString &name,
 
 domain::AppError KnowledgeService::create(const domain::KnowledgeDraft &draft, qint64 *outId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, draft.subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     if (outId)
         *outId = 0;
     const domain::AppError valid = validateName(draft.subjectId, draft.name, 0);
@@ -95,6 +108,12 @@ domain::AppError KnowledgeService::edit(qint64 id, const QString &name,
                                         const QString &content, int difficulty,
                                         int estimatedMinutes, int importance)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, id);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     domain::KnowledgeNode node;
     const domain::AppError found = m_repo.findNode(id, &node);
     if (!found.isOk())
@@ -129,16 +148,37 @@ domain::AppError KnowledgeService::edit(qint64 id, const QString &name,
 
 domain::AppError KnowledgeService::confirm(qint64 id)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, id);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     return m_repo.confirm(id);
 }
 
 domain::AppError KnowledgeService::archive(qint64 id)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, id);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     return m_repo.archive(id);
 }
 
 domain::AppError KnowledgeService::merge(qint64 sourceId, qint64 targetId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, sourceId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+        const domain::AppError kfGuard2 = guard::requireWritableKnowledge(m_db, targetId);
+        if (!kfGuard.isOk())
+            return kfGuard2;
+    }
     const QSqlDatabase db = m_db.acquireForCurrentThread();
     if (!db.isValid() || !db.isOpen())
         return domain::AppError(domain::ErrorCode::DatabaseError,
@@ -263,6 +303,15 @@ domain::AppError KnowledgeService::validateParent(qint64 id, qint64 parentId)
 
 domain::AppError KnowledgeService::setParent(qint64 id, qint64 parentId)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, id);
+        if (!kfGuard.isOk())
+            return kfGuard;
+        const domain::AppError kfGuard2 = guard::requireWritableKnowledge(m_db, parentId > 0 ? parentId : id);
+        if (!kfGuard.isOk())
+            return kfGuard2;
+    }
     const domain::AppError valid = validateParent(id, parentId);
     if (!valid.isOk())
         return valid;
@@ -280,6 +329,12 @@ domain::AppError KnowledgeService::setParentInTransaction(const QSqlDatabase &db
 
 domain::AppError KnowledgeService::move(qint64 id, bool up)
 {
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableKnowledge(m_db, id);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
     bool moved = false;
     const domain::AppError err = m_repo.moveSibling(id, up ? -1 : 1, &moved);
     if (!err.isOk())

@@ -87,7 +87,7 @@
 | B02 | 自动分类与聚类 | 文档向量、TF-IDF、聚类、分类置信度、人工确认 | B01 | **验收通过**（本地 16/16、0 warning、228 项用例；CI run `49235592199` 三车道全 success） |
 | B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | **验收通过**（本地 17/17、0 warning、243 项用例；CI run `49239761705` 三车道全 success） |
 | B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | **验收通过**（本地 18/18、0 warning、264 项用例；CI run `49244304664` 三车道全 success） |
-| B05 | 难度与工作量评估 | 难度特征、重要性、预计时长校准和可配置权重 | B00、B04 | 未开始 |
+| B05 | 难度与工作量评估 | 难度特征、重要性、预计时长校准和可配置权重 | B00、B04 | **本地门禁通过，待 CI**（19/19、0 warning、280 项用例） |
 | B06 | SM-2 复习引擎 | 评分、间隔、EF、到期任务、算法版本和测试 | 阶段一学习记录 | 未开始 |
 | B07 | 掌握度模型 | 多次作答、近期表现、复习表现、置信度与掌握状态 | B06 | 未开始 |
 | B08 | 自适应计划 V2 | 前置约束、薄弱项优先、容量重排、保留已完成任务 | B04-B07 | 未开始 |
@@ -132,12 +132,12 @@
 
 - 当前阶段：**阶段二（智能知识体系）**：43 项审查发现已全部整改验收；按用户 2026-12-14 指令连续推进 B02→B12 与阶段三 C00→C10
 - 当前批次：**B05 难度与工作量评估**（难度特征、重要性、预计时长校准和可配置权重）
-- 当前批次状态：**未开始**（B04 已于 2026-12-14 验收通过：本地 18/18 套件、0 warning、264 项用例 + CI run `49244304664` 三车道全 success）
+- 当前批次状态：**本地门禁通过，等待 CI 三车道**（本地 19/19 套件、0 warning、280 项用例全过；CI 结果回填后才算验收通过）
 - 已通过批次：A00–A13、**B00**、**B01**、**B02**、**B03**、**B04**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
-- 最近一次测试结果：本地全量门禁 → **18/18 套件全过、0 warning**（B04 后 264 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**B04 验收通过**：本地 18/18 套件、0 warning、264 项用例 + CI run `49244304664` 三车道全 success；**B04 本地门禁通过**：18/18 套件、0 warning、264 项用例（243 → 264），新增 `kf_dependency` 21 项；DAG 准入（confirmed 或高可信规则，pending 自动关系一律不算）、方向归一（follow_up 取反）、Kahn 拓扑排序 + 最长路径分层、环检测与建议排除边、环下游 `blockedByCycle`、孤立/多前置统计、修复入口「先取消确认再排除」、分层只读可视化；无 schema 变更（v8 不变）；下一批 B05。**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
+- 最近一次测试结果：本地全量门禁 → **19/19 套件全过、0 warning**（B05 后 280 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
+- 最近更新日期：2026-12-14（**B05 本地门禁通过**：19/19 套件、0 warning、280 项用例（264 → 280，新增 `kf_effort` 16 项）；难度/估时 `b05-effort-v1`——6 个可数特征（文本量对数压缩/关键词/证据/前置/子节点/题目）加权评分，难度 5 档、分钟线性单调，权重可配置且归一化（全 0 退回默认）；数据缺口（正文<80 字、无证据、无关键词）直接压低 confidence 并列出原因，**未做估时准确率评估**（无真实时长金标准）；schema v9 `knowledge_effort_estimates`（算法列与 user_* 分列，重跑只刷算法列）；排课经 COALESCE 消费「人工 > 算法 > 原值」；下一批 B06。**B04 验收通过**：本地 18/18 套件、0 warning、264 项用例 + CI run `49244304664` 三车道全 success；**B04 本地门禁通过**：18/18 套件、0 warning、264 项用例（243 → 264），新增 `kf_dependency` 21 项；DAG 准入（confirmed 或高可信规则，pending 自动关系一律不算）、方向归一（follow_up 取反）、Kahn 拓扑排序 + 最长路径分层、环检测与建议排除边、环下游 `blockedByCycle`、孤立/多前置统计、修复入口「先取消确认再排除」、分层只读可视化；无 schema 变更（v8 不变）；下一批 B05。**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
 
 ### 当前批次详细记录
 
@@ -198,6 +198,8 @@
 | D44 | （2026-12-14 门禁可信度：死成员与 Qt 路径）① **Apple clang 的 `-Wunused-private-field` 必须视为 CI 硬失败**：B03 的 `RelationService::m_db` 只在构造函数初始化列表出现，Windows/MSVC 不报、macOS 车道直接拦下；凡新增类的私有成员，实现文件里必须真有使用（或干脆不持有——SQL/事务一律走 Repository），并在头文件留一句「为何不持有」防止后人加回。② **`scripts/run_tests.sh` 在 `QT_DIR/bin` 不存在时必须快速失败**：此前会复用 CMake 缓存里的 `Qt6_DIR` 编译成功、但 PATH 前置落空，`kf_smoke`/`kf_ui`/`kf_subjects`/`kf_knowledge` 以 `0xc0000139`（STATUS_ENTRYPOINT_NOT_FOUND）退出，表面上像 4 个套件代码回归，实际是环境问题——门禁一旦会把环境错误报成代码错误，就会误导整轮排查方向。原因=0 warning 门禁的价值取决于「失败信号是否指向真正的原因」；影响=`scripts/run_tests.sh`、`RelationService.{h,cpp}`；验证=本地 17/17 套件、0 warning + CI run `49239761705` 三车道全 success |
 
 | D45 | （2026-12-14 B04 依赖图准入与修复口径）① **只有 `confirmed` 或「确定性规则 + 置信度 ≥ 0.60」的关系进入 DAG**，自动抽取仍 `pending` 的一律不算依赖（`skippedPending` 计数并写说明）；相似/对比/应用即使被确认也不进图（不表达先后）；归档/合并不入图。② 方向统一为「先学 → 后学」，`follow_up` 取反；`contains` 单独标记为结构边（虚线），可用 `includeContains=false` 整体关闭。③ 拓扑排序用最小 id 优先队列保证确定性；`level = 最长路径`；有环时只返回可排序部分。④ 环必须给出可执行解释：节点顺序 + 边 id + 建议排除边，**建议优先挑未确认的规则边**（用户确认过的边不得被算法直接否定），环下游节点 `blockedByCycle` 与环上 `onCycle` 分开标注。⑤ 修复入口「先取消确认（withdraw）再排除」，并如实回报做过取消确认；已排除的关系不允许退回待审。⑥ 不做自动删边/自动最小反馈集，也不新增依赖表——依赖图是既有关系的只读视图。原因=「能画图」不等于「顺序正确」，准入与解释才是这一批的交付物；影响=Domain/Infrastructure/Application/Presentation 共 5 个新源文件、5 个改造文件、`kf_dependency` 新套件、导航项 +1；验证=本地 264 项用例、18/18 套件、0 warning
+
+| D46 | （2026-12-14 B05 难度与估时口径）① 只评估**已确认且未合并未归档**的知识点；候选点未定稿不估。② 特征只用库里能数出来的结构化事实（文本量对数压缩/关键词/证据/前置/子节点/题目），权重可配置但先归一化，全 0 退回默认并说明；不做静默除零。③ 分数→难度固定阈值，分数→分钟线性+前置加时，必须**单调**（有测试守着），同一输入必然同一输出。④ 数据缺口必须同时压低 confidence 并写入 data_gaps，不允许「低分但没有原因」。⑤ 算法列与 user_* 分列：重跑只刷算法列，人工覆盖不写算法列、不改 confidence；覆盖参数强校验，撤销走 `clearOverride`。⑥ 计划通过 `COALESCE(user, algorithm, 原值)` 消费有效值，无评估行时保持 A09 原行为。原因=估时是排课输入，必须先能解释、能被人工纠正、且不破坏既有回归；影响=Domain/Infrastructure/Application 6 个新源文件、schema v9、`kf_effort` 16 项；验证=本地 280 项用例、19/19 套件、0 warning
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -752,6 +754,29 @@
 - CI 结果：run `49244304664` → **windows-latest (x64) / macos-15-intel (x64) / macos-latest (arm64) 全部 success**（release 车道 skipped，符合「只 push 不发包」）；首轮即三车道全绿，无 macOS `-Wunused-private-field` 类问题（本批新类没有「只写不读」的私有成员，B03 的 F-47 教训已内化为自查项）
 - commit 记录：`63e26e8`（B04 实现 + 文档）→ 文档回填 `[skip ci]`
 - 是否允许进入下一批次：**是**（CI run `49244304664` 三车道全 success，按 D37 进入 B05 难度与工作量评估）
+- 用户确认情况：**D37 长期授权**
+
+### [B05] 难度与工作量评估（难度特征、重要性、预计时长校准和可配置权重）
+
+- 完成日期：2026-12-14
+- 状态：**本地门禁通过，等待 CI 三车道**（19/19 套件、0 warning、280 项用例）
+- 实际交付：
+  - **特征**：文本量（对数压缩，4KB 封顶）、关键词数、来源证据数、已确认前置数、未合并子节点数、已审核题目数；全部由 SQL 子查询一次取出（避免 N+1），不做 N 次往返。
+  - **评分**：`score = Σ(normalized×weight)/Σweight`，权重可配置且归一化；全 0 权重退回默认并在 explanation 明说，不静默除零。
+  - **分档与估时**：难度阈值 0.12/0.30/0.50/0.72 → 1–5；`minutes = clamp(8 + score×52 + min(20, 前置×4), 5, 180)`；有单调性/有界性测试守着。
+  - **可解释**：每个特征输出 raw / normalized / weight / contribution，`breakdown` 以 JSON 落库；`explanation` 是可直接展示的中文句子。
+  - **不确定性**：正文<80 字 −0.35、无证据 −0.25、无关键词 −0.15、无名称 −0.10；`confidence = 1 − Σ`，`uncertainty > 0.25` 视为不确定，缺口写入 `data_gaps`。
+  - **人工覆盖**：`algorithm_*` 与 `user_*` 分列；覆盖校验 1–5 / 1–1440，撤销用 `clearOverride`（不存在传 0 隐式清空）；覆盖前必须有评估行（NotFound）；人工动作不改算法值、不改 confidence。
+  - **计划接线**：`PlanRepository::listConfirmedKnowledge` 用 `LEFT JOIN + COALESCE(user, algorithm, 原值)` 取有效难度/估时；无评估行时与 A09 行为完全一致。
+- 新增文件：`src/Domain/Effort.h`、`src/Infrastructure/EffortEstimator.{h,cpp}`、`src/Infrastructure/EffortRepository.{h,cpp}`、`src/Application/EffortService.{h,cpp}`、`src/tests/test_effort.cpp`、`docs/B05_EFFORT_ESTIMATION.md`
+- 修改文件：`src/Infrastructure/Database.cpp/.h`（v9 迁移）、`src/Infrastructure/DataQualityAudit.cpp`（表计数 + 孤儿检查）、`src/Infrastructure/PlanRepository.cpp`（有效估时）、`CMakeLists.txt`、全部测试的 schema 断言 8→9、`docs/TEST_AUTOMATION.md`、`README.md`、`PROJECT_PLAN.md`
+- 数据库迁移：**v9**——`knowledge_effort_estimates`（UNIQUE(knowledge_id)、算法列与 user 列分离、breakdown/data_gaps/explanation 文本、CHECK 约束），索引 `idx_keff_subject`
+- 接口变化：`domain::EffortFacts/EffortWeights/EffortOptions/EffortFeature/EffortEstimate/EffortResult`；`infra::EffortEstimator::{normalizedWeights,difficultyForScore,estimate}`；`infra::EffortRepository`；`application::EffortService::{recompute,list,find,override,clearOverride}`
+- 构建命令与结果：`cd K:/KnowledgeFlow && QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-fix05 bash scripts/run_tests.sh` → 成功，**0 warning**
+- 测试命令与结果：同一脚本 → **19/19 套件全过、0 failed**；**280 项** Qt Test 用例（264 → 280，新增 `kf_effort` 16 项）
+- 未完成项：估时准确率评估（缺真实学习时长金标准，MAE/RMSE 无从计算）；按主题/用户画像自适应权重；内容语义难度（如证明复杂度）未建模
+- 已知风险：① 文本量按字符计，英文长词与代码片段的难度差异未区分；② 前置数只数 confirmed 关系，B03 漏检会低估难度；③ 人工覆盖只影响排课，不改知识点原表，若界面另读 `knowledge_points` 会看到两套数字（文档已写明以有效值为准）
+- 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B06）
 - 用户确认情况：**D37 长期授权**
 
 ## 8. 进入下一批次的规则

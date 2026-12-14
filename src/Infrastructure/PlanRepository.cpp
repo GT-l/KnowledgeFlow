@@ -527,15 +527,20 @@ AppError PlanRepository::listConfirmedKnowledge(
 {
     if (out) out->clear();
     QSqlQuery q(m_db.acquireForCurrentThread());
-    q.prepare(R"(SELECT id, subject_id, parent_id, name, description, content,
-                        difficulty, estimated_minutes, importance, review_status,
-                        keywords, algorithm, algorithm_version, score, confidence,
-                        source_type, sort_order, merged_into_id, created_at, updated_at
-                 FROM knowledge_points
-                 WHERE subject_id = ?
-                   AND review_status = 'confirmed'
-                   AND merged_into_id IS NULL
-                 ORDER BY importance DESC, score DESC, sort_order ASC)");
+    // B05：排课时优先使用 B05 的「有效估时/难度」（人工覆盖 > 算法评估 > 知识点原值）。
+    // LEFT JOIN 保证没有评估行时行为与 A09 完全一致（回归不破）。
+    q.prepare(R"(SELECT k.id, k.subject_id, k.parent_id, k.name, k.description, k.content,
+                        COALESCE(e.user_difficulty, e.algorithm_difficulty, k.difficulty),
+                        COALESCE(e.user_minutes, e.algorithm_minutes, k.estimated_minutes),
+                        k.importance, k.review_status,
+                        k.keywords, k.algorithm, k.algorithm_version, k.score, k.confidence,
+                        k.source_type, k.sort_order, k.merged_into_id, k.created_at, k.updated_at
+                 FROM knowledge_points k
+                 LEFT JOIN knowledge_effort_estimates e ON e.knowledge_id = k.id
+                 WHERE k.subject_id = ?
+                   AND k.review_status = 'confirmed'
+                   AND k.merged_into_id IS NULL
+                 ORDER BY k.importance DESC, k.score DESC, k.sort_order ASC)");
     q.addBindValue(subjectId);
     if (!q.exec())
     {

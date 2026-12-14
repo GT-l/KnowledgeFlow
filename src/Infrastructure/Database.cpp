@@ -402,6 +402,42 @@ const char *const kMigrationV8[] = {
         ON relation_evidence(relation_id))",
 };
 
+// ---- v9 迁移（B05 批次）：难度/工作量评估 ----
+// 1) 算法值与人工值**分开存**：算法列由重跑刷新，user_* 只由用户写入；
+//    这样「算法说 3 级 25 分钟，人改成 4 级 40 分钟」可同时追溯，而不是互相覆盖。
+// 2) breakdown/data_gaps 用文本存（JSON/分号），审计与界面都能解释「为什么这么估」。
+// 3) UNIQUE(knowledge_id)：一个知识点只保留一条评估，重跑是更新不是堆行。
+const char *const kMigrationV9[] = {
+    R"(CREATE TABLE IF NOT EXISTS knowledge_effort_estimates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        knowledge_id INTEGER NOT NULL UNIQUE REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        text_length INTEGER NOT NULL DEFAULT 0,
+        keyword_count INTEGER NOT NULL DEFAULT 0,
+        evidence_count INTEGER NOT NULL DEFAULT 0,
+        prerequisite_count INTEGER NOT NULL DEFAULT 0,
+        child_count INTEGER NOT NULL DEFAULT 0,
+        question_count INTEGER NOT NULL DEFAULT 0,
+        feature_score REAL NOT NULL DEFAULT 0,
+        algorithm_difficulty INTEGER NOT NULL DEFAULT 2
+            CHECK (algorithm_difficulty BETWEEN 1 AND 5),
+        algorithm_minutes INTEGER NOT NULL DEFAULT 20
+            CHECK (algorithm_minutes BETWEEN 1 AND 1440),
+        algorithm_confidence REAL NOT NULL DEFAULT 0,
+        algorithm_uncertainty REAL NOT NULL DEFAULT 0,
+        breakdown TEXT NOT NULL DEFAULT '',
+        data_gaps TEXT NOT NULL DEFAULT '',
+        explanation TEXT NOT NULL DEFAULT '',
+        user_difficulty INTEGER CHECK (user_difficulty BETWEEN 1 AND 5),
+        user_minutes INTEGER CHECK (user_minutes BETWEEN 1 AND 1440),
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE INDEX IF NOT EXISTS idx_keff_subject
+        ON knowledge_effort_estimates(subject_id))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -818,6 +854,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 8;
+    }
+    if (current < 9)
+    {
+        const AppError err = runMigration(db, 9, kMigrationV9,
+                                          sizeof(kMigrationV9) / sizeof(kMigrationV9[0]));
+        if (!err.isOk())
+            return err;
+        current = 9;
     }
     return AppError::ok();
 }

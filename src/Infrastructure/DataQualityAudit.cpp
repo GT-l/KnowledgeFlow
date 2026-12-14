@@ -96,7 +96,9 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                  // B02：分类建议表同样必须进审计清单。
                                  QStringLiteral("knowledge_classifications"),
                                  // B03：关系证据表（每条自动关系的可追溯来源）。
-                                 QStringLiteral("relation_evidence")})
+                                 QStringLiteral("relation_evidence"),
+                                 // B05：难度/工作量评估（算法值与人工值分列保存）。
+                                 QStringLiteral("knowledge_effort_estimates")})
     {
         countTable(connection, table, out, &ok);
     }
@@ -163,6 +165,12 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                 QStringLiteral("SELECT COUNT(*) FROM relation_evidence e "
                                "WHERE e.segment_id IS NOT NULL AND e.segment_id NOT IN "
                                "(SELECT id FROM resource_segments)"),
+                out, &ok);
+
+    // B05：评估行的知识点外键——悬挂行会让评估结果指向不存在的知识点。
+    countOrphan(connection, QStringLiteral("effort.knowledge"),
+                QStringLiteral("SELECT COUNT(*) FROM knowledge_effort_estimates e "
+                               "WHERE e.knowledge_id NOT IN (SELECT id FROM knowledge_points)"),
                 out, &ok);
 
     // B02：分类建议的三个外键——指向已删除的知识点会让审核界面出现空白对象。

@@ -45,6 +45,7 @@ add_library(kf_core STATIC
     src/Domain/Classification.h
     src/Domain/Relation.h
     src/Domain/DependencyGraph.h
+    src/Domain/Effort.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -74,6 +75,8 @@ add_library(kf_core STATIC
     src/Application/RelationService.cpp
     src/Application/DependencyService.h
     src/Application/DependencyService.cpp
+    src/Application/EffortService.h
+    src/Application/EffortService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -102,6 +105,10 @@ add_library(kf_core STATIC
     src/Infrastructure/RelationRepository.cpp
     src/Infrastructure/DependencyGraphBuilder.h
     src/Infrastructure/DependencyGraphBuilder.cpp
+    src/Infrastructure/EffortEstimator.h
+    src/Infrastructure/EffortEstimator.cpp
+    src/Infrastructure/EffortRepository.h
+    src/Infrastructure/EffortRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -379,3 +386,14 @@ add_executable(kf_dependency_tests
 target_link_libraries(kf_dependency_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 
 add_test(NAME kf_dependency COMMAND kf_dependency_tests)
+
+
+# ---------------------------------------------------------------
+# kf_effort_tests：B05 难度与工作量评估（特征 / 单调性 / 不确定性 / 人工覆盖）
+# ---------------------------------------------------------------
+add_executable(kf_effort_tests
+    src/tests/test_effort.cpp
+)
+target_link_libraries(kf_effort_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_effort COMMAND kf_effort_tests)

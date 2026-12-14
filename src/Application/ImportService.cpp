@@ -259,11 +259,13 @@ domain::AppError ImportService::run(qint64 jobId, domain::ImportJob *out)
             }
             if (pageStart < 0)
                 continue;
-            const int found = text.indexOf(entry.title, pageStart);
-            if (found < 0)
+            // 注意：外层已有同名的 AppError found（MSVC C4456 局部遮蔽告警，
+            // 本地 GCC 门禁未开 -Wshadow 拦不住），这里改用 titleOffset。
+            const int titleOffset = text.indexOf(entry.title, pageStart);
+            if (titleOffset < 0)
                 continue;
             infra::PdfOutlineAnchor anchor;
-            anchor.offset = found;
+            anchor.offset = titleOffset;
             anchor.level = entry.level;
             anchor.title = entry.title;
             outlineAnchors.append(anchor);

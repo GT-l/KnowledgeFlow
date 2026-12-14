@@ -97,12 +97,29 @@ jobs:
         shell: bash
         continue-on-error: ${{ matrix.gate == false }}
         run: |
+          set -uo pipefail
           VERSION=$(sed -nE 's/^project\(KnowledgeFlow VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
           "$QT_ROOT_DIR/bin/macdeployqt" build/KnowledgeFlow.app -no-strip
           mkdir -p dist
-          hdiutil create -volname "KnowledgeFlow $VERSION" \
-            -srcfolder build/KnowledgeFlow.app -ov -format UDZO \
-            "dist/KnowledgeFlow-$VERSION-macOS-${{ matrix.arch }}.dmg"
+          DMG="dist/KnowledgeFlow-$VERSION-macOS-${{ matrix.arch }}.dmg"
+          # hdiutil 在 hosted runner 上偶发 "create failed - Resource busy"
+          # （残留 diskimages-help / 旧挂载未释放），属环境抖动而非代码问题：
+          # run 49315427213 与 FIX-05 期间各出现过一次。这里清理残留挂载并重试，
+          # 避免把偶发环境失败当成门禁失败；连续 3 次失败仍如实失败，不掩盖问题。
+          for attempt in 1 2 3; do
+            rm -f "$DMG"
+            if hdiutil create -volname "KnowledgeFlow $VERSION" \
+              -srcfolder build/KnowledgeFlow.app -ov -format UDZO "$DMG"; then
+              echo "DMG created on attempt $attempt"
+              exit 0
+            fi
+            echo "::warning::hdiutil 第 $attempt 次失败，清理残留挂载后重试"
+            hdiutil detach "/Volumes/KnowledgeFlow $VERSION" -force >/dev/null 2>&1 || true
+            pkill -f diskimages-help >/dev/null 2>&1 || true
+            sleep 15
+          done
+          echo "::error::hdiutil 连续 3 次失败（Resource busy），DMG 未产出"
+          exit 1
 
       # ---- Windows 打包（D18 ③；正式安装器随 C10，先发便携 zip）----
       - name: Package Windows (portable zip)

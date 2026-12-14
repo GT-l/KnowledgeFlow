@@ -10,8 +10,7 @@ namespace application
 {
 
 RelationService::RelationService(infra::Database &db)
-    : m_db(db)
-    , m_knowledge(db)
+    : m_knowledge(db)
     , m_resources(db)
     , m_repo(db)
     , m_extractor()

@@ -54,6 +54,15 @@ if [[ -d "$qt_bin" ]]; then
     PATH="$qt_bin:$rest"
     unset rest
     export PATH
+else
+    # 快速失败：QT_DIR 不存在时若继续，CMake 会复用旧缓存的 Qt6_DIR 编译成功，
+    # 但运行时 PATH 前置落空 → kf_smoke/kf_ui 等以 0xc0000139 退出，
+    # 极易被误判为代码回归（B03 首轮排查耗时即源于此）。宁可当场报错。
+    echo "[gate] FAIL: Qt 目录不存在：$QT_DIR"
+    echo "[gate] 请显式指定本机 Qt，例如："
+    echo "[gate]   QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-fix05 bash scripts/run_tests.sh"
+    echo "[gate] （脚本默认值为 \$HOME/Qt/6.9.3/macos，仅 macOS 车道适用）"
+    exit 1
 fi
 
 echo "[gate] root   = $ROOT"

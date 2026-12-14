@@ -86,7 +86,7 @@
 | B01 | 知识点去重与相似度 | 术语归一、相似度、重复候选、人工合并工作流 | B00 | 验收通过 |
 | B02 | 自动分类与聚类 | 文档向量、TF-IDF、聚类、分类置信度、人工确认 | B01 | **验收通过**（本地 16/16、0 warning、228 项用例；CI run `49235592199` 三车道全 success） |
 | B03 | 知识关系抽取 | 前置、后续、包含、相似、对比、应用关系及证据来源 | B00、B01 | **验收通过**（本地 17/17、0 warning、243 项用例；CI run `49239761705` 三车道全 success） |
-| B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | **本地门禁通过，待 CI**（18/18、0 warning、264 项用例） |
+| B04 | 知识依赖图与 DAG | 图校验、环检测、拓扑排序、孤立节点和可视化 | B03 | **验收通过**（本地 18/18、0 warning、264 项用例；CI run `49244304664` 三车道全 success） |
 | B05 | 难度与工作量评估 | 难度特征、重要性、预计时长校准和可配置权重 | B00、B04 | 未开始 |
 | B06 | SM-2 复习引擎 | 评分、间隔、EF、到期任务、算法版本和测试 | 阶段一学习记录 | 未开始 |
 | B07 | 掌握度模型 | 多次作答、近期表现、复习表现、置信度与掌握状态 | B06 | 未开始 |
@@ -131,13 +131,13 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段二（智能知识体系）**：43 项审查发现已全部整改验收；按用户 2026-12-14 指令连续推进 B02→B12 与阶段三 C00→C10
-- 当前批次：**B04 知识依赖图与 DAG**（图校验、环检测、拓扑排序、孤立节点和可视化）
-- 当前批次状态：**本地门禁通过，等待 CI 三车道**（本地 18/18 套件、0 warning、264 项用例全过；CI 结果回填后才算验收通过）
-- 已通过批次：A00–A13、**B00**、**B01**、**B02**、**B03**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
+- 当前批次：**B05 难度与工作量评估**（难度特征、重要性、预计时长校准和可配置权重）
+- 当前批次状态：**未开始**（B04 已于 2026-12-14 验收通过：本地 18/18 套件、0 warning、264 项用例 + CI run `49244304664` 三车道全 success）
+- 已通过批次：A00–A13、**B00**、**B01**、**B02**、**B03**、**B04**、**FIX-01**、**FIX-02**、**FIX-03**、**FIX-04**、**FIX-05**
 - 当前阻塞项：无
 - 最近一次构建结果：**本地成功**（2026-12-14，Qt 6.9.1/MSYS2 UCRT64，0 warning；`subst K:` 映射后的纯 ASCII 路径 `K:/KnowledgeFlow` 执行同一 `scripts/run_tests.sh` 门禁，构建目录 `build-fix05`）
 - 最近一次测试结果：本地全量门禁 → **18/18 套件全过、0 warning**（B04 后 264 项 Qt Test 用例，计数口径见 `docs/TEST_AUTOMATION.md` §2）
-- 最近更新日期：2026-12-14（**B04 本地门禁通过**：18/18 套件、0 warning、264 项用例（243 → 264），新增 `kf_dependency` 21 项；DAG 准入（confirmed 或高可信规则，pending 自动关系一律不算）、方向归一（follow_up 取反）、Kahn 拓扑排序 + 最长路径分层、环检测与建议排除边、环下游 `blockedByCycle`、孤立/多前置统计、修复入口「先取消确认再排除」、分层只读可视化；无 schema 变更（v8 不变）；下一批 B05。**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
+- 最近更新日期：2026-12-14（**B04 验收通过**：本地 18/18 套件、0 warning、264 项用例 + CI run `49244304664` 三车道全 success；**B04 本地门禁通过**：18/18 套件、0 warning、264 项用例（243 → 264），新增 `kf_dependency` 21 项；DAG 准入（confirmed 或高可信规则，pending 自动关系一律不算）、方向归一（follow_up 取反）、Kahn 拓扑排序 + 最长路径分层、环检测与建议排除边、环下游 `blockedByCycle`、孤立/多前置统计、修复入口「先取消确认再排除」、分层只读可视化；无 schema 变更（v8 不变）；下一批 B05。**B03 验收通过**：本地 17/17 套件、0 warning、243 项用例（228 → 243）+ CI run `49239761705` 三车道全 success；修复 macOS 车道 `-Wunused-private-field`（`RelationService::m_db` 死成员）并以 `5eb8d9d` 回填；同时加固门禁：`QT_DIR` 不存在时快速失败，避免复用缓存 Qt 编译成功后以 `0xc0000139` 误报为代码回归；关系抽取 `b03-relation-v1`（六类关系，前置/后续**必须有显式线索词**，纯共现一律丢弃并计入 `droppedNoDependencyCue`）；schema v8（`knowledge_relations` 补 reason/algorithm/version/created_at/reviewed_at + `relation_evidence` 表存资料/片段/原文/偏移/线索词）；自动关系一律 pending + auto，confirmed/rejected 与 user 关系受保护；**未做关系抽取准确率评估**（缺关系三元组金标准，见 docs/B03_RELATION_EXTRACTION.md §9）；下一批 B04）
 
 ### 当前批次详细记录
 
@@ -730,7 +730,7 @@
 ### [B04] 知识依赖图与 DAG（图校验、环检测、拓扑排序、孤立节点和可视化）
 
 - 完成日期：2026-12-14
-- 状态：**本地门禁通过，等待 CI 三车道**（18/18 套件、0 warning、264 项用例）
+- 状态：**验收通过**（本地 18/18 套件、0 warning、264 项用例 + CI run `49244304664` 三车道全 success）
 - 实际交付：
   - **准入（D45）**：只有 `confirmed` 或 `source_type='rule'` 且 `confidence ≥ ruleConfidenceFloor`（默认 0.60）的三类关系（prerequisite / follow_up / contains）可进入 DAG；自动抽取仍 `pending` 的关系**一律不算依赖**（计入 `skippedPending`）；`rejected` 永不回图；相似/对比/应用即使被确认也忽略并计数；归档/合并不入图，端点被归档的边计入 `skippedUnknownNode`。
   - **方向归一**：`prerequisite(A→B)` → A→B；`follow_up(A→B)`（B03 语义为「A 是 B 的后续」）→ **B→A**；`contains(A→B)` → A→B（先整体后细分，界面上以虚线区分结构边）。原始类型保留在 `rawType` 供解释。
@@ -749,7 +749,9 @@
 - 测试命令与结果：同一脚本 → **18/18 套件全过、0 failed**；**264 项** Qt Test 用例（243 → 264，新增 `kf_dependency` 21 项）
 - 未完成项：依赖图准确率评估（缺「正确学习顺序」金标准）；自动最小反馈集（feedback arc set）修复（刻意不做自动删边）；上千节点规模的性能优化；学习计划尚未消费前置约束（B08 接入）
 - 已知风险：① 依赖边全部来自 B03，线索词漏检会直接表现为「孤立节点」或「缺边」；② `contains` 免确认入图（0.60）可能与用户直觉的「包含 ≠ 先学」冲突，可用 `includeContains=false` 关闭；③ 环修复只提供逐条排除，多环同时存在时需要多次操作（每次都会重算）；④ 图只表达同一主题内的依赖，跨主题前置（阶段三 C00）尚未建模
-- 是否允许进入下一批次：**待 CI 三车道全绿后为「是」**（按 D37，CI 结果未回填不推进 B05）
+- CI 结果：run `49244304664` → **windows-latest (x64) / macos-15-intel (x64) / macos-latest (arm64) 全部 success**（release 车道 skipped，符合「只 push 不发包」）；首轮即三车道全绿，无 macOS `-Wunused-private-field` 类问题（本批新类没有「只写不读」的私有成员，B03 的 F-47 教训已内化为自查项）
+- commit 记录：`63e26e8`（B04 实现 + 文档）→ 文档回填 `[skip ci]`
+- 是否允许进入下一批次：**是**（CI run `49244304664` 三车道全 success，按 D37 进入 B05 难度与工作量评估）
 - 用户确认情况：**D37 长期授权**
 
 ## 8. 进入下一批次的规则

@@ -327,7 +327,6 @@ void DependencyPage::onExcludeClicked()
         m_conflict->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
         return;
     }
-    m_lastExcludedRelation = relationId;
     m_statusNote = withdrawn
                        ? QStringLiteral("已取消确认并排除关系 #%1").arg(relationId)
                        : QStringLiteral("已排除关系 #%1").arg(relationId);

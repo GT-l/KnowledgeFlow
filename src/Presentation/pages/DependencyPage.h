@@ -78,8 +78,7 @@ private:
     QLabel *m_notes = nullptr;
 
     domain::DependencyGraph m_graph;
-    qint64 m_lastExcludedRelation = 0;
-    QString m_statusNote;
+    QString m_statusNote; ///< 最近一次修复动作的回执（显示在摘要里，不做隐式状态）
 };
 
 } // namespace presentation

@@ -46,6 +46,7 @@ add_library(kf_core STATIC
     src/Domain/Relation.h
     src/Domain/DependencyGraph.h
     src/Domain/Effort.h
+    src/Domain/Review.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
     src/Application/SubjectService.cpp
@@ -77,6 +78,8 @@ add_library(kf_core STATIC
     src/Application/DependencyService.cpp
     src/Application/EffortService.h
     src/Application/EffortService.cpp
+    src/Application/ReviewService.h
+    src/Application/ReviewService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -109,6 +112,10 @@ add_library(kf_core STATIC
     src/Infrastructure/EffortEstimator.cpp
     src/Infrastructure/EffortRepository.h
     src/Infrastructure/EffortRepository.cpp
+    src/Infrastructure/Sm2Scheduler.h
+    src/Infrastructure/Sm2Scheduler.cpp
+    src/Infrastructure/ReviewRepository.h
+    src/Infrastructure/ReviewRepository.cpp
     src/Infrastructure/Logger.h
     src/Infrastructure/Logger.cpp
     src/Infrastructure/SubjectRepository.h
@@ -397,3 +404,13 @@ add_executable(kf_effort_tests
 target_link_libraries(kf_effort_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_effort COMMAND kf_effort_tests)
+
+# ---------------------------------------------------------------
+# kf_review_tests：B06 SM-2 复习引擎（间隔 / EF 下限 / 失败重置 / 到期队列）
+# ---------------------------------------------------------------
+add_executable(kf_review_tests
+    src/tests/test_review.cpp
+)
+target_link_libraries(kf_review_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_review COMMAND kf_review_tests)

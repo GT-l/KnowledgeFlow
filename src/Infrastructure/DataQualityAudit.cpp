@@ -98,7 +98,9 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                                  // B03：关系证据表（每条自动关系的可追溯来源）。
                                  QStringLiteral("relation_evidence"),
                                  // B05：难度/工作量评估（算法值与人工值分列保存）。
-                                 QStringLiteral("knowledge_effort_estimates")})
+                                 QStringLiteral("knowledge_effort_estimates"),
+                                 // B06：SM-2 复习状态（一个知识点一行）。
+                                 QStringLiteral("review_states")})
     {
         countTable(connection, table, out, &ok);
     }
@@ -165,6 +167,12 @@ domain::AppError DataQualityAudit::run(Database &db, DataQualityReport *out)
                 QStringLiteral("SELECT COUNT(*) FROM relation_evidence e "
                                "WHERE e.segment_id IS NOT NULL AND e.segment_id NOT IN "
                                "(SELECT id FROM resource_segments)"),
+                out, &ok);
+
+    // B06：复习状态的知识点外键。
+    countOrphan(connection, QStringLiteral("reviewStates.knowledge"),
+                QStringLiteral("SELECT COUNT(*) FROM review_states s "
+                               "WHERE s.knowledge_id NOT IN (SELECT id FROM knowledge_points)"),
                 out, &ok);
 
     // B05：评估行的知识点外键——悬挂行会让评估结果指向不存在的知识点。

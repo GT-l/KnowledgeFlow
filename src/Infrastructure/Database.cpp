@@ -438,6 +438,27 @@ const char *const kMigrationV9[] = {
         ON knowledge_effort_estimates(subject_id))",
 };
 
+// ---- v10 迁移（B06 批次）：SM-2 复习状态 ----
+// review_records（v1 起）只是流水，没有「当前状态」可查：到期队列、EF、连续成功次数
+// 都无处存放。本表一个知识点一行（UNIQUE），由评分时的事务与流水一起更新。
+const char *const kMigrationV10[] = {
+    R"(CREATE TABLE IF NOT EXISTS review_states (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        knowledge_id INTEGER NOT NULL UNIQUE REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        repetition INTEGER NOT NULL DEFAULT 0,
+        interval_days INTEGER NOT NULL DEFAULT 0,
+        ease_factor REAL NOT NULL DEFAULT 2.5,
+        due_date TEXT NOT NULL,
+        last_reviewed_at TEXT NOT NULL DEFAULT '',
+        lapses INTEGER NOT NULL DEFAULT 0,
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE INDEX IF NOT EXISTS idx_rstates_subject_due
+        ON review_states(subject_id, due_date))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
@@ -862,6 +883,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 9;
+    }
+    if (current < 10)
+    {
+        const AppError err = runMigration(db, 10, kMigrationV10,
+                                          sizeof(kMigrationV10) / sizeof(kMigrationV10[0]));
+        if (!err.isOk())
+            return err;
+        current = 10;
     }
     return AppError::ok();
 }

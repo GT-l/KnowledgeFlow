@@ -57,6 +57,7 @@ add_library(kf_core STATIC
     src/Domain/Exam.h
     src/Domain/Report.h
     src/Domain/Backup.h
+    src/Domain/Sync.h
     src/Domain/Import.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
@@ -196,6 +197,10 @@ add_library(kf_core STATIC
     src/Infrastructure/ExamRepository.cpp
     src/Infrastructure/ReportExporter.h
     src/Infrastructure/ReportExporter.cpp
+    src/Infrastructure/SyncConflictResolver.h
+    src/Infrastructure/SyncConflictResolver.cpp
+    src/Infrastructure/SyncQueue.h
+    src/Infrastructure/SyncQueue.cpp
     src/Infrastructure/ImportRepository.h
     src/Infrastructure/ImportRepository.cpp
     src/Infrastructure/Logger.h
@@ -651,3 +656,13 @@ add_executable(kf_backup_tests
 target_link_libraries(kf_backup_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_backup COMMAND kf_backup_tests)
+
+# ---------------------------------------------------------------
+# kf_sync_tests：C08 同步扩展设计（协议 / 版本向量 / 三方合并 / 离线队列）
+# ---------------------------------------------------------------
+add_executable(kf_sync_tests
+    src/tests/test_sync.cpp
+)
+target_link_libraries(kf_sync_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_sync COMMAND kf_sync_tests)

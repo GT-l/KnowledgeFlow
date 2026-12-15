@@ -2,7 +2,7 @@
 
 **不依赖生成式 AI 的本地知识学习软件。** 输入学习主题，用传统 NLP、规则引擎与可解释算法整理知识体系，生成学习路径、学习计划与测试，并按表现安排复习。全部判定可追溯、可离线复现；生成式模型仅作**默认关闭**的可选增强。
 
-**v0.0.2** · C++17 / Qt 6 Widgets / CMake / SQLite · macOS（arm64 / x64）+ Windows x64
+**v0.0.3** · C++17 / Qt 6 Widgets / CMake / SQLite · macOS（arm64 / x64）+ Windows x64
 
 ## 主要能力
 
@@ -16,10 +16,10 @@
 
 ## 下载与运行
 
-到 [Releases · v0.0.2](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.2) 下载（版本号自 2026-12-15 起从 v0.0.1 起版；本版新增「网络采集」页（E04 联网获取知识链路），含阶段四界面整合 D01–D05、阶段五 E01 自动备份；16 个导航页均为真实页面；仅提供 macOS DMG 与 Windows 便携 zip）：
+到 [Releases · v0.0.3](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.3) 下载（版本号自 2026-12-15 起从 v0.0.1 起版；**v0.0.3 是补丁版**，只含 E06 修复——采集后知识体系空白与搜索不可达兜底提示，不新增功能、无 schema 变更；v0.0.2 起含「网络采集」页（E04），以及阶段四界面整合 D01–D05、阶段五 E01 自动备份；16 个导航页均为真实页面；仅提供 macOS DMG 与 Windows 便携 zip）：
 
-- **macOS**：打开 `KnowledgeFlow-0.0.2-macOS-{arm64,x64}.dmg` → 拖入「应用程序」→ 从启动台运行（不要直接从 DMG 运行）。未签名 / 未公证，首次打开请**右键 → 打开**。
-- **Windows x64**：解压 `KnowledgeFlow-0.0.2-Windows-x64.zip` 到可写目录，解压后进入文件夹运行 `KnowledgeFlow.exe`（便携版，免安装；请保留同目录的 Qt 插件目录 `platforms/`、`sqldrivers/` 等，勿单独拷贝 exe）。
+- **macOS**：打开 `KnowledgeFlow-0.0.3-macOS-{arm64,x64}.dmg` → 拖入「应用程序」→ 从启动台运行（不要直接从 DMG 运行）。未签名 / 未公证，首次打开请**右键 → 打开**。
+- **Windows x64**：解压 `KnowledgeFlow-0.0.3-Windows-x64.zip` 到可写目录，解压后进入文件夹运行 `KnowledgeFlow.exe`（便携版，免安装；请保留同目录的 Qt 插件目录 `platforms/`、`sqldrivers/` 等，勿单独拷贝 exe）。
 
 ## 可用界面
 

@@ -55,6 +55,7 @@ add_library(kf_core STATIC
     src/Domain/CrossSubject.h
     src/Domain/LearningPath.h
     src/Domain/Exam.h
+    src/Domain/Report.h
     src/Domain/Import.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
@@ -108,6 +109,8 @@ add_library(kf_core STATIC
     src/Application/LearningPathService.cpp
     src/Application/ExamService.h
     src/Application/ExamService.cpp
+    src/Application/ReportService.h
+    src/Application/ReportService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -188,6 +191,8 @@ add_library(kf_core STATIC
     src/Infrastructure/LearningPathRepository.cpp
     src/Infrastructure/ExamRepository.h
     src/Infrastructure/ExamRepository.cpp
+    src/Infrastructure/ReportExporter.h
+    src/Infrastructure/ReportExporter.cpp
     src/Infrastructure/ImportRepository.h
     src/Infrastructure/ImportRepository.cpp
     src/Infrastructure/Logger.h
@@ -230,8 +235,9 @@ add_library(kf_core STATIC
     src/Infrastructure/QuestionRepository.cpp
 )
 target_include_directories(kf_core PUBLIC src)
-find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent)
-target_link_libraries(kf_core PUBLIC Qt6::Core Qt6::Sql Qt6::Network Qt6::Concurrent)
+find_package(Qt6 REQUIRED COMPONENTS Core Sql Network Concurrent Gui)
+# C06：QPdfWriter 属于 QtGui（无需 QtPdf 模块），用于零依赖 PDF 报告导出。
+target_link_libraries(kf_core PUBLIC Qt6::Core Qt6::Sql Qt6::Network Qt6::Concurrent Qt6::Gui)
 
 # ---------------------------------------------------------------
 # kf_presentation：Presentation 层（Widgets，静态库便于 UI 测试复用）
@@ -622,3 +628,13 @@ add_executable(kf_exam_tests
 target_link_libraries(kf_exam_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_exam COMMAND kf_exam_tests)
+
+# ---------------------------------------------------------------
+# kf_report_tests：C06 学习报告与导出（周期 / CSV 转义 / PDF / 数据一致性 / 空数据）
+# ---------------------------------------------------------------
+add_executable(kf_report_tests
+    src/tests/test_report.cpp
+)
+target_link_libraries(kf_report_tests PRIVATE kf_core Qt6::Test Qt6::Sql Qt6::Gui)
+
+add_test(NAME kf_report COMMAND kf_report_tests)

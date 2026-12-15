@@ -66,7 +66,8 @@ v0.0.1 此前界面只有「本地资料导入」；A05 采集、A06 解析、A0
 
 - 本地门禁：`BUILD_DIR=build-e04 bash scripts/run_tests.sh` → **43/43 套件通过、0 warning、598 项用例**（580 → 598：新增 9 + 9）；`build-shadow` 以 `-Wshadow` 探测新代码无遮蔽告警。
 - 无 schema 变更（仍 v19）；测试全部使用本地 fixture HTTP 服务，不访问真实外网。
-- 结论：**验收通过（本地 43/43 套件、0 warning、598 项用例；CI 待回填）**。
+- 结论：**验收通过（本地 43/43 套件、0 warning、598 项用例；CI run `49522203353` 三车道全 success，release skipped）**。
+- CI：commit `0894e34` → run `49522203353`（2026-12-15T10:46:55Z 创建，10:54:39Z 完成）：`windows-latest (x64)`、`macos-latest (arm64)`、`macos-15-intel (x64)` 三车道 Build + CTest + 打包全 **success**；`release` job **skipped**（非 tag，不发版）。
 
 ## 4. 仍开放限制（已写入 `docs/KNOWN_LIMITATIONS.md`）
 

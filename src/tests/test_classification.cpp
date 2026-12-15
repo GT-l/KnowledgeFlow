@@ -79,7 +79,7 @@ void TestClassification::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/classification-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 18); // v7 分类建议 + v8 关系证据
+    QCOMPARE(m_db->schemaVersion(), 19); // v7 分类建议 + v8 关系证据
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);
     m_service = std::make_unique<application::ClassificationService>(*m_db);

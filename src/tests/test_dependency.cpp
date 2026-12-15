@@ -96,7 +96,7 @@ void TestDependency::initTestCase()
     m_db = std::make_unique<infra::Database>();
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/dependency-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 18);
+    QCOMPARE(m_db->schemaVersion(), 19);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_dependency = std::make_unique<application::DependencyService>(*m_db);
     m_relationService = std::make_unique<application::RelationService>(*m_db);

@@ -630,6 +630,30 @@ const char *const kMigrationV18[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_path_status ON learning_paths(status))",
 };
 
+// ---- v19 迁移（C05）：限时考试会话与成绩快照 ----
+// 考试 = B09 试卷 + 时限 + 交卷状态；paper_session_id 关联 quiz_papers 与
+// question_records（同一 session_id），评分仍由 QuizService 负责，这里只记录结果。
+const char *const kMigrationV19[] = {
+    R"(CREATE TABLE IF NOT EXISTS exams (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL DEFAULT '',
+        paper_session_id TEXT NOT NULL DEFAULT '',
+        time_limit_minutes INTEGER NOT NULL DEFAULT 30 CHECK (time_limit_minutes > 0),
+        question_count INTEGER NOT NULL DEFAULT 0 CHECK (question_count >= 0),
+        status TEXT NOT NULL DEFAULT 'active'
+            CHECK (status IN ('active','submitted','expired')),
+        started_at TEXT NOT NULL,
+        ended_at TEXT NOT NULL DEFAULT '',
+        score INTEGER NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 100),
+        correct_count INTEGER NOT NULL DEFAULT 0 CHECK (correct_count >= 0),
+        answered_count INTEGER NOT NULL DEFAULT 0 CHECK (answered_count >= 0),
+        total_seconds INTEGER NOT NULL DEFAULT 0 CHECK (total_seconds >= 0),
+        shortfall TEXT NOT NULL DEFAULT 'none'))",
+    R"(CREATE INDEX IF NOT EXISTS idx_exam_subject ON exams(subject_id, started_at))",
+    R"(CREATE INDEX IF NOT EXISTS idx_exam_status ON exams(status))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1125,6 +1149,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 18;
+    }
+    if (current < 19)
+    {
+        const AppError err = runMigration(db, 19, kMigrationV19,
+                                          sizeof(kMigrationV19) / sizeof(kMigrationV19[0]));
+        if (!err.isOk())
+            return err;
+        current = 19;
     }
     return AppError::ok();
 }

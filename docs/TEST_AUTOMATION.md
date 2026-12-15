@@ -51,11 +51,14 @@
 | `kf_import_formats` | `kf_import_formats_tests` | 20 | C02 各格式定位与来源追溯：Markdown 标题层级与 sectionPath（含同级新标题弹出旧栈）、无标题文本不编造章节、HTML h1–h6 与正文段继承章节上下文、段落偏移可切回原文；Deflate 与 `qCompress` 往返一致 / 手工空 stored 块 / 垃圾输入被拒 / 解压上限 `OutOfCapacity`；PDF 未压缩与 Flate 压缩内容流、多页页码 1..3、ToUnicode CMap 映射、**加密 / 无文本层 / 损坏 / 不支持过滤器 / 无 ToUnicode 的复合字体全部明确失败**；导入链路：PDF 片段带页码与书签章节且落库可回读、伪装 `.txt` 的 PDF 走 PDF 路径、导入文本清洗后内容哈希非空且相同内容标重复 |
 | `kf_import_docs` | `kf_import_docs_tests` | 19 | C03 DOCX/EPUB 扩展格式：ZIP stored/deflate 条目读取与文件列表、加密/缺条目/垃圾输入拒绝、raw DEFLATE 往返与解压上限；DOCX Heading 层级与锚点偏移、`outlineLvl` 回退、表格文字抽取 + 图片计数、缺 document.xml / 空文档明确失败；EPUB 严格按 spine 顺序、h1–h6 章节锚点、图片计数、缺 container.xml / 无 spine 明确失败；导入链路：DOCX/EPUB 落库后 heading_level/section_path 可回读且内容哈希非空、伪装扩展名按文件头识别并标注、加密 DOCX 失败分类落库、不支持格式由 Unknown/二进制承担 |
 | `kf_learningpath` | `kf_learningpath_tests` | 14 | C04 个性化学习路径：目标 + 前置闭包（拓扑序与 reason）、已掌握目标跳过整条上游、关闭前置补齐、环阻断、缺失目标报告、同输入确定性；preview 不落库、apply 落快照可回读（含目标 JSON）、revoke 软删除不改快照、跨主题目标拒绝（零步骤不落库）、归档主题 apply 被拒、主题删除级联清路径 |
-| **合计** | **31 套件** | **478** | **31/31 passed，0 failed，0 warning**（C04 后实测，2026-12-15） |
+| `kf_exam` | `kf_exam_tests` | 13 | C05 限时考试：开考（组卷落记录 + 缺口 none）、题库不足按实际题量、交卷按流水算 100 分、超时只答 1/2 算 50 分且标超时、终态不可重复交卷、成绩按难度/知识点分桶、历史与趋势（3 场全对平均 100）、样本不足提示、参数校验、归档主题拒绝、级联删除 |
+| **合计** | **32 套件** | **491** | **32/32 passed，0 failed，0 warning**（C05 后实测，2026-12-15） |
 
 口径：按 Qt Test `Totals:` 原始输出统计（含每个套件的 init/cleanupTestCase）；数字随批次滚动更新，历史口径不再复述。
 
 > B09 同口径复查时修正了三处历史少记：`kf_review` 18→20、`kf_mastery` 15→17、`kf_adaptive` 14→16（此前表格按槽位数记，漏了 init/cleanup）。因此 327 → 355 的差额为：新增 `kf_quizengine` 20 + `kf_ui` 2 + 复查修正 6。
+
+> C05 之后：478 → **491**（新增 `kf_exam` 13 项，套件 31 → 32），schema v18 → v19（`exams` 限时考试表 + 两索引）。
 
 > C04 之后：464 → **478**（新增 `kf_learningpath` 14 项，套件 30 → 31），schema v17 → v18（`learning_paths` 路径快照表 + 两索引）。
 
@@ -115,6 +118,8 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 `PROJECT_PLAN.md` §6 定义批次状态；只有「构建成功 + 全量门禁通过 + 无未解释新增告警 + 文档更新」才允许标记验收通过。任何批次（包括纯文档/流程改动）完成后都要至少跑一次 §3 的脚本，并把结果写回项目计划。
 
 ## 7. 执行记录
+
+- **2026-12-15（C05 限时考试与组卷）**：新增 `kf_exam` 套件（13 项）——开考（B09 组卷落记录 + 缺口 none）、题库不足按实际题量且如实标注 shortfall、交卷按真实答题流水算 100 分、超时只答 1/2 算 50 分且标 expired、终态不可重复交卷、成绩按难度/知识点分桶、历史与趋势（3 场全对平均 100）、样本不足提示、参数校验、归档主题拒绝、级联删除。实现侧新增 `Domain/Exam.h`、`Infrastructure/ExamRepository.{h,cpp}`、`Application/ExamService.{h,cpp}`；schema **v18 → v19**（`exams` + 两索引）。口径：复用 B09 组卷与 A11 判分不重造、三态终局防重复篡改、得分=正确数/实际题量×100（未作答算错）、趋势 <3 场标仅供参考、限时由 UI 判断超时。套件口径 **478 → 491**，本地门禁 **32/32、0 warning**（`build-c05`）；CI 待回填。口径见 `PROJECT_PLAN.md` D62。
 
 - **2026-12-15（C04 个性化学习路径）**：新增 `kf_learningpath` 套件（14 项）——纯 Builder（目标 + 前置闭包拓扑序、已掌握目标跳过整条上游、关闭前置补齐、环阻断、缺失目标报告、同输入确定性）、Service（preview 不落库、apply 落快照可回读含目标 JSON、revoke 软删除不改快照、跨主题目标拒绝即零步骤不落库、归档主题 apply 被拒、主题删除级联清路径）。实现侧新增 `Domain/LearningPath.h`、`Infrastructure/{LearningPathBuilder,LearningPathRepository}.{h,cpp}`、`Application/LearningPathService.{h,cpp}`；schema **v17 → v18**（`learning_paths` + `idx_path_subject` + `idx_path_status`）。口径：已掌握节点连上游一起跳过（掌握即意味前置已学）、跳过项仍列出解释、依赖边复用 B04 准入不重实现、Kahn 同层 id 升序确定性、环阻断不硬排、路径快照 JSON 不随改名漂移、revoke 软撤销不改历史。同批修正 schema 升级测试同步遗漏：`test_integration_phase2` 的 `report.schemaVersion` 硬编码 17 改为 `latestSchemaVersion()`（此前批量替换只覆盖 `schemaVersion(), 17` 形式）。套件口径 **464 → 478**，本地门禁 **31/31、0 warning**（Qt 6.9.3/macOS arm64，`build-c04`）；CI 待回填。口径见 `PROJECT_PLAN.md` D61。
 

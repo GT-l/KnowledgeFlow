@@ -54,6 +54,7 @@ add_library(kf_core STATIC
     src/Domain/Pacing.h
     src/Domain/CrossSubject.h
     src/Domain/LearningPath.h
+    src/Domain/Exam.h
     src/Domain/Import.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
@@ -105,6 +106,8 @@ add_library(kf_core STATIC
     src/Application/ImportService.cpp
     src/Application/LearningPathService.h
     src/Application/LearningPathService.cpp
+    src/Application/ExamService.h
+    src/Application/ExamService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -183,6 +186,8 @@ add_library(kf_core STATIC
     src/Infrastructure/LearningPathBuilder.cpp
     src/Infrastructure/LearningPathRepository.h
     src/Infrastructure/LearningPathRepository.cpp
+    src/Infrastructure/ExamRepository.h
+    src/Infrastructure/ExamRepository.cpp
     src/Infrastructure/ImportRepository.h
     src/Infrastructure/ImportRepository.cpp
     src/Infrastructure/Logger.h
@@ -607,3 +612,13 @@ add_executable(kf_learningpath_tests
 target_link_libraries(kf_learningpath_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_learningpath COMMAND kf_learningpath_tests)
+
+# ---------------------------------------------------------------
+# kf_exam_tests：C05 限时考试与组卷（开考 / 交卷 / 超时 / 成绩分析 / 题库不足）
+# ---------------------------------------------------------------
+add_executable(kf_exam_tests
+    src/tests/test_exam.cpp
+)
+target_link_libraries(kf_exam_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_exam COMMAND kf_exam_tests)

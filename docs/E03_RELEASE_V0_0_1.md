@@ -3,7 +3,7 @@
 > 批次：E03（阶段五 · 发版批次）。
 > 触发：① 用户反馈 Windows 包启动即报 `qt.qpa.plugin: Could not find the Qt platform plugin "windows" in ""`，且 Release 附带了测试日志等非安装包文件；② 用户要求删除现有安装包，**版本号重新从 `0.0.1` 开始**。
 > 版本：`0.0.1`（`CMakeLists.txt` / `README.md` / `docs/USER_GUIDE.md` / tag `v0.0.1` 一致）。
-> 结论：**发版中**（本地门禁 41/41 套件、0 warning、580 项用例；本地 Release 构建 + ctest 41/41 通过并产出 `dist/KnowledgeFlow-0.0.1-macOS-arm64.dmg`（29 MB，bundle 版本 0.0.1）；tag / CI / Release 待回填）。
+> 结论：**已发布** —— [Release v0.0.1](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.1)（2026-12-15 09:18:02 UTC）已创建；**Release 资产只有 3 个安装包**：`KnowledgeFlow-0.0.1-macOS-arm64.dmg`（28,359,665 B）、`KnowledgeFlow-0.0.1-macOS-x64.dmg`（28,428,743 B）、`KnowledgeFlow-0.0.1-Windows-x64.zip`（39,865,676 B，已含 Qt 插件，体积由旧包约 19 MB 增至约 40 MB）。CI tag run [`49504427798`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49504427798) 三车道 + `release` job 全 success；Windows 打包步骤的插件硬校验/zip 校验/启动冒烟全部通过。本地门禁 41/41 套件、0 warning、580 项用例；本地 Release 构建 + ctest 41/41 通过，产出 `dist/KnowledgeFlow-0.0.1-macOS-arm64.dmg`（30,062,755 B，bundle 0.0.1）。
 
 ## 1. 版本重置与旧包清理
 
@@ -45,13 +45,13 @@
 | 项 | 状态 | 证据 |
 |---|---|---|
 | 旧 Release / tag / 本地旧包清理 | ✅ | Releases 列表已清空、远端无旧 tag、`dist/` 已清空 |
-| 版本号一致（0.0.1） | ⏳ 待回填 | CMake `VERSION 0.0.1`、README / USER_GUIDE v0.0.1、tag `v0.0.1` 待打 |
+| 版本号一致（0.0.1） | ✅ | CMake `VERSION 0.0.1`、README / USER_GUIDE v0.0.1、tag `v0.0.1` → commit `7ffbc4a` |
 | CI YAML 语法 | ✅ | `ruby -ryaml` 解析通过 |
 | 本地门禁（无代码 / 测试变更） | ✅ | 沿用 E01 基线 41/41 套件、0 warning、580 项用例 |
 | 本地 Release DMG | ✅ | `bash scripts/package_mac.sh` → Release ctest **41/41 通过**，`dist/KnowledgeFlow-0.0.1-macOS-arm64.dmg`（30,062,755 B；`CFBundleShortVersionString`/`CFBundleVersion` = 0.0.1；SHA-256 前缀 `438b6dfa3905e592`） |
-| Windows 打包校验（插件硬校验 + zip 校验 + 启动冒烟） | ⏳ 待回填 | tag run 的 `windows-latest (x64)` job |
-| CI 三车道 + release | ⏳ 待回填 | tag run |
-| Release 资产仅安装包（DMG + zip） | ⏳ 待回填 | Release 资产列表 |
+| Windows 打包校验（插件硬校验 + zip 校验 + 启动冒烟） | ✅ | tag run `49504427798` 的 `windows-latest (x64)` job：`Package Windows (portable zip)` success（`platforms/qwindows.dll`、`sqldrivers/qsqlite.dll` 暂存目录与 zip 校验通过；打包目录 `KnowledgeFlow.exe` 启动并保持运行 6 秒） |
+| CI 三车道 + release | ✅ | tag run [`49504427798`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49504427798)：`macos-latest (arm64)`、`macos-15-intel (x64)`、`windows-latest (x64)`、`release` 全部 completed/success（`Clean non-release files from dist` 与 `Create GitHub Release` success） |
+| Release 资产仅安装包（DMG + zip） | ✅ | GitHub Releases 仅 1 个（v0.0.1）；资产 = `KnowledgeFlow-0.0.1-macOS-arm64.dmg`、`KnowledgeFlow-0.0.1-macOS-x64.dmg`、`KnowledgeFlow-0.0.1-Windows-x64.zip` 共 3 个，无日志/报告/空文件；远端 tag 仅 `v0.0.1` |
 
 ## 5. 已知限制
 

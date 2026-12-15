@@ -1,6 +1,6 @@
 # KnowledgeFlow 最终验收测试计划（单一事实源）
 
-- 版本：v1.8（2026-12-15，E05 回填：**发布 v0.0.2，将 E04 联网获取知识链路（「网络采集」页，16 个导航页）随安装包发出**（版本 0.0.1 → 0.0.2；无代码 / 无 schema 变更（仍 v19）；43 套件 / 598 用例口径；tag v0.0.2 CI 待回填）；此前 v1.7：E04 回填（联网获取知识链路接入「网络采集」页；中文维基百科搜索预览 + 勾选抓取 → 清洗解析 → 候选知识点；或直接粘贴 http/https 网页 URL 单页抓取；无服务端、无 Apple 开发者账号、无 LLM、无 schema 变更；CI run 49522203353 三车道全 success（release skipped））；此前 v1.6：E03 版本重置并从 v0.0.1 发布（tag run 49504427798 三车道 + release 全 success，Release 仅 3 个安装包）；运行事实以 `docs/TEST_AUTOMATION.md` 与 `PROJECT_PLAN.md` 为准）
+- 版本：v1.8（2026-12-15，E05 回填：**发布 v0.0.2，将 E04 联网获取知识链路（「网络采集」页，16 个导航页）随安装包发出**（版本 0.0.1 → 0.0.2；无代码 / 无 schema 变更（仍 v19）；43 套件 / 598 用例口径；tag v0.0.2 run 49527984899 三车道 + release 全 success，Release v0.0.2 仅 3 个安装包）；此前 v1.7：E04 回填（联网获取知识链路接入「网络采集」页；中文维基百科搜索预览 + 勾选抓取 → 清洗解析 → 候选知识点；或直接粘贴 http/https 网页 URL 单页抓取；无服务端、无 Apple 开发者账号、无 LLM、无 schema 变更；CI run 49522203353 三车道全 success（release skipped））；此前 v1.6：E03 版本重置并从 v0.0.1 发布（tag run 49504427798 三车道 + release 全 success，Release 仅 3 个安装包）；运行事实以 `docs/TEST_AUTOMATION.md` 与 `PROJECT_PLAN.md` 为准）
 - 审计基线：`ac9b57d`（C4003 修复后）；本轮去重优化的提交号以推送后的 `main` 为准
 - 进度锚点：§2（每批次结束必须回填）、§5 覆盖矩阵、§9 缺口登记、§10 实施进度
 - 配套文档：
@@ -37,7 +37,7 @@
 | 采集/解析 UI | **已接入「网络采集」页（E04）**：默认中文维基百科公开 API 关键词搜索（只预览不落库）+ 勾选抓取 + 直接粘贴 http/https 单页 URL；抓取保存后清洗解析并生成候选（人工确认）；服务层测试用本地 fixture，不访问外网 | `docs/E04_ONLINE_ACQUISITION.md`、`docs/decisions/0005-搜索来源与采集方案.md` |
 | LLM | 无实现，仅 `ErrorCode::LlmUnavailable` 与文案 | 全仓检索 |
 | 本地门禁 | 以 `docs/TEST_AUTOMATION.md` §2 与 `build/test-results/summary.md` 为准（2026-12-15 E04 后基线：43 套件 / 43 通过 / 0 warning / 598 项用例） | 本计划不复述数字 |
-| CI | 阶段四 D04 验收 run `49476795071`、E01 run `49485121151` 三车道全 success；E02 run `49499852142` 已被版本重置撤回；**E03 v0.0.1 tag run `49504427798` 三车道 + release job 全 success**（Release v0.0.1 仅 3 个安装包）；**E04 run `49522203353` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）Build + CTest + 打包全 success、release skipped**（非 tag 不发版） | GitHub Actions |
+| CI | 阶段四 D04 验收 run `49476795071`、E01 run `49485121151` 三车道全 success；E02 run `49499852142` 已被版本重置撤回；**E03 v0.0.1 tag run `49504427798` 三车道 + release job 全 success**（Release v0.0.1 仅 3 个安装包）；**E04 run `49522203353` 三车道全 success、release skipped**；**E05 v0.0.2 tag run `49527984899` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）+ release job 全 success**，Release v0.0.2 仅 3 个安装包（macOS arm64/x64 DMG + Windows x64 zip） | GitHub Actions |
 
 ---
 

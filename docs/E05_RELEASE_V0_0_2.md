@@ -18,12 +18,17 @@
 
 - 命令：`bash scripts/package_mac.sh`（Release 构建 → CTest 门禁 → macdeployqt → DMG）
 - 结果：Release ctest **43/43 通过**、0 warning；bundle 版本 `0.0.2`
-- 产物：`dist/KnowledgeFlow-0.0.2-macOS-arm64.dmg`（29 MB，30,120,322 B；SHA-256 `149cf3432565c386818019d88be5c75589a8e2f562920716bd7c76026f0c8113`）
+- 产物：`dist/KnowledgeFlow-0.0.2-macOS-arm64.dmg`（29 MB，30,120,322 B；SHA-256 `149cf3432565c386818019d88be5c75589a8e2f562920716bd7c76026f0c8113`）；CI 另在 tag 上产出三平台安装包（见 §3）
 
-## 3. CI 与 GitHub Release（待回填）
+## 3. CI 与 GitHub Release
 
-- 提交版本号 + tag `v0.0.2` → CI tag run 三车道（macOS arm64 / macOS Intel x64 / Windows x64）产出 DMG 与 Windows 便携 zip（含 `windeployqt` 插件 + 插件硬校验 + zip 校验 + 启动冒烟），`release` job 清理后只发布 `*.dmg` / `*.zip` / `*.exe`，并校验 macOS 与 Windows 资产各至少一个。
-- 复验通过前不宣称已发布；Release 链接 / run id / 资产大小以回填为准。
+- commit `5468437` + tag `v0.0.2` → tag run `49527984899`（2026-12-15T11:19:23Z 创建，11:28:46Z 完成）：
+  - `windows-latest (x64)`、`macos-latest (arm64)`、`macos-15-intel (x64)` 三车道 Build + CTest + 打包全 **success**；`release` job **success**；
+  - `main` 分支 run `49527969832` 同步 **success**（release skipped）。
+- [Release v0.0.2](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.2)（2026-12-15T11:19:09Z 创建）：资产仅 3 个安装包（约 28–40 MB），无日志/报告：
+  - `KnowledgeFlow-0.0.2-macOS-arm64.dmg` — 28,471,910 B
+  - `KnowledgeFlow-0.0.2-macOS-x64.dmg` — 28,676,036 B
+  - `KnowledgeFlow-0.0.2-Windows-x64.zip` — 39,987,517 B（含 `platforms/qwindows.dll` / `sqldrivers/qsqlite.dll` 插件校验 + zip 校验 + 启动冒烟）
 
 ## 4. 下载与验证
 

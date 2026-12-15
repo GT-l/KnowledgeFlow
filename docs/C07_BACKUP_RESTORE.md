@@ -1,6 +1,6 @@
 # C07 备份与恢复 · 交付说明
 
-> 后续更新：**D01** 已把备份/校验/恢复预览/恢复到新文件接入「设置」页（`docs/D01_SETTINGS_BACKUP_UI.md`），本文件保留服务层口径。
+> 后续更新：**D01** 已把备份/校验/恢复预览/恢复到新文件接入「设置」页（`docs/D01_SETTINGS_BACKUP_UI.md`）；**E01** 已把自动备份定时触发接入「设置」页（`docs/E01_AUTO_BACKUP_SCHEDULE.md`），`BackupService` 增 `loadSchedule` / `saveSchedule` / `isDue` / `runScheduledBackup`（配置存 `user_settings` 的 `backup.auto.*`）。本文件保留 C07 服务层口径。
 
 > 批次：C07（阶段三第八批）。依赖 C00（主题隔离/数据完整性）。
 > 门禁：本地 **34/34 套件、0 warning、513 项用例**（502 → 513，新增 `kf_backup` 11 项）；无 schema 变更。
@@ -34,7 +34,7 @@ subjects / resources / resource_segments / knowledge_points / knowledge_sources 
 ## 5. 已知缺口与取舍
 
 1. **备份是整库快照，不是单主题**：恢复会覆盖目标库的全部数据（因此拒绝覆盖已存在目标）。按主题备份/合并留后续批次。
-2. **自动备份是服务能力，不是后台定时器**：`BackupKind::Auto` 只是标记；真正的定时触发由 UI/自动任务按策略调用 `backup()`（无界面，定时任务留后续批次）。
+2. **自动备份定时触发已由 E01 接入**：应用运行期间设置页每 60 秒检查一次到期并调用 `BackupService::runScheduledBackup`（内部 `backup(dir, Auto)`）；关闭应用期间不会触发（不是系统级定时器）；`BackupKind::Auto` 仍只是标记。
 3. **sidecar 与备份文件配套**：单独复制 `.db` 而不带 `.kfbak.json` 会导致 verify 报 Corrupt（缺元数据）——这是刻意的安全设计。
 4. **无备份加密**：备份文件是明文 SQLite，含用户全部本地数据，用户需自行保管备份目录。
 5. **无备份轮换/清理策略**：每批备份生成独立文件，不自动删除旧备份；磁盘管理留 C10 文档说明。

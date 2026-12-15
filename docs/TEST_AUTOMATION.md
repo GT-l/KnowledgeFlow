@@ -10,7 +10,7 @@
 |---|---|---|---|
 | L1 单元 | 纯算法、领域规则、输入校验 | 分词/停用词/语言识别/TF-IDF/TextRank/混合抽取（`kf_nlp`）、主题规则（`kf_subjects`）、基础错误与路径（`kf_smoke`）、指标与审计纯函数（`kf_evaluation`）、DAG 准入/环检测/拓扑排序/分层布局（`kf_dependency`） | CTest + Qt Test |
 | L2 集成 | Repository + SQLite + 迁移 + 本地 fixture 网络 | 数据库 v1→v3（`kf_database`）；采集 200/403/404/429/500、超时/取消/重试/去重（`kf_acquisition`，本地 `QTcpServer`，不访问外网）；解析（`kf_parsing`）；知识/计划/学习/题库/统计链路（对应套件）；数据质量审计（`kf_evaluation`） | CTest + 临时隔离数据库 |
-| L3 UI | 页面导航、真实数据绑定、表单与按钮行为 | 主窗口与无占位页/不可用诚实性（`kf_ui`）、主题页（`kf_subjects`）、知识树（`kf_knowledge`）、依赖图页顺序/环/修复（`kf_dependency`）、设置页备份/校验/恢复（`kf_settings`）、资料导入页（`kf_import_ui`）、学习路径页（`kf_learning_path_ui`）、限时考试页（`kf_exam_ui`）、学习报告页（`kf_report_ui`） | Qt Test 驱动真实 Widget |
+| L3 UI | 页面导航、真实数据绑定、表单与按钮行为 | 主窗口与无占位页/不可用诚实性（`kf_ui`）、主题页（`kf_subjects`）、知识树（`kf_knowledge`）、依赖图页顺序/环/修复（`kf_dependency`）、设置页备份/校验/恢复与自动备份调度（`kf_settings`）、资料导入页（`kf_import_ui`）、学习路径页（`kf_learning_path_ui`）、限时考试页（`kf_exam_ui`）、学习报告页（`kf_report_ui`） | Qt Test 驱动真实 Widget |
 | L4 端到端 | 主题→采集→解析→提取→确认→计划→学习→测试→复习 | `kf_integration` 5 用例（完整闭环 + 重启恢复 + 并发防重），A13 已验收 | CTest + 临时隔离数据库 |
 | G 门禁 | 配置、编译告警、全量回归、报告 | `scripts/run_tests.sh`：CMake configure → build → **0 warning 硬门禁** → CTest → JUnit/日志落盘 | 每次 push / PR / 手动 |
 
@@ -57,15 +57,17 @@
 | `kf_sync` | `kf_sync_tests` | 10 | C08 同步协议设计（纯计算）：版本向量 dominates/observe、三方合并（单方改/双方相同/字段冲突保留三值/缺基线拒绝/删除vs更新）、合并确定性、离线队列（幂等入队/确定性回放去重/失败 attempts 不清零/成功出队） |
 | `kf_perf` | `kf_perf_tests` | 7 | C09 性能护栏：锚点查找前后数据对比（naive O(n×m) 7ms vs 游标 O(n+m) 0ms，结果一致）、3000 段大文档解析、建库+v19 迁移上界、1500 节点树加载上界、3000 答题 30 天统计上界 |
 | `kf_import_ui` | `kf_import_ui_tests` | 9 | D02 资料导入界面：导航 13 项含「资料导入」且真实 ImportPage、主题下拉含真实主题、服务缺失提示不可用且无按钮、导入 Markdown 成功并落库（状态「成功 1，失败 0」+ 列表行「已完成」+ resourceId>0）、空正文文件失败并显示落库原因且重试仍失败（attempts=2）、重复导入标注「重复内容」、选中 queued 任务取消后状态 Cancelled、归档主题标注「已归档」且导入被拒 |
-| `kf_settings` | `kf_settings_tests` | 10 | D01 设置页与备份/恢复界面：真实 SettingsPage（无占位、显示数据库路径、声明明文不加密）、服务缺失时诚实提示不可用且无备份按钮、立即备份产出 `.db` + `.kfbak.json` 且结果含校验摘要/SHA-256、空目录可视失败、校验区分有效/篡改/缺失、恢复预览只读（目录无新增文件 + 按钮启用）、恢复到新文件成功且恢复库真实可打开并提示退出后替换、目标已存在拒绝且原文件不被改动 |
+| `kf_settings` | `kf_settings_tests` | 14 | D01 设置页与备份/恢复界面：真实 SettingsPage（无占位、显示数据库路径、声明明文不加密）、服务缺失时诚实提示不可用且无备份按钮与自动备份控件、立即备份产出 `.db` + `.kfbak.json` 且结果含校验摘要/SHA-256、空目录可视失败、校验区分有效/篡改/缺失、恢复预览只读（目录无新增文件 + 按钮启用）、恢复到新文件成功且恢复库真实可打开并提示退出后替换、目标已存在拒绝且原文件不被改动；E01 自动备份：开关/间隔/目录校验与持久化（`isDue` 边界：从未尝试/47h59m/正好 48h/未启用）、未启用不跑、到期产出可校验且 sidecar `kind=auto` 的备份并在到期前不再备份、失败如实记录 `lastError` 且按间隔退避、修复后成功清空失败原因 |
 | `kf_learning_path_ui` | `kf_learning_path_ui_tests` | 10 | D03 学习路径界面：导航 13 项含「学习路径」且真实 LearningPathPage、服务缺失提示不可用且无按钮、目标列表仅已确认知识点（候选不列出）、预览按拓扑序显示 A→B→C 且 A 标「补齐前置」/C 标「[目标]」+ 摘要含「补齐前置 2」且未落库、保存后已保存列表出现「[进行中] 冲刺目标 · 3 步」且库内 Active 3 步、已掌握 A/B 标「已掌握（跳过）」且摘要「需学 1 步/跳过已掌握 2」、撤销后行标「[已撤销]」且历史保留（Revoked + revokedAt 非空 + 步骤仍在）、归档主题标注「已归档」可预览但保存被拒且零路径、查看所选快照在知识点改名后仍显示旧名（不漂移） |
 | `kf_exam_ui` | `kf_exam_ui_tests` | 9 | D04 限时考试界面：导航 15 项含「限时考试」且真实 ExamPage、控件齐全、归档主题标注「已归档」、服务缺失提示不可用且无按钮、请求 5 题实际 2 题时状态含「题库不足/按实际 2 题开考」+ 试卷 2 行 + 计时 + 历史 `[进行中] … 0/2`、作答期间不泄露单题对错且标 `[已答]`、交卷 1/2 对得 50 分 + 难度/知识点分桶（知识点名翻译）+ 历史 `[已交卷]` + 趋势「少于 3 场仅供参考」+ 终态不可重复交卷、`started_at` 改到 2 小时前后 `checkTimeout()` → `[已超时] 得分 0` 且库内 Expired、历史已交卷只读看成绩 `得分 100`、进行中考试答 1 题后换窗口恢复「已答 1/2」并可继续、归档主题开考失败状态含 `archived` 且历史 0 行 |
 | `kf_report_ui` | `kf_report_ui_tests` | 7 | D04 学习报告界面：导航 15 项含「学习报告」且真实 ReportPage、三周期下拉、导出按钮预览前禁用且摘要「尚未生成预览」、服务缺失提示不可用且无按钮、真实记录日报 1 行且 `正确率 66.7%` 与明细一致、切周期立即失效并禁用导出、周报 7 行、空主题「样本不足」且不含 `0.0%`、归档主题标注「已归档」仍可生成报告、未预览导出被拒且不产生文件、CSV 带 UTF-8 BOM 且数字一致（主题/学习 10 分钟/答题 3/正确率 66.7%）、PDF `%PDF-` + `%%EOF`、不可写路径与空路径如实失败且不覆盖上次成功路径 |
-| **合计** | **41 套件** | **576** | **41/41 passed，0 failed，0 warning**（D04 后实测，2026-12-15） |
+| **合计** | **41 套件** | **580** | **41/41 passed，0 failed，0 warning**（E01 后实测，2026-12-15） |
 
 口径：按 Qt Test `Totals:` 原始输出统计（含每个套件的 init/cleanupTestCase）；数字随批次滚动更新，历史口径不再复述。
 
 > B09 同口径复查时修正了三处历史少记：`kf_review` 18→20、`kf_mastery` 15→17、`kf_adaptive` 14→16（此前表格按槽位数记，漏了 init/cleanup）。因此 327 → 355 的差额为：新增 `kf_quizengine` 20 + `kf_ui` 2 + 复查修正 6。
+
+> E01 之后：576 → **580**（`kf_settings` 10 → 14，新增 4 项自动备份调度用例），**无 schema 变更**（配置存 `user_settings` 的 `backup.auto.*`，不新增表/列）。
 
 > D04 之后：559 → **576**（`kf_exam` 13 → 14 增补 `find`/`paper` 测试，新增 `kf_exam_ui` 9 项与 `kf_report_ui` 7 项，套件 39 → 41），**无 schema 变更**（两页只调用 C05/C06 服务与既有 `QuizService`；`ExamService` 仅增只读接口）。
 
@@ -143,6 +145,8 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 `PROJECT_PLAN.md` §6 定义批次状态；只有「构建成功 + 全量门禁通过 + 无未解释新增告警 + 文档更新」才允许标记验收通过。任何批次（包括纯文档/流程改动）完成后都要至少跑一次 §3 的脚本，并把结果写回项目计划。
 
 ## 7. 执行记录
+
+- **2026-12-15（E01 自动备份定时触发）**：`kf_settings` 10 → 14——`autoBackupSettingsPersistAndValidate`（默认关闭/24 小时；启用缺目录、间隔 0/169 被拒且不留半套设置；界面保存 48 小时 + 目录后服务层读回一致；`isDue` 边界：从未尝试/2 小时/47h59m/正好 48 小时/未启用）、`autoBackupDisabledNeverRuns`（未启用不建目录、状态保持未启用）、`autoBackupRunsWhenDueAndNotBefore`（页面恢复勾选/间隔/目录；到期产出可校验备份且 sidecar `kind=auto`；1 小时后未到期不再备份，正好 2 小时再备份）、`autoBackupFailureIsRecordedAndBackedOff`（真实文件系统失败 → 已尝试、`lastError` 落库、`lastSuccessAt` 仍空、半小时不重试、修复后 1 小时成功并清空失败原因）；`settingsWithoutServiceStatesUnavailable` 增补无自动备份控件断言。实现侧 `Domain/Backup.h` 增 `BackupSchedule`，`BackupService` 增 `loadSchedule`/`saveSchedule`/`isDue`/`runScheduledBackup` 且 `backup()` 同毫秒重名追加序号；`SettingsPage` 增自动备份区与 60 秒 `QTimer`。**无 schema 变更**。套件口径 **576 → 580**，本地门禁 **41/41、0 warning**（`build-e01`），`-Wshadow` 探测通过；CI 待回填。口径见 `PROJECT_PLAN.md` D75 与 `docs/E01_AUTO_BACKUP_SCHEDULE.md`。
 
 - **2026-12-15（D04 限时考试与学习报告界面）**：`kf_exam` 13 → 14（`find`/`paper` 回读考试与按原卷取题）；新增 `kf_exam_ui` 9 项——导航 15 项、服务缺失诚实提示、题库不足与 shortfall、作答不泄露对错、交卷 50 分与难度/知识点分桶、趋势仅供参考、终态不可重复交卷、超时自动 `expire()`、历史已交卷只读与进行中恢复已答、归档主题拒绝开考；新增 `kf_report_ui` 7 项——导航 15 项、服务缺失诚实提示、真实统计预览（66.7%）、切周期失效、空数据「样本不足」不写 0%、归档主题只读可生成、先预览后导出且 CSV（UTF-8 BOM）/PDF（`%PDF-`+`%%EOF`）与预览一致、失败不覆盖上次成功路径。实现侧新增 `Presentation/pages/ExamPage.{h,cpp}`、`ReportPage.{h,cpp}`，`MainWindow` 增 `PageExam`/`PageReport` 并注入 `exam`/`report`，`main.cpp` 装配，`test_ui`/`test_import_ui`/`test_learning_path_ui` 导航数 13→15；`ExamService` 增 `find`/`paper`。**无 schema 变更**。套件口径 **559 → 576**，本地门禁 **41/41、0 warning**（`build-d04`），`-Wshadow` 探测通过；CI run `49476795071` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）全 success（release skipped，非 tag 不发版）。口径见 `PROJECT_PLAN.md` D73；阶段四验收汇总见 `docs/D05_PHASE4_ACCEPTANCE.md`。
 

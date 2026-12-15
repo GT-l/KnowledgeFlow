@@ -22,6 +22,14 @@ namespace application
 namespace
 {
 
+// E01 自动备份设置键（user_settings）。
+const QString kAutoEnabledKey = QStringLiteral("backup.auto.enabled");
+const QString kAutoDirKey = QStringLiteral("backup.auto.dir");
+const QString kAutoIntervalKey = QStringLiteral("backup.auto.interval_hours");
+const QString kAutoLastSuccessKey = QStringLiteral("backup.auto.last_success_at");
+const QString kAutoLastAttemptKey = QStringLiteral("backup.auto.last_attempt_at");
+const QString kAutoLastErrorKey = QStringLiteral("backup.auto.last_error");
+
 QString sqlQuote(const QString &value)
 {
     return QStringLiteral("'%1'").arg(QString(value).replace(QLatin1Char('\''),
@@ -63,6 +71,35 @@ domain::AppError inspectDatabase(const QString &path,
     }
     QSqlDatabase::removeDatabase(name);
     return result;
+}
+
+domain::AppError loadAutoSettings(infra::Database &db, QHash<QString, QString> *out)
+{
+    QSqlQuery q(db.acquireForCurrentThread());
+    q.prepare(QStringLiteral(
+        "SELECT key, value FROM user_settings WHERE key LIKE 'backup.auto.%'"));
+    if (!q.exec())
+        return fail(domain::ErrorCode::DatabaseError,
+                    QStringLiteral("读取自动备份设置失败：%1").arg(q.lastError().text()));
+    while (q.next())
+        out->insert(q.value(0).toString(), q.value(1).toString());
+    return domain::AppError::ok();
+}
+
+domain::AppError writeAutoSetting(infra::Database &db, const QString &key,
+                                  const QString &value)
+{
+    QSqlQuery q(db.acquireForCurrentThread());
+    q.prepare(QStringLiteral("INSERT INTO user_settings (key, value) VALUES (?, ?) "
+                             "ON CONFLICT(key) DO UPDATE SET value = excluded.value"));
+    q.addBindValue(key);
+    // user_settings.value 是 NOT NULL；Qt 会把 null QString 绑定成 SQL NULL，必须先归一为空串。
+    q.addBindValue(value.isNull() ? QStringLiteral("") : value);
+    if (!q.exec())
+        return fail(domain::ErrorCode::DatabaseError,
+                    QStringLiteral("写入自动备份设置失败（%1）：%2")
+                        .arg(key, q.lastError().text()));
+    return domain::AppError::ok();
 }
 
 } // namespace
@@ -162,7 +199,11 @@ domain::AppError BackupService::backup(const QString &dirPath, domain::BackupKin
                     QStringLiteral("无法创建备份目录：%1").arg(dirPath));
 
     const QString stamp = QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
-    const QString backupPath = dir.filePath(QStringLiteral("knowledgeflow-%1.db").arg(stamp));
+    // 同一毫秒内连续备份（手动 + 自动撞车或测试快速连跑）时追加序号，避免 VACUUM INTO 撞已存在目标。
+    const QString base = dir.filePath(QStringLiteral("knowledgeflow-%1").arg(stamp));
+    QString backupPath = base + QStringLiteral(".db");
+    for (int suffix = 1; QFileInfo::exists(backupPath); ++suffix)
+        backupPath = QStringLiteral("%1-%2.db").arg(base).arg(suffix);
 
     // SQLite 在线一致性快照：VACUUM INTO 的目标不能事先存在。
     QSqlQuery q(m_db.connection());
@@ -417,6 +458,120 @@ domain::AppError BackupService::restore(const QString &backupPath, const QString
                            .arg(verified.size());
     }
     return domain::AppError::ok();
+}
+
+domain::AppError BackupService::loadSchedule(domain::BackupSchedule *out) const
+{
+    QHash<QString, QString> values;
+    const domain::AppError err = loadAutoSettings(m_db, &values);
+    if (!err.isOk())
+        return err;
+
+    domain::BackupSchedule schedule;
+    schedule.enabled = values.value(kAutoEnabledKey) == QStringLiteral("1");
+    schedule.dirPath = values.value(kAutoDirKey);
+    bool intervalOk = false;
+    const int interval = values.value(kAutoIntervalKey).toInt(&intervalOk);
+    if (intervalOk && interval >= 1 && interval <= 168)
+        schedule.intervalHours = interval; // 未设置或脏值回落默认 24 小时
+    schedule.lastSuccessAt = values.value(kAutoLastSuccessKey);
+    schedule.lastAttemptAt = values.value(kAutoLastAttemptKey);
+    schedule.lastError = values.value(kAutoLastErrorKey);
+    if (out)
+        *out = schedule;
+    return domain::AppError::ok();
+}
+
+domain::AppError BackupService::saveSchedule(const domain::BackupSchedule &schedule)
+{
+    if (!m_db.isOpen())
+        return fail(domain::ErrorCode::DatabaseError,
+                    QStringLiteral("数据库未打开，无法保存自动备份设置"));
+    if (schedule.intervalHours < 1 || schedule.intervalHours > 168)
+        return fail(domain::ErrorCode::InvalidArgument,
+                    QStringLiteral("自动备份间隔必须在 1–168 小时之间（当前 %1 小时）。")
+                        .arg(schedule.intervalHours));
+    const QString dir = schedule.dirPath.trimmed();
+    if (schedule.enabled && dir.isEmpty())
+        return fail(domain::ErrorCode::InvalidArgument,
+                    QStringLiteral("启用自动备份需要先填写或选择备份目录。"));
+
+    QSqlDatabase conn = m_db.acquireForCurrentThread();
+    if (!conn.transaction())
+        return fail(domain::ErrorCode::DatabaseError,
+                    QStringLiteral("无法开启事务保存自动备份设置：%1")
+                        .arg(conn.lastError().text()));
+
+    domain::AppError err = writeAutoSetting(
+        m_db, kAutoEnabledKey, schedule.enabled ? QStringLiteral("1") : QStringLiteral("0"));
+    if (err.isOk())
+        err = writeAutoSetting(m_db, kAutoDirKey, dir);
+    if (err.isOk())
+        err = writeAutoSetting(m_db, kAutoIntervalKey, QString::number(schedule.intervalHours));
+    if (!err.isOk())
+    {
+        conn.rollback();
+        return err;
+    }
+    if (!conn.commit())
+    {
+        conn.rollback();
+        return fail(domain::ErrorCode::DatabaseError,
+                    QStringLiteral("提交自动备份设置失败：%1").arg(conn.lastError().text()));
+    }
+    return domain::AppError::ok();
+}
+
+bool BackupService::isDue(const domain::BackupSchedule &schedule,
+                          const QDateTime &nowUtc) const
+{
+    if (!schedule.enabled || schedule.dirPath.trimmed().isEmpty())
+        return false;
+    if (schedule.lastAttemptAt.isEmpty())
+        return true; // 启用后首次检查即到期
+    const QDateTime last = QDateTime::fromString(schedule.lastAttemptAt, Qt::ISODateWithMs);
+    if (!last.isValid())
+        return true; // 脏时间戳按到期处理，不因坏数据永久停摆
+    const qint64 elapsed = last.toUTC().secsTo(nowUtc.toUTC());
+    return elapsed >= static_cast<qint64>(schedule.intervalHours) * 3600;
+}
+
+domain::AppError BackupService::runScheduledBackup(const QDateTime &nowUtc, bool *ran,
+                                                   domain::BackupResult *out)
+{
+    if (ran)
+        *ran = false;
+
+    domain::BackupSchedule schedule;
+    const domain::AppError loaded = loadSchedule(&schedule);
+    if (!loaded.isOk())
+        return loaded;
+    if (!isDue(schedule, nowUtc))
+        return domain::AppError::ok();
+
+    if (ran)
+        *ran = true;
+    const QString nowIso = nowUtc.toUTC().toString(Qt::ISODateWithMs);
+
+    domain::BackupResult result;
+    const domain::AppError backedUp = backup(schedule.dirPath, domain::BackupKind::Auto, &result);
+    if (!backedUp.isOk())
+    {
+        // 失败也更新「上次尝试」并按间隔退避；lastSuccessAt 保留，不伪装成功。
+        domain::AppError recordErr = writeAutoSetting(m_db, kAutoLastAttemptKey, nowIso);
+        if (recordErr.isOk())
+            recordErr = writeAutoSetting(m_db, kAutoLastErrorKey, backedUp.message());
+        return recordErr.isOk() ? backedUp : recordErr;
+    }
+
+    domain::AppError recordErr = writeAutoSetting(m_db, kAutoLastAttemptKey, nowIso);
+    if (recordErr.isOk())
+        recordErr = writeAutoSetting(m_db, kAutoLastSuccessKey, nowIso);
+    if (recordErr.isOk())
+        recordErr = writeAutoSetting(m_db, kAutoLastErrorKey, QString());
+    if (recordErr.isOk() && out)
+        *out = result;
+    return recordErr;
 }
 
 } // namespace application

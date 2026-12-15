@@ -6,6 +6,8 @@
 #include "Domain/Backup.h"
 #include "Infrastructure/Database.h"
 
+class QDateTime;
+
 namespace kf
 {
 namespace application
@@ -44,6 +46,24 @@ public:
 
     /// 核心表清单（校验基准，公开以便测试/文档对齐）。
     static QStringList coreTables();
+
+    // ---- E01 自动备份调度 ----
+
+    /// 读取自动备份配置（未设置过的键回落默认值：关闭、24 小时；脏间隔回落默认）。
+    domain::AppError loadSchedule(domain::BackupSchedule *out) const;
+
+    /// 保存自动备份配置（只写启用/目录/间隔三个键，不动上次运行状态）。
+    /// 校验：间隔 1–168 小时；启用时备份目录不能为空。
+    domain::AppError saveSchedule(const domain::BackupSchedule &schedule);
+
+    /// 纯判定：是否到下一次自动备份时间（未启用或目录为空 = 否；从未尝试 = 是；
+    /// 否则按「上次尝试 + 间隔」判断；失败同样按间隔退避；脏时间戳按到期处理）。
+    bool isDue(const domain::BackupSchedule &schedule, const QDateTime &nowUtc) const;
+
+    /// 到期则执行一次自动备份（BackupKind::Auto）并回写上次尝试/成功/失败状态。
+    /// ran 报告是否真正执行（未启用或未到期为 false）。失败如实返回错误。
+    domain::AppError runScheduledBackup(const QDateTime &nowUtc, bool *ran,
+                                        domain::BackupResult *out);
 
 private:
     domain::AppError writeSidecar(const domain::BackupMeta &meta, const QString &metaPath);

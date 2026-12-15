@@ -1,10 +1,15 @@
 #include <QtTest/QtTest>
 
+#include <QCheckBox>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSpinBox>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <memory>
 
@@ -43,10 +48,15 @@ private slots:
     void previewRestoreIsReadOnly();
     void restoreToNewFileSucceedsAndExplainsSwap();
     void restoreRefusesExistingTarget();
+    void autoBackupSettingsPersistAndValidate();
+    void autoBackupDisabledNeverRuns();
+    void autoBackupRunsWhenDueAndNotBefore();
+    void autoBackupFailureIsRecordedAndBackedOff();
 
 private:
     QStringList backupFiles(const QString &dir) const;
     presentation::AppServices services();
+    void resetSchedule();
 
     QTemporaryDir m_dir;
     std::unique_ptr<infra::Database> m_db;
@@ -119,6 +129,10 @@ void TestSettings::settingsWithoutServiceStatesUnavailable()
     QVERIFY(unavailable->text().contains(QStringLiteral("不可用")));
     QVERIFY2(win.findChild<QPushButton *>(QStringLiteral("settingsBackupButton")) == nullptr,
              "no actionable backup button when service is unavailable");
+    QVERIFY2(win.findChild<QCheckBox *>(QStringLiteral("settingsAutoBackupCheck")) == nullptr,
+             "no auto backup controls when service is unavailable");
+    QVERIFY2(win.findChild<QPushButton *>(QStringLiteral("settingsAutoSaveButton")) == nullptr,
+             "no auto backup save button when service is unavailable");
 }
 
 void TestSettings::backupNowCreatesVerifiedSnapshot()
@@ -310,6 +324,232 @@ void TestSettings::restoreRefusesExistingTarget()
     QFile existing(target);
     QVERIFY(existing.open(QIODevice::ReadOnly));
     QCOMPARE(existing.readAll(), QByteArray("do-not-touch"));
+}
+
+void TestSettings::resetSchedule()
+{
+    // 清掉自动备份的全部键（含上次运行状态），让下一个用例从干净的默认状态开始。
+    QSqlQuery q(m_db->acquireForCurrentThread());
+    QVERIFY2(q.exec(QStringLiteral("DELETE FROM user_settings WHERE key LIKE 'backup.auto.%'")),
+             qPrintable(q.lastError().text()));
+}
+
+void TestSettings::autoBackupSettingsPersistAndValidate()
+{
+    // 先把持久化的自动备份设置复位，避免受其他用例影响。
+    resetSchedule();
+
+    // 服务层默认值与校验：启用但缺目录、间隔越界都必须明确拒绝。
+    domain::BackupSchedule schedule;
+    QVERIFY(m_backup->loadSchedule(&schedule).isOk());
+    QVERIFY(!schedule.enabled);
+    QCOMPARE(schedule.intervalHours, 24);
+
+    schedule.enabled = true;
+    schedule.dirPath.clear();
+    schedule.intervalHours = 12;
+    const domain::AppError noDir = m_backup->saveSchedule(schedule);
+    QVERIFY(!noDir.isOk());
+    QVERIFY2(noDir.message().contains(QStringLiteral("备份目录")), qPrintable(noDir.message()));
+
+    schedule.dirPath = m_dir.path() + QStringLiteral("/backups-auto-cfg");
+    schedule.intervalHours = 0;
+    const domain::AppError tooSmall = m_backup->saveSchedule(schedule);
+    QVERIFY(!tooSmall.isOk());
+    QVERIFY2(tooSmall.message().contains(QStringLiteral("1–168")), qPrintable(tooSmall.message()));
+
+    schedule.intervalHours = 169;
+    QVERIFY(!m_backup->saveSchedule(schedule).isOk());
+
+    // 非法保存不得留下半套设置。
+    domain::BackupSchedule persisted;
+    QVERIFY(m_backup->loadSchedule(&persisted).isOk());
+    QVERIFY(!persisted.enabled);
+
+    // 界面保存：勾选启用 + 48 小时 + 目录。
+    presentation::MainWindow win(services());
+    win.navigateTo(presentation::MainWindow::PageSettings);
+    auto *page = win.findChild<presentation::SettingsPage *>();
+    auto *check = win.findChild<QCheckBox *>(QStringLiteral("settingsAutoBackupCheck"));
+    auto *spin = win.findChild<QSpinBox *>(QStringLiteral("settingsAutoIntervalSpin"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("settingsAutoStatus"));
+    auto *dirEdit = win.findChild<QLineEdit *>(QStringLiteral("settingsBackupDirEdit"));
+    QVERIFY(page && check && spin && status && dirEdit);
+    QVERIFY2(status->text().contains(QStringLiteral("未启用")), qPrintable(status->text()));
+
+    dirEdit->setText(schedule.dirPath);
+    check->setChecked(true);
+    spin->setValue(48);
+    QVERIFY(page->saveAutoBackupSettings());
+    QVERIFY2(status->text().contains(QStringLiteral("自动备份已启用")), qPrintable(status->text()));
+    QVERIFY(status->text().contains(QStringLiteral("48")));
+
+    domain::BackupSchedule saved;
+    QVERIFY(m_backup->loadSchedule(&saved).isOk());
+    QVERIFY(saved.enabled);
+    QCOMPARE(saved.intervalHours, 48);
+    QCOMPARE(saved.dirPath, schedule.dirPath);
+    QVERIFY(saved.lastAttemptAt.isEmpty());
+
+    // 纯判定：从未尝试 = 到期；未到间隔 = 否；到点 = 是。
+    const QDateTime now = QDateTime::fromString(QStringLiteral("2026-12-15T10:00:00.000Z"),
+                                                Qt::ISODateWithMs);
+    QVERIFY(now.isValid());
+    QVERIFY(m_backup->isDue(saved, now));
+    saved.lastAttemptAt = QStringLiteral("2026-12-15T08:00:00.000Z");
+    QVERIFY(!m_backup->isDue(saved, now)); // 2 小时 < 48 小时
+    saved.lastAttemptAt = QStringLiteral("2026-12-13T10:01:00.000Z");
+    QVERIFY(!m_backup->isDue(saved, now)); // 47 小时 59 分 < 48 小时
+    saved.lastAttemptAt = QStringLiteral("2026-12-13T10:00:00.000Z");
+    QVERIFY(m_backup->isDue(saved, now)); // 正好 48 小时
+    saved.enabled = false;
+    QVERIFY(!m_backup->isDue(saved, now)); // 未启用即便到点也不跑
+
+    resetSchedule();
+}
+
+void TestSettings::autoBackupDisabledNeverRuns()
+{
+    resetSchedule();
+    domain::BackupSchedule schedule;
+    schedule.enabled = false;
+    schedule.dirPath = m_dir.path() + QStringLiteral("/backups-auto-off");
+    schedule.intervalHours = 1;
+    QVERIFY(m_backup->saveSchedule(schedule).isOk());
+
+    presentation::MainWindow win(services());
+    win.navigateTo(presentation::MainWindow::PageSettings);
+    auto *page = win.findChild<presentation::SettingsPage *>();
+    auto *status = win.findChild<QLabel *>(QStringLiteral("settingsAutoStatus"));
+    auto *check = win.findChild<QCheckBox *>(QStringLiteral("settingsAutoBackupCheck"));
+    QVERIFY(page && status && check);
+    QVERIFY(!check->isChecked());
+    QVERIFY2(status->text().contains(QStringLiteral("未启用")), qPrintable(status->text()));
+
+    const QDateTime now = QDateTime::fromString(QStringLiteral("2026-12-15T10:00:00.000Z"),
+                                                Qt::ISODateWithMs);
+    QVERIFY(!page->runAutoBackupIfDue(now));
+    QVERIFY2(!QDir(schedule.dirPath).exists(), "disabled auto backup must not create the dir");
+    QVERIFY(status->text().contains(QStringLiteral("未启用")));
+
+    resetSchedule();
+}
+
+void TestSettings::autoBackupRunsWhenDueAndNotBefore()
+{
+    resetSchedule();
+
+    domain::BackupSchedule schedule;
+    schedule.enabled = true;
+    schedule.dirPath = m_dir.path() + QStringLiteral("/backups-auto-run");
+    schedule.intervalHours = 2;
+    QVERIFY(m_backup->saveSchedule(schedule).isOk());
+
+    presentation::MainWindow win(services());
+    win.navigateTo(presentation::MainWindow::PageSettings);
+    auto *page = win.findChild<presentation::SettingsPage *>();
+    auto *status = win.findChild<QLabel *>(QStringLiteral("settingsAutoStatus"));
+    auto *check = win.findChild<QCheckBox *>(QStringLiteral("settingsAutoBackupCheck"));
+    auto *spin = win.findChild<QSpinBox *>(QStringLiteral("settingsAutoIntervalSpin"));
+    auto *dirEdit = win.findChild<QLineEdit *>(QStringLiteral("settingsBackupDirEdit"));
+    QVERIFY(page && status && check && spin && dirEdit);
+    // 打开页面即恢复已保存的设置（不是每次都要重新勾选）。
+    QVERIFY(check->isChecked());
+    QCOMPARE(spin->value(), 2);
+    QCOMPARE(dirEdit->text(), schedule.dirPath);
+
+    const QDateTime t0 = QDateTime::fromString(QStringLiteral("2026-12-15T10:00:00.000Z"),
+                                               Qt::ISODateWithMs);
+    QVERIFY(page->runAutoBackupIfDue(t0));
+    const QStringList first = backupFiles(schedule.dirPath);
+    QCOMPARE(first.size(), 1);
+    const QString firstPath = QDir(schedule.dirPath).filePath(first.first());
+    domain::BackupMeta meta;
+    domain::BackupStatus verifyStatus = domain::BackupStatus::Missing;
+    QVERIFY(m_backup->verify(firstPath, &meta, &verifyStatus).isOk());
+    QCOMPARE(verifyStatus, domain::BackupStatus::Valid);
+    QVERIFY2(meta.kind == domain::BackupKind::Auto,
+             "scheduled backup must be marked auto in sidecar");
+    QVERIFY2(status->text().contains(QStringLiteral("自动备份完成")), qPrintable(status->text()));
+    QVERIFY(status->text().contains(firstPath));
+    QVERIFY(status->text().contains(QStringLiteral("上次成功：2026-12-15T10:00:00.000Z")));
+
+    domain::BackupSchedule after;
+    QVERIFY(m_backup->loadSchedule(&after).isOk());
+    QCOMPARE(after.lastAttemptAt, QStringLiteral("2026-12-15T10:00:00.000Z"));
+    QCOMPARE(after.lastSuccessAt, QStringLiteral("2026-12-15T10:00:00.000Z"));
+    QVERIFY(after.lastError.isEmpty());
+
+    // 1 小时后未到期：不产生新备份。
+    QVERIFY(!page->runAutoBackupIfDue(t0.addSecs(3600)));
+    QCOMPARE(backupFiles(schedule.dirPath).size(), 1);
+
+    // 正好 2 小时：到期，再备份一次。
+    QVERIFY(page->runAutoBackupIfDue(t0.addSecs(2 * 3600)));
+    QCOMPARE(backupFiles(schedule.dirPath).size(), 2);
+    domain::BackupSchedule after2;
+    QVERIFY(m_backup->loadSchedule(&after2).isOk());
+    QCOMPARE(after2.lastSuccessAt, QStringLiteral("2026-12-15T12:00:00.000Z"));
+
+    resetSchedule();
+}
+
+void TestSettings::autoBackupFailureIsRecordedAndBackedOff()
+{
+    resetSchedule();
+
+    // 用一个普通文件挡住备份目录的父路径，使创建目录必然失败（真实文件系统错误，非桩）。
+    const QString blocker = m_dir.path() + QStringLiteral("/auto-blocker");
+    {
+        QFile f(blocker);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("blocker");
+    }
+    const QString badDir = blocker + QStringLiteral("/sub");
+
+    domain::BackupSchedule schedule;
+    schedule.enabled = true;
+    schedule.dirPath = badDir;
+    schedule.intervalHours = 1;
+    QVERIFY(m_backup->saveSchedule(schedule).isOk());
+
+    presentation::MainWindow win(services());
+    win.navigateTo(presentation::MainWindow::PageSettings);
+    auto *page = win.findChild<presentation::SettingsPage *>();
+    auto *status = win.findChild<QLabel *>(QStringLiteral("settingsAutoStatus"));
+    QVERIFY(page && status);
+
+    const QDateTime t0 = QDateTime::fromString(QStringLiteral("2026-12-15T10:00:00.000Z"),
+                                               Qt::ISODateWithMs);
+    QVERIFY2(page->runAutoBackupIfDue(t0), "due auto backup must be attempted even if it fails");
+    QVERIFY(!QDir(badDir).exists());
+    QVERIFY2(status->text().contains(QStringLiteral("自动备份失败")), qPrintable(status->text()));
+
+    domain::BackupSchedule failed;
+    QVERIFY(m_backup->loadSchedule(&failed).isOk());
+    QVERIFY(failed.lastError.contains(QStringLiteral("无法创建备份目录")));
+    QCOMPARE(failed.lastAttemptAt, QStringLiteral("2026-12-15T10:00:00.000Z"));
+    QVERIFY(failed.lastSuccessAt.isEmpty()); // 失败不得写成成功
+
+    // 退避：半个小时后未到期，不重试（不刷屏）。
+    QVERIFY(!page->runAutoBackupIfDue(t0.addSecs(30 * 60)));
+    domain::BackupSchedule still;
+    QVERIFY(m_backup->loadSchedule(&still).isOk());
+    QCOMPARE(still.lastAttemptAt, QStringLiteral("2026-12-15T10:00:00.000Z"));
+
+    // 修好目录，1 小时后重试 → 成功并清空上次失败原因。
+    schedule.dirPath = m_dir.path() + QStringLiteral("/backups-auto-fixed");
+    QVERIFY(m_backup->saveSchedule(schedule).isOk());
+    QVERIFY(page->runAutoBackupIfDue(t0.addSecs(3600)));
+    QCOMPARE(backupFiles(schedule.dirPath).size(), 1);
+
+    domain::BackupSchedule recovered;
+    QVERIFY(m_backup->loadSchedule(&recovered).isOk());
+    QVERIFY(recovered.lastError.isEmpty());
+    QCOMPARE(recovered.lastSuccessAt, QStringLiteral("2026-12-15T11:00:00.000Z"));
+    QVERIFY2(status->text().contains(QStringLiteral("自动备份完成")), qPrintable(status->text()));
+
+    resetSchedule();
 }
 
 QTEST_MAIN(TestSettings)

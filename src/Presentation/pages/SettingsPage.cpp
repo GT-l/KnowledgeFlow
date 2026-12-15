@@ -1,5 +1,6 @@
 #include "Presentation/pages/SettingsPage.h"
 
+#include <QCheckBox>
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
@@ -8,6 +9,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSpinBox>
+#include <QStringList>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "Application/BackupService.h"
@@ -53,6 +57,26 @@ void setLabelError(QLabel *label, bool error)
         return;
     label->setStyleSheet(
         QStringLiteral("color: %1;").arg(error ? Theme::error().name() : Theme::textPrimary().name()));
+}
+
+/// E01：自动备份状态的人类可读描述（UTC 时间原样标注，不做时区猜测）。
+QString describeSchedule(const domain::BackupSchedule &schedule)
+{
+    if (!schedule.enabled)
+        return QStringLiteral("自动备份未启用（手动备份不受影响）。");
+
+    QStringList lines;
+    lines << QStringLiteral("自动备份已启用：每 %1 小时检查一次，仅在应用运行期间生效；备份目录：%2")
+                 .arg(schedule.intervalHours)
+                 .arg(schedule.dirPath);
+    lines << (schedule.lastSuccessAt.isEmpty()
+                  ? QStringLiteral("上次成功：尚无")
+                  : QStringLiteral("上次成功：%1（UTC）").arg(schedule.lastSuccessAt));
+    if (!schedule.lastAttemptAt.isEmpty())
+        lines << QStringLiteral("上次尝试：%1（UTC）").arg(schedule.lastAttemptAt);
+    if (!schedule.lastError.isEmpty())
+        lines << QStringLiteral("上次失败原因：%1").arg(schedule.lastError);
+    return lines.join(QLatin1Char('\n'));
 }
 
 } // namespace
@@ -146,8 +170,44 @@ SettingsPage::SettingsPage(application::BackupService *backup, const QString &da
 
     outer->addWidget(makeNote(
         QStringLiteral("备份是整库快照（SQLite VACUUM INTO），明文不加密；"
-                       "备份文件与同名 .kfbak.json 元数据必须配套保存，单独复制 .db 会被判为损坏。"
-                       "自动备份的定时触发不在本版本范围内，本页只做手动备份。"),
+                       "备份文件与同名 .kfbak.json 元数据必须配套保存，单独复制 .db 会被判为损坏。"),
+        this));
+
+    // ---- E01 自动备份（应用运行期间定时触发） ----
+    outer->addWidget(makeSectionTitle(QStringLiteral("自动备份（应用运行时）"), this));
+
+    auto *autoRow = new QWidget(this);
+    auto *autoLayout = new QHBoxLayout(autoRow);
+    autoLayout->setContentsMargins(0, 0, 0, 0);
+    autoLayout->setSpacing(8);
+
+    m_autoCheck = new QCheckBox(QStringLiteral("启用自动备份"), autoRow);
+    m_autoCheck->setObjectName(QStringLiteral("settingsAutoBackupCheck"));
+    autoLayout->addWidget(m_autoCheck);
+
+    auto *intervalCaption = new QLabel(QStringLiteral("间隔"), autoRow);
+    autoLayout->addWidget(intervalCaption);
+
+    m_autoIntervalSpin = new QSpinBox(autoRow);
+    m_autoIntervalSpin->setObjectName(QStringLiteral("settingsAutoIntervalSpin"));
+    m_autoIntervalSpin->setRange(1, 168);
+    m_autoIntervalSpin->setValue(24);
+    m_autoIntervalSpin->setSuffix(QStringLiteral(" 小时"));
+    autoLayout->addWidget(m_autoIntervalSpin);
+
+    m_autoSaveButton = new QPushButton(QStringLiteral("保存自动备份设置"), autoRow);
+    m_autoSaveButton->setObjectName(QStringLiteral("settingsAutoSaveButton"));
+    autoLayout->addWidget(m_autoSaveButton);
+    autoLayout->addStretch(1);
+    outer->addWidget(autoRow);
+
+    m_autoStatus = makeResultLabel(QStringLiteral("settingsAutoStatus"), this);
+    outer->addWidget(m_autoStatus);
+
+    outer->addWidget(makeNote(
+        QStringLiteral("自动备份只在应用运行期间由定时检查触发：关闭应用期间不会到期，重新打开后"
+                       "按\"上次尝试 + 间隔\"判断。备份目录使用上方「备份目录」；失败会如实记录原因，"
+                       "并在下一个间隔后再试（不会连续刷屏重试）。"),
         this));
 
     // ---- 恢复 ----
@@ -188,6 +248,16 @@ SettingsPage::SettingsPage(application::BackupService *backup, const QString &da
     connect(m_verifyButton, &QPushButton::clicked, this, &SettingsPage::chooseBackupToVerify);
     connect(m_restoreChooseButton, &QPushButton::clicked, this, &SettingsPage::chooseBackupToRestore);
     connect(m_restoreButton, &QPushButton::clicked, this, &SettingsPage::chooseRestoreTarget);
+    connect(m_autoSaveButton, &QPushButton::clicked, this, [this] { saveAutoBackupSettings(); });
+
+    refreshAutoBackupUi();
+
+    // E01：每 60 秒检查一次是否到期；到期判定与状态回写都在 BackupService 里。
+    m_autoTimer = new QTimer(this);
+    m_autoTimer->setInterval(60 * 1000);
+    connect(m_autoTimer, &QTimer::timeout, this,
+            [this] { runAutoBackupIfDue(QDateTime::currentDateTimeUtc()); });
+    m_autoTimer->start();
 }
 
 void SettingsPage::chooseBackupDirectory()
@@ -359,6 +429,119 @@ bool SettingsPage::restoreBackupFile(const QString &filePath, const QString &tar
             .arg(result.verifiedRows.size()));
     setLabelError(m_restoreResult, false);
     return true;
+}
+
+void SettingsPage::refreshAutoBackupUi()
+{
+    if (!m_service || !m_autoStatus || !m_autoCheck || !m_autoIntervalSpin)
+        return;
+
+    domain::BackupSchedule schedule;
+    const domain::AppError err = m_service->loadSchedule(&schedule);
+    if (!err.isOk())
+    {
+        m_autoStatus->setText(QStringLiteral("读取自动备份设置失败：%1").arg(err.message()));
+        setLabelError(m_autoStatus, true);
+        return;
+    }
+
+    m_autoCheck->setChecked(schedule.enabled);
+    m_autoIntervalSpin->setValue(schedule.intervalHours);
+    if (!schedule.dirPath.isEmpty() && m_backupDirEdit)
+        m_backupDirEdit->setText(schedule.dirPath);
+    m_autoStatus->setText(describeSchedule(schedule));
+    setLabelError(m_autoStatus, false);
+}
+
+bool SettingsPage::saveAutoBackupSettings()
+{
+    if (!m_service || !m_autoStatus || !m_autoCheck || !m_autoIntervalSpin)
+        return false;
+
+    domain::BackupSchedule schedule;
+    const domain::AppError loaded = m_service->loadSchedule(&schedule);
+    if (!loaded.isOk())
+    {
+        m_autoStatus->setText(QStringLiteral("保存自动备份设置失败：%1").arg(loaded.message()));
+        setLabelError(m_autoStatus, true);
+        return false;
+    }
+
+    schedule.enabled = m_autoCheck->isChecked();
+    schedule.intervalHours = m_autoIntervalSpin->value();
+    schedule.dirPath = m_backupDirEdit ? m_backupDirEdit->text().trimmed() : QString();
+    const domain::AppError saved = m_service->saveSchedule(schedule);
+    if (!saved.isOk())
+    {
+        m_autoStatus->setText(QStringLiteral("保存自动备份设置失败：%1").arg(saved.message()));
+        setLabelError(m_autoStatus, true);
+        return false;
+    }
+
+    m_autoStatus->setText(
+        schedule.enabled
+            ? QStringLiteral("已保存：自动备份已启用（每 %1 小时，目录：%2；仅在应用运行期间生效）。")
+                  .arg(schedule.intervalHours)
+                  .arg(schedule.dirPath)
+            : QStringLiteral("已保存：自动备份未启用（手动备份不受影响）。"));
+    setLabelError(m_autoStatus, false);
+    return true;
+}
+
+bool SettingsPage::runAutoBackupIfDue(const QDateTime &nowUtc)
+{
+    if (!m_service || !m_autoStatus)
+        return false;
+
+    bool ran = false;
+    domain::BackupResult result;
+    const domain::AppError err = m_service->runScheduledBackup(nowUtc, &ran, &result);
+    if (!ran)
+    {
+        if (!err.isOk())
+        {
+            m_autoStatus->setText(QStringLiteral("自动备份检查失败：%1").arg(err.message()));
+            setLabelError(m_autoStatus, true);
+        }
+        return false;
+    }
+
+    applyAutoBackupResult(err, result);
+    return true;
+}
+
+void SettingsPage::applyAutoBackupResult(const domain::AppError &err,
+                                         const domain::BackupResult &result)
+{
+    if (!m_service || !m_autoStatus)
+        return;
+
+    domain::BackupSchedule schedule;
+    m_service->loadSchedule(&schedule);
+    if (!err.isOk())
+    {
+        m_autoStatus->setText(QStringLiteral("自动备份失败：%1\n%2")
+                                  .arg(err.message(), describeSchedule(schedule)));
+        setLabelError(m_autoStatus, true);
+        if (m_backupResult)
+        {
+            m_backupResult->setText(QStringLiteral("自动备份失败：%1").arg(err.message()));
+            setLabelError(m_backupResult, true);
+        }
+        return;
+    }
+
+    m_autoStatus->setText(QStringLiteral("自动备份完成：%1\n备份文件：%2\nSHA-256：%3\n%4")
+                              .arg(result.summary, result.filePath, result.sha256,
+                                   describeSchedule(schedule)));
+    setLabelError(m_autoStatus, false);
+    if (m_backupResult)
+    {
+        m_backupResult->setText(QStringLiteral("%1\n备份文件：%2\n元数据：%3\nSHA-256：%4")
+                                    .arg(result.summary, result.filePath, result.metaPath,
+                                         result.sha256));
+        setLabelError(m_backupResult, false);
+    }
 }
 
 } // namespace presentation

@@ -71,6 +71,24 @@ struct BackupMeta
     int schemaVersion = 0;
 };
 
+/**
+ * @brief 自动备份调度（E01）：配置 + 上次运行状态，持久化在 user_settings 的 backup.auto.* 键。
+ *
+ * 口径：
+ *  - 只在应用运行期间由定时检查触发（关闭应用不会触发）；
+ *  - 间隔取整小时，范围 1–168；「上次尝试」无论成功失败都会更新（失败按间隔退避，不刷屏重试）；
+ *  - lastError 只在最近一次失败时非空，成功后清空。
+ */
+struct BackupSchedule
+{
+    bool enabled = false;
+    QString dirPath;
+    int intervalHours = 24;
+    QString lastSuccessAt;   ///< 上次成功的自动备份时间（UTC ISO，毫秒）
+    QString lastAttemptAt;   ///< 上次尝试时间（UTC ISO，毫秒；成功或失败）
+    QString lastError;       ///< 上次失败原因（成功后清空）
+};
+
 /// 恢复预览（只读检查，不改任何数据）。
 struct RestorePreview
 {

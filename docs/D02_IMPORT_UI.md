@@ -1,7 +1,7 @@
 # D02 资料导入界面 · 交付说明
 
 > 批次：D02（阶段四「界面整合」第二批）。依赖 C01–C03（本地文件导入框架与格式解析）。
-> 门禁：本地 **38/38 套件、0 warning、549 项用例**（540 → 549，新增 `kf_import_ui` 9 项）；无 schema 变更。
+> 门禁：本地 **38/38 套件、0 warning、549 项用例**（540 → 549，新增 `kf_import_ui` 9 项）；无 schema 变更。CI：首轮 run `49465551871` Windows x64 与 macOS arm64 全 success；macOS Intel 车道回归门禁步骤通过，但「Upload test reports」artifact 服务超时（基础设施抖动，见 `PROJECT_PLAN.md` D71），复验待回填。
 
 ## 1. 交付内容
 

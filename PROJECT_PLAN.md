@@ -119,7 +119,7 @@
 | 批次 | 名称 | 主要工作 | 依赖 | 状态 |
 |---|---|---|---|---|
 | D01 | 设置与备份恢复界面 | 设置页接入 C07 备份/校验/恢复预览/恢复到新文件；移除最后一个占位页 `PlaceholderPage` | C07、C09 | **验收通过**（本地 37/37 套件、0 warning、540 项用例，新增 `kf_settings` 10 项；CI run `49462674202` 三车道全 success） |
-| D02 | 资料导入界面 | 「资料导入」页接入 C01–C03：主题选择、多文件导入、任务列表（失败原因）、重试/取消；导航 11 → 12 项 | C01–C03 | **验收通过（本地）**（本地 38/38 套件、0 warning、549 项用例，新增 `kf_import_ui` 9 项；CI 待回填） |
+| D02 | 资料导入界面 | 「资料导入」页接入 C01–C03：主题选择、多文件导入、任务列表（失败原因）、重试/取消；导航 11 → 12 项 | C01–C03 | **验收通过（本地）**（本地 38/38 套件、0 warning、549 项用例，新增 `kf_import_ui` 9 项；CI run `49465551871` Windows/arm64 success，Intel 车道回归门禁通过但 artifact 上传服务瞬时超时 → 重新触发 run 待回填，见 D71） |
 
 ### 修复批次（FIX）：审查发现整改链（2026-12-14 起）
 
@@ -141,7 +141,7 @@
 
 - 当前阶段：**阶段四：界面整合（D）**（阶段一~三 A00–A13 / B00–B12 / C00–C10 已全部验收，v1.0.0 已发布；按用户 2026-12-15「继续」开始 UI 批次）
 - 当前批次：**D02 资料导入界面**
-- 当前批次状态：**验收通过（本地）**（本地 38/38、0 warning、549 项用例；CI 待回填）
+- 当前批次状态：**验收通过（本地）**（本地 38/38、0 warning、549 项用例；CI 首轮 Windows/arm64 全 success、Intel 仅 artifact 上传基础设施超时，重新触发 run 待回填）
 - 已通过批次：A00–A13、**B00**–**B12**、**C00**–**C10**、**FIX-01**–**FIX-05**、**D01**、**D02**
 - 当前阻塞项：无（GitHub 代理偶发 502，push 用重试兜底；macOS 车道排队较久）
 - 最近一次构建结果：**本地成功**（2026-12-15，macOS arm64 / Qt 6.9.3 / Ninja，0 warning，构建目录 `build-d02`；另用 `build-shadow` 以 `-Wshadow` 探测新代码无遮蔽告警）
@@ -246,7 +246,8 @@
 
 | D68 | （2026-12-15 v1.0.0 首次 tag run release 失败根因与修复）tag run `49452530052` 三车道全 success，但 release job 的 Create GitHub Release 失败。check-run annotations 给出根因：`Validation Failed: ReleaseAsset size must be greater than or equal to 1`——`files: dist/*` 把 `test-results-*` 里的 0 字节文件（空 warnings.txt 等）也当发布资产上传，GitHub 拒绝。修复：Download artifacts 后加 `Clean non-release files from dist` 步骤（删 test-results 目录 + `find -size 0 -delete`），重新提交并重打 v1.0.0 tag。教训：ReleaseAsset 不接受 0 字节资产，宽 glob 必须与发布前清理配套。原因=发版是最后门禁，产物必须真实有效；影响=仅 ci.yml release job + C10 文档，无代码/schema 变更；验证=重打 tag 后 CI 三车道全 success + Release v1.0.0 成功创建（三平台资产齐全） |
 | D69 | （2026-12-15 D01 界面整合口径）① **只接入设置（备份/恢复），不扩大范围**：C01–C09 其余界面（导入/路径/考试/报告）留后续 UI 批次；② 设置页所有备份动作走 `BackupService`，成功必须展示完整校验结果（文件 + sidecar + SHA-256），空目录/损坏/缺失如实失败，**不提供无实际作用的外观开关**（仅如实说明固定浅色主题）；③ 恢复**只写新文件**、不覆盖打开的数据库，页面明确提示退出应用后替换（`-wal`/`-shm` 一并处理）；预览通过后才启用恢复按钮；④ 备份服务未注入（数据库不可用）时明说「不可用」且不创建备份按钮；⑤ 移除已无任何引用的 `PlaceholderPage`，`kf_ui` 增加「无占位页」断言。原因=占位页清零后不能让设置页继续谎称「尚未实现」；影响=新增 SettingsPage、MainWindow 注入 `backup`/`databasePath`、删除 PlaceholderPage、新增 `kf_settings`；无 schema 变更；验证=本地 37/37 套件、0 warning、540 项用例 + `-Wshadow` 探测无告警；CI run `49462674202` 三车道全 success |
-| D70 | （2026-12-15 D02 导入界面口径）① **只做界面接线，不重写解析**：`ImportPage` 只调用 `ImportService::{enqueue,run,list,retry,cancel}`，魔数识别/解析/失败原因均沿用 C01–C03；② **逐文件如实反馈**：每个文件显示「完成/失败/重复内容」与原因，失败原因取自服务层落库信息，不用泛化文案；重复导入标注「重复内容（未新增资料）」；③ 任务列表读写落库状态，重试后立即执行并累计 `attempts`，取消仅对 queued/running 生效（服务拒绝则如实显示）；④ 下拉列出全部主题并标注暂停/归档，归档主题导入被服务拒绝并显示原因；无主题时禁用导入按钮；⑤ 服务不可用时明说「不可用」且不建按钮；⑥ 同步执行不引入线程（20 MB 上限受控），拖拽/进度条留后续。原因=让用户真正用上已交付的导入能力；影响=新增 ImportPage、MainWindow 增 `PageImport` 与 `import` 注入、`main.cpp` 装配、`test_ui` 导航数 11→12、新增 `kf_import_ui`；无 schema 变更；验证=本地 38/38 套件、0 warning、549 项用例 + `-Wshadow` 探测无告警；CI 待回填 |
+| D70 | （2026-12-15 D02 导入界面口径）① **只做界面接线，不重写解析**：`ImportPage` 只调用 `ImportService::{enqueue,run,list,retry,cancel}`，魔数识别/解析/失败原因均沿用 C01–C03；② **逐文件如实反馈**：每个文件显示「完成/失败/重复内容」与原因，失败原因取自服务层落库信息，不用泛化文案；重复导入标注「重复内容（未新增资料）」；③ 任务列表读写落库状态，重试后立即执行并累计 `attempts`，取消仅对 queued/running 生效（服务拒绝则如实显示）；④ 下拉列出全部主题并标注暂停/归档，归档主题导入被服务拒绝并显示原因；无主题时禁用导入按钮；⑤ 服务不可用时明说「不可用」且不建按钮；⑥ 同步执行不引入线程（20 MB 上限受控），拖拽/进度条留后续。原因=让用户真正用上已交付的导入能力；影响=新增 ImportPage、MainWindow 增 `PageImport` 与 `import` 注入、`main.cpp` 装配、`test_ui` 导航数 11→12、新增 `kf_import_ui`；无 schema 变更；验证=本地 38/38 套件、0 warning、549 项用例 + `-Wshadow` 探测无告警；CI run `49465551871` Windows/arm64 success，Intel 仅 artifact 上传超时（见 D71） |
+| D71 | （2026-12-15 D02 CI artifact 上传瞬时失败处理）push `39c5a3c` 的 run `49465551871`：Windows x64 与 macOS arm64 两车道全 success；macOS Intel 车道 job 在 step 6「Upload test reports」失败，注解为 `Failed to CreateArtifact: Failed to make request after 5 attempts: Request timeout: /twirp/github.actions.results.api.v1.ArtifactService/CreateArtifact`——GitHub Actions artifact 服务瞬时超时（基础设施抖动，非代码/测试失败）：Intel 车道回归门禁步骤已通过（否则会在 step 5 就失败且出现 exit code 注解），仅上传测试报告时服务端超时，导致后续打包/上传步骤跳过、无 Intel 产物。处理：不改业务代码、不跳过门禁，在文档回填提交后重新 push 触发全新三车道 run 复验（同 D57 的 DMG 抖动处理原则）；在复验通过前 D02 不宣称 CI 全绿。原因=门禁可信度必须区分代码失败与 CI 服务故障并留证据；影响=仅文档回填 + 重新触发 CI；验证=新 run 待回填 |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -963,7 +964,7 @@
 - 测试命令与结果：同一脚本 → **38/38 套件全过、0 failed**；**549 项** Qt Test 用例（540 → 549，新增 `kf_import_ui` 9 项）；`-Wshadow` 探测 `kf_import_ui_tests` + `kf_ui_tests` 无告警
 - 未完成项：拖拽/目录批量导入、进度条与后台线程、阶段三其余界面（学习路径/限时考试/报告导出）；未发新版（仍是 v1.0.0）
 - 已知风险：① 导入在主线程同步执行，20 MB 文件或大量文件时界面会短暂无响应；② 重试会立即执行，无延迟调度队列界面；③ 导入后不自动触发 A07 候选提取；④ 取消只对排队/执行中任务有效，由服务层拒绝并提示
-- 是否允许进入下一批次：**待用户指令**（CI 结果待回填）
+- 是否允许进入下一批次：**待用户指令**（CI 结果待回填；首轮 run `49465551871` Windows/arm64 全 success，Intel 车道 artifact 上传基础设施超时，见 D71）
 - 用户确认情况：用户 2026-12-15「继续」（D18 连续推进授权）
 
 ## 8. 进入下一批次的规则

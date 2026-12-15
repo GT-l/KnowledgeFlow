@@ -666,3 +666,13 @@ add_executable(kf_sync_tests
 target_link_libraries(kf_sync_tests PRIVATE kf_core Qt6::Test)
 
 add_test(NAME kf_sync COMMAND kf_sync_tests)
+
+# ---------------------------------------------------------------
+# kf_perf_tests：C09 性能回归护栏（优化前后数据 + 大数据量上界）
+# ---------------------------------------------------------------
+add_executable(kf_perf_tests
+    src/tests/test_perf.cpp
+)
+target_link_libraries(kf_perf_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_perf COMMAND kf_perf_tests)

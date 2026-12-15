@@ -63,16 +63,14 @@ domain::AppError MarkupDocumentParser::parse(const QString &text, domain::CleanD
         anchorPaths.append(parts.join(QStringLiteral(" > ")));
     }
 
-    const auto anchorAt = [this](int offset) -> int {
-        int found = -1;
-        for (int i = 0; i < m_anchors.size(); ++i)
-        {
-            if (m_anchors.at(i).offset <= offset)
-                found = i;
-            else
-                break;
-        }
-        return found;
+    // C09：段落按偏移单调递增，锚点也已排序 → 用单指针推进替代每段线性回扫，
+    // 复杂度从 O(段数 × 锚点数) 降为 O(段数 + 锚点数)。大数据文档差异显著。
+    int anchorCursor = 0;
+    const auto anchorAt = [this, &anchorCursor](int offset) -> int {
+        while (anchorCursor < m_anchors.size()
+               && m_anchors.at(anchorCursor).offset <= offset)
+            ++anchorCursor;
+        return anchorCursor > 0 ? anchorCursor - 1 : -1;
     };
 
     QStringList buffer;

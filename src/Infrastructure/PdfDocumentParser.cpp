@@ -77,16 +77,13 @@ domain::AppError PdfDocumentParser::parse(const QString &text, domain::CleanDocu
         return 0;
     };
 
-    const auto anchorAt = [this](int offset) -> int {
-        int found = -1;
-        for (int i = 0; i < m_anchors.size(); ++i)
-        {
-            if (m_anchors.at(i).offset <= offset)
-                found = i;
-            else
-                break;
-        }
-        return found;
+    // C09：段落偏移单调递增 → 单指针推进替代每段线性回扫，
+    // 复杂度 O(段数 × 锚点数) → O(段数 + 锚点数)（与 MarkupDocumentParser 同口径）。
+    int anchorCursor = 0;
+    const auto anchorAt = [this, &anchorCursor](int offset) -> int {
+        while (anchorCursor < m_anchors.size() && m_anchors.at(anchorCursor).offset <= offset)
+            ++anchorCursor;
+        return anchorCursor > 0 ? anchorCursor - 1 : -1;
     };
 
     QStringList buffer;

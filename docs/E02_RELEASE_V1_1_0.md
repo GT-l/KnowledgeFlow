@@ -2,7 +2,7 @@
 
 > 批次：E02（发布 v1.1.0，把 v1.0.0 之后阶段四界面整合 D01–D05 与阶段五 E01 自动备份正式发版）。
 > 版本：`1.0.0 → 1.1.0`（`CMakeLists.txt`、`README.md`、tag `v1.1.0` 三处一致）。
-> 结论：**发版中**（本地门禁 41/41 套件、0 warning、580 项用例；本地 Release 构建 + ctest 41/41 通过，已产出 `dist/KnowledgeFlow-1.1.0-macOS-arm64.dmg`（28 MB，bundle 版本 1.1.0）；tag 待打、CI / Release 待回填）。
+> 结论：**已发布** —— [GitHub Release v1.1.0](https://github.com/GT-l/KnowledgeFlow/releases/tag/v1.1.0)（2026-12-15 08:52:05 UTC）已创建，三平台资产齐全；CI tag run `49499852142` 三车道 + release job 全 success。本地门禁 41/41 套件、0 warning、580 项用例；本地 Release 构建 + ctest 41/41 通过并产出 `dist/KnowledgeFlow-1.1.0-macOS-arm64.dmg`（28 MB，bundle 版本 1.1.0）。
 
 ## 1. v1.1.0 相对 v1.0.0 的变更
 
@@ -23,20 +23,20 @@
 
 | 项 | 状态 | 证据 |
 |---|---|---|
-| 版本号一致（CMake / README / tag） | ⏳ 待回填 | `CMakeLists.txt` `VERSION 1.1.0`，README 顶部 v1.1.0，tag `v1.1.0` 待打 |
+| 版本号一致（CMake / README / tag） | ✅ | `CMakeLists.txt` `VERSION 1.1.0`，README 顶部 v1.1.0，tag `v1.1.0` → commit `20a1900` |
 | 本地全量门禁 | ✅ | `build-e01`：41/41 套件、0 warning、580 项用例（E01 后实测；本批无代码变更） |
 | 本地 Release 构建 + 门禁 + DMG | ✅ | `bash scripts/package_mac.sh` → Release ctest **41/41 通过**，`dist/KnowledgeFlow-1.1.0-macOS-arm64.dmg`（28 MB；`Info.plist` CFBundleShortVersionString = 1.1.0；SHA-256 前缀 `55d5c4e347160caa`） |
-| CI 三车道（Windows x64 / macOS Intel x64 / macOS arm64） | ⏳ 待回填 | tag push 后轮询 |
-| GitHub Release 自动创建与三平台资产 | ⏳ 待回填 | 待 CI release job |
+| CI 三车道（Windows x64 / macOS Intel x64 / macOS arm64） | ✅ | tag run [`49499852142`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49499852142)：`macos-15-intel (x64)`、`macos-latest (arm64)`、`windows-latest (x64)` 均 completed/success |
+| GitHub Release 自动创建与三平台资产 | ✅ | [v1.1.0 Release](https://github.com/GT-l/KnowledgeFlow/releases/tag/v1.1.0)（`release` job success）；资产：macOS arm64 DMG 28,359,649 B / macOS x64 DMG 28,428,746 B / Windows x64 zip 18,962,615 B + build.log / ctest.log / ctest.xml / summary.md |
 | 用户文档 | ✅ | `docs/USER_GUIDE.md`（v1.1.0）+ `README.md` |
 | 已知限制如实登记 | ✅ | `docs/KNOWN_LIMITATIONS.md` + 本文 §4 |
 
-## 3. 发布产物（目标）
+## 3. 发布产物（已实际发布）
 
-- `KnowledgeFlow-1.1.0-macOS-arm64.dmg`
-- `KnowledgeFlow-1.1.0-macOS-x64.dmg`
-- `KnowledgeFlow-1.1.0-Windows-x64.zip`
-- CI 测试报告（`test-results-*`，发布前由 release job 清理，不作为 Release 资产）
+- `KnowledgeFlow-1.1.0-macOS-arm64.dmg`（28,359,649 B，SHA-256 前缀 `2a394496be22322e`）
+- `KnowledgeFlow-1.1.0-macOS-x64.dmg`（28,428,746 B，SHA-256 前缀 `3e806cede5d1c173`）
+- `KnowledgeFlow-1.1.0-Windows-x64.zip`（18,962,615 B，SHA-256 前缀 `0da15c484dbbe990`）
+- CI 测试报告（`build.log` / `ctest.log` / `ctest.xml` / `summary.md`，随 Release 附上；各车道 `test-results-*` 不作为资产）
 
 ## 4. 已知限制（v1.1.0 仍开放，非阻塞）
 
@@ -55,5 +55,5 @@
 
 - 本地：`BUILD_DIR=build-e01 bash scripts/run_tests.sh` → 41/41、0 warning、580 项用例（E01 后基线，本批无代码变更）。
 - 本地打包：`bash scripts/package_mac.sh` → `EXIT=0`，Release 构建 + ctest **41/41 通过**，`dist/KnowledgeFlow-1.1.0-macOS-arm64.dmg`（28 MB，2026-12-15 16:40 本地时间），bundle 版本 `1.1.0`。
-- 版本提交 / tag：待回填。
-- CI run / Release：待回填。
+- 版本提交 / tag：`20a1900`（`release(E02): v1.1.0（版本号 1.1.0 + 发布说明 + 本地 DMG 构建与 Release 门禁通过）`）；tag `v1.1.0` 指向同一 commit 并已推送。
+- CI run / Release：tag run [`49499852142`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49499852142) completed / **success**（三车道 + release 全 success）；[Release v1.1.0](https://github.com/GT-l/KnowledgeFlow/releases/tag/v1.1.0) 于 2026-12-15 08:52:05 UTC 创建，非 draft / 非 prerelease，三平台安装包与测试报告资产均已上传（无 0 字节资产失败）。

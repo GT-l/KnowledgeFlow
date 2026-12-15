@@ -1,7 +1,7 @@
 # D05 阶段四验收 · 界面整合收尾
 
 > 批次：D05（阶段四 · 收尾验收，纯文档 + 覆盖核对，无代码/schema 变更）。
-> 结论：**阶段四（D01–D05）完成**；阶段一~三能力（具备界面入口者）均已接入真实图形界面，导航 15 项全部为真实页面、无占位页。版本仍为 **v1.0.0**（未发新版）。
+> 结论：**阶段四（D01–D05）完成**；阶段一~三能力（具备界面入口者）均已接入真实图形界面，导航 15 项全部为真实页面、无占位页。阶段四改动后经 E02 随 **v1.1.0** 发布（[Release v1.1.0](https://github.com/GT-l/KnowledgeFlow/releases/tag/v1.1.0)，2026-12-15），见 `docs/E02_RELEASE_V1_1_0.md`。
 
 ## 1. 阶段四批次总览
 
@@ -57,5 +57,4 @@
 ## 6. 阶段四判定与后续建议
 
 - 阶段四验收：**通过（本地 41/41、0 warning、576 项用例；CI run `49476795071` 三车道 success）**。
-- 未发新版：仓库版本号仍为 `1.0.0`，GitHub Release 仍为阶段一~三的 v1.0.0；阶段四界面整合仅存在于 `main` 源码。
-- 若需要把 D01–D04 交付给普通用户：建议单独发 **v1.1.0**（同步改 `CMakeLists.txt` 版本与 README、构建三平台包、打 tag 触发 Release、回填 `PROJECT_PLAN.md`）；是否发版由用户决定。
+- ~~未发新版~~ → **已完成发版**：D01–D04 与 E01 已随 **v1.1.0** 发布（2026-12-15，tag `v1.1.0` / CI run `49499852142` 三车道 + release 全 success；[Release v1.1.0](https://github.com/GT-l/KnowledgeFlow/releases/tag/v1.1.0) 含 macOS arm64/x64 DMG 与 Windows x64 zip）。发版详见 `docs/E02_RELEASE_V1_1_0.md`。

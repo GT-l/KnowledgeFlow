@@ -5,6 +5,7 @@
 #include "Application/AnalysisService.h"
 #include "Application/BackupService.h"
 #include "Application/DependencyService.h"
+#include "Application/ImportService.h"
 #include "Application/KnowledgeService.h"
 #include "Application/LearningService.h"
 #include "Application/MasteryService.h"
@@ -70,6 +71,7 @@ int main(int argc, char *argv[])
     kf::application::AdaptivePlanService adaptive(db);
     kf::application::PacingService pacing(db);
     kf::application::BackupService backups(db);
+    kf::application::ImportService importer(db);
 
     kf::presentation::AppServices services;
     services.subjects = &subjects;
@@ -86,6 +88,7 @@ int main(int argc, char *argv[])
     services.adaptive = &adaptive;
     services.pacing = &pacing;
     services.backup = &backups;
+    services.import = &importer;
     services.databasePath = db.isOpen() ? db.connection().databaseName()
                                         : kf::infra::Database::defaultDatabasePath();
 

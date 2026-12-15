@@ -257,6 +257,8 @@ add_library(kf_presentation STATIC
     src/Presentation/MainWindow.cpp
     src/Presentation/pages/HomePage.h
     src/Presentation/pages/HomePage.cpp
+    src/Presentation/pages/ImportPage.h
+    src/Presentation/pages/ImportPage.cpp
     src/Presentation/pages/KnowledgePage.h
     src/Presentation/pages/KnowledgePage.cpp
     src/Presentation/pages/DependencyPage.h
@@ -616,6 +618,16 @@ add_executable(kf_import_docs_tests
 target_link_libraries(kf_import_docs_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_import_docs COMMAND kf_import_docs_tests)
+
+# ---------------------------------------------------------------
+# kf_import_ui_tests：D02 资料导入界面（服务接入 / 列表状态 / 重试 / 取消）
+# ---------------------------------------------------------------
+add_executable(kf_import_ui_tests
+    src/tests/test_import_ui.cpp
+)
+target_link_libraries(kf_import_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_import_ui COMMAND kf_import_ui_tests)
 
 # ---------------------------------------------------------------
 # kf_settings_tests：D01 设置页与备份/恢复界面（校验 / 预览 / 恢复到新文件）

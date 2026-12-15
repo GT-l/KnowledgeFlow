@@ -10,6 +10,7 @@
 #include "Theme.h"
 #include "pages/DependencyPage.h"
 #include "pages/HomePage.h"
+#include "pages/ImportPage.h"
 #include "pages/KnowledgePage.h"
 #include "pages/MyLearningPage.h"
 #include "pages/PlanPage.h"
@@ -130,6 +131,7 @@ void MainWindow::buildPages()
         live.adaptive = nullptr;
         live.pacing = nullptr;
         live.backup = nullptr;
+        live.import = nullptr;
     }
 
     while (m_stack->count() > 0)
@@ -140,6 +142,7 @@ void MainWindow::buildPages()
     }
     m_homePage = nullptr;
     m_subjectsPage = nullptr;
+    m_importPage = nullptr;
     m_myLearningPage = nullptr;
     m_knowledgePage = nullptr;
     m_dependencyPage = nullptr;
@@ -164,6 +167,7 @@ void MainWindow::buildPages()
             m_homePage->refresh();
     });
 
+    m_importPage = new ImportPage(live.import, live.subjects, m_stack);
     m_myLearningPage = new MyLearningPage(live.subjects, live.plans, live.learning, m_stack);
     m_knowledgePage = new KnowledgePage(live.subjects, live.knowledge, m_stack);
     m_dependencyPage = new DependencyPage(live.subjects, live.dependencies, m_stack);
@@ -178,6 +182,7 @@ void MainWindow::buildPages()
     // 顺序必须与 PageId 一致（PageHome … PageSettings）。
     m_stack->addWidget(m_homePage);        // PageHome
     m_stack->addWidget(m_subjectsPage);    // PageSubjects
+    m_stack->addWidget(m_importPage);      // PageImport
     m_stack->addWidget(m_myLearningPage);  // PageMyLearning
     m_stack->addWidget(m_knowledgePage);   // PageKnowledge
     m_stack->addWidget(m_dependencyPage);  // PageDependency
@@ -244,6 +249,7 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
     const struct { const char *text; int page; } items[] = {
         {"首页", PageHome},
         {"学习主题", PageSubjects},
+        {"资料导入", PageImport},
         {"我的学习", PageMyLearning},
         {"知识体系", PageKnowledge},
         {"知识依赖图", PageDependency},

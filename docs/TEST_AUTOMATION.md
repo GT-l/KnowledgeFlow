@@ -10,7 +10,7 @@
 |---|---|---|---|
 | L1 单元 | 纯算法、领域规则、输入校验 | 分词/停用词/语言识别/TF-IDF/TextRank/混合抽取（`kf_nlp`）、主题规则（`kf_subjects`）、基础错误与路径（`kf_smoke`）、指标与审计纯函数（`kf_evaluation`）、DAG 准入/环检测/拓扑排序/分层布局（`kf_dependency`） | CTest + Qt Test |
 | L2 集成 | Repository + SQLite + 迁移 + 本地 fixture 网络 | 数据库 v1→v3（`kf_database`）；采集 200/403/404/429/500、超时/取消/重试/去重（`kf_acquisition`，本地 `QTcpServer`，不访问外网）；解析（`kf_parsing`）；知识/计划/学习/题库/统计链路（对应套件）；数据质量审计（`kf_evaluation`） | CTest + 临时隔离数据库 |
-| L3 UI | 页面导航、真实数据绑定、表单与按钮行为 | 主窗口与无占位页/不可用诚实性（`kf_ui`）、主题页（`kf_subjects`）、知识树（`kf_knowledge`）、依赖图页顺序/环/修复（`kf_dependency`）、设置页备份/校验/恢复（`kf_settings`） | Qt Test 驱动真实 Widget |
+| L3 UI | 页面导航、真实数据绑定、表单与按钮行为 | 主窗口与无占位页/不可用诚实性（`kf_ui`）、主题页（`kf_subjects`）、知识树（`kf_knowledge`）、依赖图页顺序/环/修复（`kf_dependency`）、设置页备份/校验/恢复（`kf_settings`）、资料导入页（`kf_import_ui`） | Qt Test 驱动真实 Widget |
 | L4 端到端 | 主题→采集→解析→提取→确认→计划→学习→测试→复习 | `kf_integration` 5 用例（完整闭环 + 重启恢复 + 并发防重），A13 已验收 | CTest + 临时隔离数据库 |
 | G 门禁 | 配置、编译告警、全量回归、报告 | `scripts/run_tests.sh`：CMake configure → build → **0 warning 硬门禁** → CTest → JUnit/日志落盘 | 每次 push / PR / 手动 |
 
@@ -56,12 +56,15 @@
 | `kf_backup` | `kf_backup_tests` | 11 | C07 备份与恢复：备份经完整校验（非仅文件存在）、手动/自动标记、篡改字节检出、缺 sidecar 检出、预览只读且诚实、真实恢复演练（打开恢复库核主题名与行数）、拒绝覆盖已存在目标、篡改备份恢复被拒且回滚不留半成品、空库也可备份 |
 | `kf_sync` | `kf_sync_tests` | 10 | C08 同步协议设计（纯计算）：版本向量 dominates/observe、三方合并（单方改/双方相同/字段冲突保留三值/缺基线拒绝/删除vs更新）、合并确定性、离线队列（幂等入队/确定性回放去重/失败 attempts 不清零/成功出队） |
 | `kf_perf` | `kf_perf_tests` | 7 | C09 性能护栏：锚点查找前后数据对比（naive O(n×m) 7ms vs 游标 O(n+m) 0ms，结果一致）、3000 段大文档解析、建库+v19 迁移上界、1500 节点树加载上界、3000 答题 30 天统计上界 |
+| `kf_import_ui` | `kf_import_ui_tests` | 9 | D02 资料导入界面：导航 12 项含「资料导入」且真实 ImportPage、主题下拉含真实主题、服务缺失提示不可用且无按钮、导入 Markdown 成功并落库（状态「成功 1，失败 0」+ 列表行「已完成」+ resourceId>0）、空正文文件失败并显示落库原因且重试仍失败（attempts=2）、重复导入标注「重复内容」、选中 queued 任务取消后状态 Cancelled、归档主题标注「已归档」且导入被拒 |
 | `kf_settings` | `kf_settings_tests` | 10 | D01 设置页与备份/恢复界面：真实 SettingsPage（无占位、显示数据库路径、声明明文不加密）、服务缺失时诚实提示不可用且无备份按钮、立即备份产出 `.db` + `.kfbak.json` 且结果含校验摘要/SHA-256、空目录可视失败、校验区分有效/篡改/缺失、恢复预览只读（目录无新增文件 + 按钮启用）、恢复到新文件成功且恢复库真实可打开并提示退出后替换、目标已存在拒绝且原文件不被改动 |
-| **合计** | **37 套件** | **540** | **37/37 passed，0 failed，0 warning**（D01 后实测，2026-12-15） |
+| **合计** | **38 套件** | **549** | **38/38 passed，0 failed，0 warning**（D02 后实测，2026-12-15） |
 
 口径：按 Qt Test `Totals:` 原始输出统计（含每个套件的 init/cleanupTestCase）；数字随批次滚动更新，历史口径不再复述。
 
 > B09 同口径复查时修正了三处历史少记：`kf_review` 18→20、`kf_mastery` 15→17、`kf_adaptive` 14→16（此前表格按槽位数记，漏了 init/cleanup）。因此 327 → 355 的差额为：新增 `kf_quizengine` 20 + `kf_ui` 2 + 复查修正 6。
+
+> D02 之后：540 → **549**（新增 `kf_import_ui` 9 项，套件 37 → 38），**无 schema 变更**（导入界面只调用 C01–C03 `ImportService`）。
 
 > D01 之后：530 → **540**（新增 `kf_settings` 10 项，套件 36 → 37），**无 schema 变更**（设置页只调用 C07 `BackupService`，`PlaceholderPage` 已删除）。
 
@@ -133,6 +136,8 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 `PROJECT_PLAN.md` §6 定义批次状态；只有「构建成功 + 全量门禁通过 + 无未解释新增告警 + 文档更新」才允许标记验收通过。任何批次（包括纯文档/流程改动）完成后都要至少跑一次 §3 的脚本，并把结果写回项目计划。
 
 ## 7. 执行记录
+
+- **2026-12-15（D02 资料导入界面）**：新增 `kf_import_ui` 套件（9 项）——导航 12 项含「资料导入」、真实 `ImportPage` 与控件齐全、服务缺失诚实提示不可用；导入 Markdown 成功 1 件（状态「成功 1，失败 0」+ 列表行「已完成」+ 资料 id + 落库 Completed）；空正文文件失败显示落库原因并与服务层一致、重试后仍失败且 `attempts`=2；重复导入标注「重复内容」；选中 queued 任务取消后状态 Cancelled；归档主题标注「已归档」且导入如实失败。实现侧新增 `Presentation/pages/ImportPage.{h,cpp}`，`MainWindow` 新增 `PageImport` 并注入 `import`，`test_ui` 导航数 11→12。**无 schema 变更**。套件口径 **540 → 549**，本地门禁 **38/38、0 warning**（`build-d02`），`-Wshadow` 探测通过；CI run 待回填。口径见 `PROJECT_PLAN.md` D70。
 
 - **2026-12-15（D01 设置与备份恢复界面）**：新增 `kf_settings` 套件（10 项）——真实 `SettingsPage` 接入主窗口、无占位文案、显示数据库路径、说明备份明文不加密；服务缺失时诚实提示「不可用」且不创建备份按钮；点击「立即备份」生成 `.db` + `.kfbak.json` 并通过校验（结果含摘要/路径/SHA-256）、空目录可视失败；校验区分有效/篡改/缺失；恢复预览只读且启用恢复按钮；恢复到新文件成功、恢复库真实可打开且提示退出应用后替换；目标已存在拒绝且原文件字节不变。实现侧新增 `Presentation/pages/SettingsPage.{h,cpp}`，`MainWindow` 注入 `backup`/`databasePath` 并删除 `PlaceholderPage`，`kf_ui`/`kf_analysis` 占位断言改为「无占位 + 不可用提示」。**无 schema 变更**。套件口径 **530 → 540**，本地门禁 **37/37、0 warning**（`build-d01`），`-Wshadow` 探测通过；CI run `49462674202` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）全 success（release skipped，非 tag 不发版）。口径见 `PROJECT_PLAN.md` D69。
 

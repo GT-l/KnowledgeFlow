@@ -19,6 +19,7 @@ class AdaptivePlanService;
 class AnalysisService;
 class BackupService;
 class DependencyService;
+class ImportService;
 class KnowledgeService;
 class LearningService;
 class MasteryService;
@@ -39,6 +40,7 @@ namespace presentation
 
 class DependencyPage;
 class HomePage;
+class ImportPage;
 class KnowledgePage;
 class MyLearningPage;
 class PlanPage;
@@ -71,6 +73,7 @@ struct AppServices
     application::AdaptivePlanService *adaptive = nullptr;
     application::PacingService *pacing = nullptr;
     application::BackupService *backup = nullptr;
+    application::ImportService *import = nullptr;
     QString databasePath;      ///< 设置页展示/恢复提示用（空则显示未知）
 };
 
@@ -82,6 +85,7 @@ struct AppServices
  * A07/A08：知识体系页；B04：依赖图页；B09：组卷测试页。
  * B10：我的学习 / 学习计划 / 今日任务 / 错题本 / 学习统计接入真实服务。
  * D01：设置页接入真实备份/恢复（C07），最后一个占位页清零。
+ * D02：资料导入页接入 C01–C03 本地文件导入（TXT/MD/HTML/PDF/DOCX/EPUB）。
  * FIX-04 F-26：数据库不可用时给出持续可见的错误横幅（原因 + 重试），
  * 并禁用数据相关导航/页面，禁止「按钮点了没反应」。
  */
@@ -95,6 +99,7 @@ public:
     {
         PageHome = 0,
         PageSubjects,   ///< A04
+        PageImport,     ///< D02 本地资料导入
         PageMyLearning, ///< B10 学习记录
         PageKnowledge,  ///< A07/A08
         PageDependency, ///< B04 知识依赖图与 DAG
@@ -152,6 +157,7 @@ private:
     QList<QPushButton *> m_navButtons;
     HomePage *m_homePage = nullptr;
     SubjectsPage *m_subjectsPage = nullptr;
+    ImportPage *m_importPage = nullptr;
     MyLearningPage *m_myLearningPage = nullptr;
     KnowledgePage *m_knowledgePage = nullptr;
     DependencyPage *m_dependencyPage = nullptr;

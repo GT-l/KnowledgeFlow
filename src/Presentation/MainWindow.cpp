@@ -12,9 +12,9 @@
 #include "pages/HomePage.h"
 #include "pages/KnowledgePage.h"
 #include "pages/MyLearningPage.h"
-#include "pages/PlaceholderPage.h"
 #include "pages/PlanPage.h"
 #include "pages/QuizPage.h"
+#include "pages/SettingsPage.h"
 #include "pages/StatsPage.h"
 #include "pages/SubjectsPage.h"
 #include "pages/TodayPage.h"
@@ -25,26 +25,6 @@ namespace kf
 namespace presentation
 {
 
-namespace
-{
-QString pageBatch(int id)
-{
-    switch (id)
-    {
-    case MainWindow::PageSettings: return QStringLiteral("C07 · 设置与备份（外观/提醒/来源/备份）");
-    default: return QString();
-    }
-}
-
-QString placeholderTitle(int id)
-{
-    switch (id)
-    {
-    case MainWindow::PageSettings: return QStringLiteral("设置");
-    default: return QString();
-    }
-}
-} // namespace
 
 MainWindow::MainWindow(const AppServices &services, const QString &dataError,
                        std::function<bool(QString *)> retry, QWidget *parent)
@@ -149,6 +129,7 @@ void MainWindow::buildPages()
         live.analysis = nullptr;
         live.adaptive = nullptr;
         live.pacing = nullptr;
+        live.backup = nullptr;
     }
 
     while (m_stack->count() > 0)
@@ -167,6 +148,7 @@ void MainWindow::buildPages()
     m_quizPage = nullptr;
     m_wrongPage = nullptr;
     m_statsPage = nullptr;
+    m_settingsPage = nullptr;
 
     m_homePage = new HomePage(live.subjects, m_stack);
     connect(m_homePage, &HomePage::requestCreateSubject, this, [this] {
@@ -191,6 +173,7 @@ void MainWindow::buildPages()
                               m_stack);
     m_wrongPage = new WrongPage(live.subjects, live.stats, m_stack);
     m_statsPage = new StatsPage(live.subjects, live.analysis, m_stack);
+    m_settingsPage = new SettingsPage(live.backup, live.databasePath, m_stack);
 
     // 顺序必须与 PageId 一致（PageHome … PageSettings）。
     m_stack->addWidget(m_homePage);        // PageHome
@@ -203,8 +186,7 @@ void MainWindow::buildPages()
     m_stack->addWidget(m_quizPage);        // PageQuiz
     m_stack->addWidget(m_wrongPage);       // PageWrong
     m_stack->addWidget(m_statsPage);       // PageStats
-    m_stack->addWidget(                                    // PageSettings（C07 前仍为占位）
-        new PlaceholderPage(placeholderTitle(PageSettings), pageBatch(PageSettings), m_stack));
+    m_stack->addWidget(m_settingsPage);    // PageSettings
 }
 
 void MainWindow::applyDataAvailability()

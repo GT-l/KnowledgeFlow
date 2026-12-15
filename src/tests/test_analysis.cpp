@@ -432,14 +432,16 @@ void TestAnalysis::learningPagesAreWiredAndNotPlaceholders()
     QVERIFY(win.findChild<QWidget *>(QStringLiteral("wrongPage")) != nullptr);
     QVERIFY(win.findChild<QWidget *>(QStringLiteral("statsPage")) != nullptr);
 
-    // 设置页仍属于 C07，保持显式占位（不得伪装完成）。
+    // D01：设置页已接入真实 SettingsPage（备份/恢复），不再是占位页；
+    // 本测试未注入备份服务，必须如实显示「不可用」而不是伪造成功状态。
     win.navigateTo(presentation::MainWindow::PageSettings);
     QStackedWidget *stack = win.findChild<QStackedWidget *>();
     QVERIFY(stack != nullptr);
     QString settingsText;
     for (const QLabel *label : stack->currentWidget()->findChildren<QLabel *>())
         settingsText += label->text() + QLatin1Char('\n');
-    QVERIFY(settingsText.contains(QStringLiteral("尚未实现")));
+    QVERIFY2(!settingsText.contains(QStringLiteral("尚未实现")), "settings page must be wired");
+    QVERIFY(settingsText.contains(QStringLiteral("备份与恢复服务不可用")));
 }
 
 void TestAnalysis::planPageGeneratesPlanWithMetrics()

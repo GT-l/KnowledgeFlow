@@ -15,6 +15,7 @@
 #include <QRadioButton>
 #include <QSpinBox>
 #include <QSqlQuery>
+#include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <memory>
@@ -34,7 +35,7 @@ private slots:
     void windowStructureAndTitle();
     void navigationSwitchesPages();
     void homeEmptyStateNavigatesToSubjects();
-    void placeholderPagesAreExplicit();
+    void noPlaceholderPagesRemain();
     void allNavButtonsNavigable();
 
     // ---- FIX-04 F-26/F-27：数据不可用必须可见、可重试、不得伪装空状态 ----
@@ -105,33 +106,31 @@ void TestUi::homeEmptyStateNavigatesToSubjects()
     QCOMPARE(win.currentPageIndex(), presentation::MainWindow::PageSubjects);
 }
 
-void TestUi::placeholderPagesAreExplicit()
+void TestUi::noPlaceholderPagesRemain()
 {
+    // D01：最后一个占位页（设置）接入真实 SettingsPage 后，导航中不应再有「尚未实现」页面。
     presentation::MainWindow win(m_service.get());
     win.show();
     QVERIFY(QTest::qWaitForWindowExposed(&win));
 
-    const int pages[] = {
-        // A08 知识体系页已接入真实 KnowledgePage（见 test_knowledge）。
-        // B04 依赖图页已接入真实 DependencyPage（见 test_dependency）。
-        // B09 组卷页已接入真实 QuizPage（见本文件）。
-        // B10 我的学习/学习计划/今日任务/错题本/学习统计已接入真实页面（见 test_analysis）。
-        presentation::MainWindow::PageSettings,
-    };
-    for (int page : pages)
+    QStackedWidget *stack = win.findChild<QStackedWidget *>();
+    QVERIFY(stack != nullptr);
+    for (int page = 0; page < stack->count(); ++page)
     {
         win.navigateTo(page);
-        // 占位页必须包含"尚未实现"字样，不得伪装完成（README §5）
-        const QString allText = [&] {
-            QString s;
-            const QList<QLabel *> labels = win.findChildren<QLabel *>();
-            for (const QLabel *lb : labels)
-                s += lb->text() + QLatin1Char('\n');
-            return s;
-        }();
-        QVERIFY2(allText.contains(QStringLiteral("尚未实现")),
-                 qPrintable(QStringLiteral("page %1 must state 未实现").arg(page)));
+        QString allText;
+        const QList<QLabel *> labels = win.findChildren<QLabel *>();
+        for (const QLabel *lb : labels)
+            allText += lb->text() + QLatin1Char('\n');
+        QVERIFY2(!allText.contains(QStringLiteral("尚未实现")),
+                 qPrintable(QStringLiteral("page %1 still shows placeholder text").arg(page)));
     }
+
+    // 未注入备份服务时设置页必须如实说「不可用」，但页面本身仍可进入。
+    win.navigateTo(presentation::MainWindow::PageSettings);
+    QLabel *unavailable = win.findChild<QLabel *>(QStringLiteral("settingsUnavailable"));
+    QVERIFY2(unavailable != nullptr, "settings must state backup service unavailable");
+    QVERIFY(unavailable->text().contains(QStringLiteral("不可用")));
 }
 
 void TestUi::allNavButtonsNavigable()

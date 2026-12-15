@@ -17,6 +17,7 @@ namespace application
 {
 class AdaptivePlanService;
 class AnalysisService;
+class BackupService;
 class DependencyService;
 class KnowledgeService;
 class LearningService;
@@ -42,6 +43,7 @@ class KnowledgePage;
 class MyLearningPage;
 class PlanPage;
 class QuizPage;
+class SettingsPage;
 class StatsPage;
 class SubjectsPage;
 class TodayPage;
@@ -68,6 +70,8 @@ struct AppServices
     application::AnalysisService *analysis = nullptr;
     application::AdaptivePlanService *adaptive = nullptr;
     application::PacingService *pacing = nullptr;
+    application::BackupService *backup = nullptr;
+    QString databasePath;      ///< 设置页展示/恢复提示用（空则显示未知）
 };
 
 /**
@@ -77,6 +81,7 @@ struct AppServices
  * A04：学习主题页接入真实 SubjectService。
  * A07/A08：知识体系页；B04：依赖图页；B09：组卷测试页。
  * B10：我的学习 / 学习计划 / 今日任务 / 错题本 / 学习统计接入真实服务。
+ * D01：设置页接入真实备份/恢复（C07），最后一个占位页清零。
  * FIX-04 F-26：数据库不可用时给出持续可见的错误横幅（原因 + 重试），
  * 并禁用数据相关导航/页面，禁止「按钮点了没反应」。
  */
@@ -98,7 +103,7 @@ public:
         PageQuiz,       ///< B09 组卷测试
         PageWrong,      ///< B10 错题本
         PageStats,      ///< B10 学习统计
-        PageSettings    ///< C07 设置与备份（当前仍为占位页）
+        PageSettings    ///< D01 设置与备份恢复
     };
 
     explicit MainWindow(const AppServices &services,
@@ -155,6 +160,7 @@ private:
     QuizPage *m_quizPage = nullptr;
     WrongPage *m_wrongPage = nullptr;
     StatsPage *m_statsPage = nullptr;
+    SettingsPage *m_settingsPage = nullptr;
 };
 
 } // namespace presentation

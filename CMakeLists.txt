@@ -273,12 +273,12 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/WrongPage.cpp
     src/Presentation/pages/StatsPage.h
     src/Presentation/pages/StatsPage.cpp
+    src/Presentation/pages/SettingsPage.h
+    src/Presentation/pages/SettingsPage.cpp
     src/Presentation/pages/ActivityHeatmap.h
     src/Presentation/pages/ActivityHeatmap.cpp
     src/Presentation/pages/DependencyGraphView.h
     src/Presentation/pages/DependencyGraphView.cpp
-    src/Presentation/pages/PlaceholderPage.h
-    src/Presentation/pages/PlaceholderPage.cpp
     src/Presentation/pages/SubjectsPage.h
     src/Presentation/pages/SubjectsPage.cpp
     src/Presentation/dialogs/SubjectDialog.h
@@ -616,6 +616,16 @@ add_executable(kf_import_docs_tests
 target_link_libraries(kf_import_docs_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_import_docs COMMAND kf_import_docs_tests)
+
+# ---------------------------------------------------------------
+# kf_settings_tests：D01 设置页与备份/恢复界面（校验 / 预览 / 恢复到新文件）
+# ---------------------------------------------------------------
+add_executable(kf_settings_tests
+    src/tests/test_settings.cpp
+)
+target_link_libraries(kf_settings_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_settings COMMAND kf_settings_tests)
 
 # ---------------------------------------------------------------
 # kf_learningpath_tests：C04 个性化学习路径（目标 / 前置闭包 / 跳掌握 / 预览 / 撤销）

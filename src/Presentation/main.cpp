@@ -3,6 +3,7 @@
 
 #include "Application/AdaptivePlanService.h"
 #include "Application/AnalysisService.h"
+#include "Application/BackupService.h"
 #include "Application/DependencyService.h"
 #include "Application/KnowledgeService.h"
 #include "Application/LearningService.h"
@@ -68,6 +69,7 @@ int main(int argc, char *argv[])
     kf::application::AnalysisService analysis(db);
     kf::application::AdaptivePlanService adaptive(db);
     kf::application::PacingService pacing(db);
+    kf::application::BackupService backups(db);
 
     kf::presentation::AppServices services;
     services.subjects = &subjects;
@@ -83,6 +85,9 @@ int main(int argc, char *argv[])
     services.analysis = &analysis;
     services.adaptive = &adaptive;
     services.pacing = &pacing;
+    services.backup = &backups;
+    services.databasePath = db.isOpen() ? db.connection().databaseName()
+                                        : kf::infra::Database::defaultDatabasePath();
 
     kf::infra::Database *const dbPtr = &db;
     const auto retryDb = [dbPtr, dbPath](QString *outReason) -> bool {

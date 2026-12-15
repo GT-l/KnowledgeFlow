@@ -27,7 +27,13 @@
 
 ## 4. CI 与 GitHub Release
 
-> 待 push + tag `v0.0.3` 后回填：CI run 号、三车道结论、release job 结论与 Release 资产清单。未全绿不宣称已发布。
+- commit `2bf0d86` + tag `v0.0.3` → [tag run `49561418969`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49561418969)（2026-12-15T14:19:42Z 创建，14:29:06Z 完成）：
+  - `macos-latest (arm64)`、`macos-15-intel (x64)`、`windows-latest (x64)` 三车道 Build + CTest + 打包全 **success**；`release` job **success**；
+  - `main` 分支 run `49561394800` 同步 **success**（release skipped）。
+- [Release v0.0.3](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.3)（2026-12-15T14:19:18Z 创建）：资产仅 3 个安装包，无日志/报告：
+  - `KnowledgeFlow-0.0.3-macOS-arm64.dmg` — 28,473,050 B
+  - `KnowledgeFlow-0.0.3-macOS-x64.dmg` — 28,676,948 B
+  - `KnowledgeFlow-0.0.3-Windows-x64.zip` — 39,987,820 B（含 `platforms/qwindows.dll` / `sqldrivers/qsqlite.dll` 插件校验 + zip 校验 + 启动冒烟）
 
 ## 5. 下载与验证
 

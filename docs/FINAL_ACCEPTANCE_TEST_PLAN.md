@@ -1,6 +1,6 @@
 # KnowledgeFlow 最终验收测试计划（单一事实源）
 
-- 版本：v1.5（2026-12-15，E02 回填：**v1.1.0 已发布**（tag run 49499852142 三车道 + release 全 success，Release 三平台资产齐全）；41 套件 / 580 用例口径；运行事实以 `docs/TEST_AUTOMATION.md` 与 `PROJECT_PLAN.md` 为准）
+- 版本：v1.6（2026-12-15，E03 回填：旧 Release/tag 全部删除，**版本号重置并从 v0.0.1 发布**（tag run 49504427798 三车道 + release 全 success；Release 仅 3 个安装包；Windows 包补齐 Qt 插件并通过启动冒烟）；41 套件 / 580 用例口径；运行事实以 `docs/TEST_AUTOMATION.md` 与 `PROJECT_PLAN.md` 为准）
 - 审计基线：`ac9b57d`（C4003 修复后）；本轮去重优化的提交号以推送后的 `main` 为准
 - 进度锚点：§2（每批次结束必须回填）、§5 覆盖矩阵、§9 缺口登记、§10 实施进度
 - 配套文档：
@@ -30,14 +30,14 @@
 
 | 项 | 结论 | 证据 |
 |---|---|---|
-| 阶段 / 批次 | 阶段一 A00–A13、阶段二 B00–B12、阶段三 C00–C10 全部验收；阶段四界面整合 D01–D05 全部验收；阶段五 E01 自动备份定时触发验收通过；**E02 发布 v1.1.0 已发布**（含 D01–D05 与 E01；Release 三平台资产齐全） | `PROJECT_PLAN.md` §4/§5、`docs/D05_PHASE4_ACCEPTANCE.md`、`docs/E01_AUTO_BACKUP_SCHEDULE.md`、`docs/E02_RELEASE_V1_1_0.md` |
+| 阶段 / 批次 | 阶段一 A00–A13、阶段二 B00–B12、阶段三 C00–C10 全部验收；阶段四界面整合 D01–D05 全部验收；阶段五 E01 自动备份定时触发验收通过；E02（v1.1.0 发布）已撤回；**E03 版本重置并发布 v0.0.1**（Release 仅含 macOS arm64/x64 DMG + Windows x64 zip；旧 Release/tag 已删除） | `PROJECT_PLAN.md` §4/§5、`docs/D05_PHASE4_ACCEPTANCE.md`、`docs/E01_AUTO_BACKUP_SCHEDULE.md`、`docs/E03_RELEASE_V0_0_1.md` |
 | 已实现 | A01–A13、B00–B12、C00–C10 全部服务层；阶段三具备界面入口的能力全部接入真实页面（D01 备份恢复、D02 导入、D03 学习路径、D04 限时考试与学习报告）；阶段五 E01 自动备份调度（设置页启用/间隔/状态 + 60 秒定时检查）；同步（C08）仅协议设计（无服务端） | 源码与 41 个测试套件（580 项用例） |
 | 未实现 | 无非界面能力未实现项；界面侧未接入：导入后台线程 / 进度条、路径手工调序；自动备份仅应用运行期间触发（非系统级定时任务）；同步服务端待单独决策（见 `docs/KNOWN_LIMITATIONS.md`） | `docs/KNOWN_LIMITATIONS.md`、`docs/D05_PHASE4_ACCEPTANCE.md`、`docs/E01_AUTO_BACKUP_SCHEDULE.md` |
 | 占位页 | **无**：最后一个占位页 `PlaceholderPage` 已在 D01 删除；导航 15 项全部为真实页面（`kf_ui` 断言无「尚未实现」） | `src/Presentation/MainWindow.cpp`、`test_ui.cpp`、`docs/D05_PHASE4_ACCEPTANCE.md` |
 | 采集/解析 UI | 无入口，只有库级管线与测试 | `docs/decisions/0005-搜索来源与采集方案.md` |
 | LLM | 无实现，仅 `ErrorCode::LlmUnavailable` 与文案 | 全仓检索 |
 | 本地门禁 | 以 `docs/TEST_AUTOMATION.md` §2 与 `build/test-results/summary.md` 为准（2026-12-15 E01 后基线：41 套件 / 41 通过 / 0 warning / 580 项用例） | 本计划不复述数字 |
-| CI | 阶段四 D04 验收 run `49476795071`、E01 run `49485121151` 三车道全 success；**E02 v1.1.0 tag run `49499852142` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）+ release job 全 success**，创建 Release v1.1.0；阶段三 v1.0.0 tag run 三车道全 success 并发布 Release | GitHub Actions |
+| CI | 阶段四 D04 验收 run `49476795071`、E01 run `49485121151` 三车道全 success；E02 run `49499852142` 已被版本重置撤回；**E03 v0.0.1 tag run `49504427798` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）+ release job 全 success**，Release v0.0.1 仅 3 个安装包 | GitHub Actions |
 
 ---
 

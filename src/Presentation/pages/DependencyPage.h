@@ -6,6 +6,7 @@
 
 class QComboBox;
 class QLabel;
+class QShowEvent;
 class QListWidget;
 class QPushButton;
 class QScrollArea;
@@ -52,6 +53,9 @@ public:
     QString summaryText() const;
     QString conflictText() const;
     qint64 selectedSubjectId() const;
+
+protected:
+    void showEvent(QShowEvent *event) override;
 
 private slots:
     void onSubjectChanged();

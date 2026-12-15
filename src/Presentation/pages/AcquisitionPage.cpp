@@ -245,7 +245,19 @@ bool AcquisitionPage::search(const QString &keyword, int maxResults)
     {
         QString text = QStringLiteral("搜索失败：%1").arg(err.message());
         if (err.code() == domain::ErrorCode::PermissionDenied)
+        {
             text += QStringLiteral("（归档主题只读，不能联网采集）");
+        }
+        // E06：搜索来源不可达是环境事实，不假装成功。明确给出可用的兜底路径，
+        // 否则用户只看到裸的 "network error 2: Connection closed"，不知道下一步能做什么。
+        // 直接 URL 抓取走同一个采集/解析/候选管线，不依赖维基百科搜索 API。
+        if (err.code() == domain::ErrorCode::NetworkError
+            || err.code() == domain::ErrorCode::HttpStatusError)
+        {
+            text += QStringLiteral("\n搜索来源暂时不可达：可在下方「直接粘贴网址」输入任意"
+                                   " http/https 页面（如 https://www.runoob.com/cplusplus/"
+                                   "cpp-tutorial.html）抓取，同样会生成候选知识点。");
+        }
         setStatus(text, true);
         return false;
     }
@@ -388,6 +400,8 @@ bool AcquisitionPage::runCollect(qint64 subjectId,
     const bool hasFailure =
         result.failed > 0 || result.parseFailed > 0 || result.candidatesFailed > 0;
     setStatus(lines.join(QLatin1Char('\n')), hasFailure);
+    if (result.candidatesCreated + result.candidatesUpdated > 0)
+        emit candidatesReady(subjectId); // E06：让知识体系页聚焦到刚采集的主题
     return !hasFailure;
 }
 

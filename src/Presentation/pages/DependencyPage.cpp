@@ -16,6 +16,8 @@
 #include "Presentation/Theme.h"
 #include "Presentation/pages/DependencyGraphView.h"
 
+#include <QShowEvent>
+
 namespace kf
 {
 namespace presentation
@@ -176,6 +178,13 @@ qint64 DependencyPage::selectedSubjectId() const
     return m_subjectCombo && m_subjectCombo->currentIndex() >= 0
                ? m_subjectCombo->currentData().toLongLong()
                : 0;
+}
+
+void DependencyPage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    // E06：与其余页面对齐——关系/候选变化后切回本页必须重建，不能显示旧图。
+    refresh();
 }
 
 void DependencyPage::onSubjectChanged()

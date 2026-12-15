@@ -164,6 +164,12 @@ private slots:
     void archivedSubjectSearchFailsHonestly();
     void directUrlCollectsAndExtracts();
 
+    // ---- E06：用户报告的功能流程回归（采集后知识页空白 / 搜索不可达提示） ----
+    void knowledgePageRefreshesOnNavigateWithoutManualRefresh();
+    void collectFocusesKnowledgePageOnCollectedSubject();
+    void recollectSkipsDuplicateButRefreshesCandidatesOnNavigate();
+    void searchNetworkFailureShowsDirectUrlFallback();
+
 private:
     qint64 newSubject(const QString &name);
     std::unique_ptr<FixtureServer> standardServer() const;
@@ -545,6 +551,208 @@ void TestAcquisitionUi::directUrlCollectsAndExtracts()
         if (node.reviewStatus == domain::KnowledgeReviewStatus::Candidate)
             ++candidateCount;
     QVERIFY2(candidateCount > 0, "直接抓取网页也必须产出候选知识点");
+}
+
+// ---- E06 端到端流程回归 ----
+
+void TestAcquisitionUi::knowledgePageRefreshesOnNavigateWithoutManualRefresh()
+{
+    // 用户报告：「候选知识点：更新 30 个 → 候选已生成 → 知识体系什么都没有」。
+    // 本用例刻意**不**调用 knowledgePage->refresh()，只做导航，
+    // 验证 showEvent 在切换时重新取数（修复前这里必然为 0）。
+    const qint64 subjectId = newSubject(QStringLiteral("切页刷新主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = standardServer();
+    QVERIFY(server != nullptr);
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+
+    // 先构造并停留在采集页，生成候选。
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+    auto *acqCombo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *searchBtn = win.findChild<QPushButton *>(QStringLiteral("acqSearchButton"));
+    auto *selectAll = win.findChild<QPushButton *>(QStringLiteral("acqSelectAllButton"));
+    auto *collectBtn = win.findChild<QPushButton *>(QStringLiteral("acqCollectButton"));
+    QVERIFY(acqCombo && keyword && searchBtn && selectAll && collectBtn);
+    acqCombo->setCurrentIndex(acqCombo->findData(subjectId));
+    keyword->setText(QStringLiteral("互斥锁"));
+    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    QTest::mouseClick(selectAll, Qt::LeftButton);
+    QTest::mouseClick(collectBtn, Qt::LeftButton);
+
+    QList<domain::KnowledgeNode> nodes;
+    QVERIFY(m_knowledge->list(subjectId, &nodes).isOk());
+    int candidates = 0;
+    for (const domain::KnowledgeNode &n : nodes)
+        if (n.reviewStatus == domain::KnowledgeReviewStatus::Candidate)
+            ++candidates;
+    QVERIFY2(candidates > 0, "先决条件：必须有候选落库");
+
+    // 关键：导航到知识体系页，不调用任何 refresh/focusSubject。
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+    auto *tree = win.findChild<QTreeWidget *>(QStringLiteral("knowledgeTree"));
+    auto *knowledgeCombo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));
+    QVERIFY(tree && knowledgeCombo);
+    QCOMPARE(knowledgeCombo->currentData().toLongLong(), subjectId);
+
+    int shown = 0;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        shown += countTreeCandidates(tree->topLevelItem(i));
+    QVERIFY2(shown > 0, "切到知识体系页必须自动显示候选（showEvent 刷新）");
+    QCOMPARE(shown, candidates);
+}
+
+void TestAcquisitionUi::collectFocusesKnowledgePageOnCollectedSubject()
+{
+    // 用户可能有多个主题：采集页选主题 B、知识页默认停在主题 A。
+    // 修复前切过去看到的是 A 的空树，误以为候选没生成。
+    const qint64 firstId = newSubject(QStringLiteral("首主题 %1").arg(++m_seq));
+    const qint64 collectedId = newSubject(QStringLiteral("采集主题 %1").arg(++m_seq));
+    QVERIFY(firstId > 0 && collectedId > 0 && firstId != collectedId);
+    auto server = standardServer();
+    QVERIFY(server != nullptr);
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+
+    // 让知识页先停在「首主题」。
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+    auto *knowledgeCombo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));
+    QVERIFY(knowledgeCombo);
+    knowledgeCombo->setCurrentIndex(knowledgeCombo->findData(firstId));
+
+    // 到采集页选「采集主题」抓取。
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+    auto *acqCombo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *searchBtn = win.findChild<QPushButton *>(QStringLiteral("acqSearchButton"));
+    auto *selectAll = win.findChild<QPushButton *>(QStringLiteral("acqSelectAllButton"));
+    auto *collectBtn = win.findChild<QPushButton *>(QStringLiteral("acqCollectButton"));
+    QVERIFY(acqCombo && keyword && searchBtn && selectAll && collectBtn);
+    acqCombo->setCurrentIndex(acqCombo->findData(collectedId));
+    keyword->setText(QStringLiteral("互斥锁"));
+    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    QTest::mouseClick(selectAll, Qt::LeftButton);
+    QTest::mouseClick(collectBtn, Qt::LeftButton);
+
+    // 回到知识页：应自动聚焦到刚采集的主题，而不是停在首主题。
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+    QCOMPARE(knowledgeCombo->currentData().toLongLong(), collectedId);
+    auto *tree = win.findChild<QTreeWidget *>(QStringLiteral("knowledgeTree"));
+    QVERIFY(tree);
+    int shown = 0;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        shown += countTreeCandidates(tree->topLevelItem(i));
+    QVERIFY2(shown > 0, "聚焦到采集主题后必须显示候选");
+}
+
+void TestAcquisitionUi::recollectSkipsDuplicateButRefreshesCandidatesOnNavigate()
+{
+    // 精确复现用户的「抓取保存 0 篇、跳过 1 篇、候选更新 N 个」场景。
+    const qint64 subjectId = newSubject(QStringLiteral("重复采集主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = standardServer();
+    QVERIFY(server != nullptr);
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *acqCombo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *searchBtn = win.findChild<QPushButton *>(QStringLiteral("acqSearchButton"));
+    auto *selectAll = win.findChild<QPushButton *>(QStringLiteral("acqSelectAllButton"));
+    auto *collectBtn = win.findChild<QPushButton *>(QStringLiteral("acqCollectButton"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("acqStatus"));
+    QVERIFY(acqCombo && keyword && searchBtn && selectAll && collectBtn && status);
+    acqCombo->setCurrentIndex(acqCombo->findData(subjectId));
+    keyword->setText(QStringLiteral("互斥锁"));
+
+    // 第一次采集：落库 + 候选。
+    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    QTest::mouseClick(selectAll, Qt::LeftButton);
+    QTest::mouseClick(collectBtn, Qt::LeftButton);
+    QVERIFY2(status->text().contains(QStringLiteral("抓取保存 2 篇")), qPrintable(status->text()));
+
+    // 离开再回来（模拟用户重新搜索同一批文章）。
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    QTest::mouseClick(selectAll, Qt::LeftButton);
+    QTest::mouseClick(collectBtn, Qt::LeftButton);
+    const QString text = status->text();
+    QVERIFY2(text.contains(QStringLiteral("抓取保存 0 篇")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("跳过 2 篇")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("本次未新增资料")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("候选已生成")), qPrintable(text));
+
+    // 关键：重复采集后切到知识页，候选必须可见（用户报告的失败点）。
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+    auto *tree = win.findChild<QTreeWidget *>(QStringLiteral("knowledgeTree"));
+    QVERIFY(tree);
+    int shown = 0;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        shown += countTreeCandidates(tree->topLevelItem(i));
+    QVERIFY2(shown > 0, "重复采集后切页也必须显示已刷新候选");
+}
+
+void TestAcquisitionUi::searchNetworkFailureShowsDirectUrlFallback()
+{
+    // 用户报告：「network error 2: Connection closed」/「fetch timeout after 15000 ms」。
+    // 搜索来源不可达是环境事实，但必须告诉用户还有「直接粘贴 URL」这条路。
+    const qint64 subjectId = newSubject(QStringLiteral("网络失败主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = std::make_unique<FixtureServer>();
+    QVERIFY(server->listen(QHostAddress::LocalHost, 0));
+    server->setRoute(QStringLiteral("/w/api.php"), 500, QByteArray("backend down"));
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *acqCombo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *searchBtn = win.findChild<QPushButton *>(QStringLiteral("acqSearchButton"));
+    auto *urlEdit = win.findChild<QLineEdit *>(QStringLiteral("acqUrlEdit"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("acqStatus"));
+    QVERIFY(acqCombo && keyword && searchBtn && urlEdit && status);
+    acqCombo->setCurrentIndex(acqCombo->findData(subjectId));
+    keyword->setText(QStringLiteral("C++"));
+    QTest::mouseClick(searchBtn, Qt::LeftButton);
+
+    const QString text = status->text();
+    QVERIFY2(text.contains(QStringLiteral("搜索失败")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("500")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("http/https")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("直接粘贴网址")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("同样会生成候选知识点")), qPrintable(text));
+    QVERIFY2(urlEdit != nullptr, "兜底入口必须真实存在");
 }
 
 QTEST_MAIN(TestAcquisitionUi)

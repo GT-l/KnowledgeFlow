@@ -183,6 +183,14 @@ void MainWindow::buildPages()
     m_acquisitionPage = new AcquisitionPage(live.acquisition, live.subjects, m_stack);
     m_myLearningPage = new MyLearningPage(live.subjects, live.plans, live.learning, m_stack);
     m_knowledgePage = new KnowledgePage(live.subjects, live.knowledge, m_stack);
+    // E06：采集产生候选后，把知识体系页的主题切到刚采集的主题。
+    // 修掉「采集页选主题 A、知识页默认显示主题 B，用户以为候选没生成」的错位；
+    // 页面内容本身仍由 KnowledgePage::showEvent 在切换时重新取数。
+    connect(m_acquisitionPage, &AcquisitionPage::candidatesReady, this,
+            [this](qint64 subjectId) {
+                if (m_knowledgePage)
+                    m_knowledgePage->focusSubject(subjectId);
+            });
     m_dependencyPage = new DependencyPage(live.subjects, live.dependencies, m_stack);
     m_learningPathPage = new LearningPathPage(live.learningPath, live.subjects, live.knowledge,
                                               m_stack);

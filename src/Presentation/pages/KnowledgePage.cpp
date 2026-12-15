@@ -13,6 +13,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSet>
+#include <QShowEvent>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTextBrowser>
@@ -210,6 +211,27 @@ void KnowledgePage::refresh()
 {
     loadSubjects();
     loadTree();
+}
+
+void KnowledgePage::focusSubject(qint64 subjectId)
+{
+    if (subjectId > 0 && m_subjectCombo)
+    {
+        const int index = m_subjectCombo->findData(subjectId);
+        if (index >= 0)
+            m_subjectCombo->setCurrentIndex(index);
+    }
+    refresh();
+}
+
+void KnowledgePage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    // E06：本页此前是全部页面中唯一没有 showEvent 的页面（另一个是 DependencyPage）。
+    // 用户在「网络采集」页生成候选后切回来，若只凭构造时的一次 refresh()，
+    // 看到的是旧快照——表现为「候选更新 30 个，知识体系却为空」。
+    // 与其余 11 个页面对齐：每次显示都重新取数，不缓存过期视图。
+    refresh();
 }
 
 void KnowledgePage::loadTree()

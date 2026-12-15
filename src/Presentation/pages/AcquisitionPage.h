@@ -61,6 +61,10 @@ public:
     qint64 selectedSubjectId() const;
     int resultCount() const { return m_results.size(); }
 
+signals:
+    /// E06：本次采集产生了候选；MainWindow 据此把知识体系页聚焦到该主题。
+    void candidatesReady(qint64 subjectId);
+
 protected:
     void showEvent(QShowEvent *event) override;
 

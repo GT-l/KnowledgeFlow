@@ -10,6 +10,7 @@ class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
+class QShowEvent;
 class QSpinBox;
 class QTimer;
 class QTextBrowser;
@@ -44,6 +45,10 @@ public:
 
     void refresh();
 
+    /// E06：让知识体系页聚焦到指定主题并立即刷新（采集完成后由 MainWindow 调用）。
+    /// 传 0 表示只刷新、不改变当前选中主题。
+    void focusSubject(qint64 subjectId);
+
 signals:
     void dataChanged();
 
@@ -62,6 +67,11 @@ private slots:
 private:
     void loadSubjects();
     void loadTree();
+
+protected:
+    void showEvent(QShowEvent *event) override;
+
+private:
     /// FIX-05 F-39：只用已加载节点重算可见性（不查库、不重建树）。
     void applyFilter();
     qint64 currentSubjectId() const;

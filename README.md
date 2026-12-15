@@ -7,7 +7,7 @@
 ## 主要能力
 
 - **本地资料导入**：TXT / Markdown / HTML / PDF / DOCX / EPUB；章节与页码定位、来源追溯、失败原因落库。
-- **网络采集**：中文维基百科关键词搜索（只预览不落库）或直接粘贴 http/https 网页地址 → 抓取清洗 → 解析 → 提取候选知识点；候选仍需人工确认，抓取/解析/候选主线程同步执行。
+- **网络采集**：中文维基百科关键词搜索（只预览不落库）或直接粘贴 http/https 网页地址 → 抓取清洗 → 解析 → 提取候选知识点；**搜索来源不可达时（如 `network error 2` / `fetch timeout`）用页面下方「直接粘贴网址」即可，同一链路照常生成候选**；抓取后切到「知识体系」会自动定位到刚采集的主题并显示候选；候选仍需人工确认，抓取/解析/候选主线程同步执行。
 - **知识体系**：候选提取 → 人工确认 → 知识树；去重、自动分类、关系抽取、依赖图与环检测。
 - **学习路径与计划**：目标导向补齐前置、跳过已掌握、拓扑序快照；自适应排课与学习状态调量。
 - **测试与复习**：组卷测试、限时考试（开考 / 交卷 / 超时 / 成绩分桶 / 历史）、错题本、SM-2 复习、掌握度与学习统计。
@@ -34,7 +34,7 @@
 - 算法输出一律先标为**候选**，人工确认后生效；阶段二算法未做金标准评估，不报准确率。
 - 路径、报告、统计都有固定口径（快照 / 固定窗口 / UTC 日期），文档逐项写明；限时考试不是后台强制计时。
 - 备份为整库明文快照，自动备份仅在应用运行期间触发；导入、采集与备份在主线程执行；同步无服务端。
-- 网络采集只访问中文维基百科公开 API 或用户粘贴的单个 http/https 页面：不爬站、不执行 JS、只接受 UTF-8、无进度条/取消按钮、候选质量未评估。
+- 网络采集只访问中文维基百科公开 API 或用户粘贴的单个 http/https 页面：不爬站、不执行 JS、只接受 UTF-8、无进度条/取消按钮、候选质量未评估。 维基百科 API 在部分网络环境不可达（本机实测 TLS 握手失败）；此时关键词搜索会如实报错，请改用「直接粘贴网址」抓取任意可访问的 http/https 页面。
 - Windows 包未做真机验收；macOS 包未签名未公证。
 
 ## 从源码构建
@@ -58,8 +58,9 @@ Windows：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<Qt/msvc>` 后 `cmak
 |---|---|
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | 使用说明与常见问题 |
 | [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) | 已知限制完整清单 |
-| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（43 套件 / 598 项用例） |
+| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（43 套件 / 602 项用例） |
 | [`docs/E04_ONLINE_ACQUISITION.md`](docs/E04_ONLINE_ACQUISITION.md) | E04 联网获取知识链路（网络采集页）与限制 |
+| [`docs/E06_FUNCTION_FLOW_TEST_CASES.md`](docs/E06_FUNCTION_FLOW_TEST_CASES.md) | E06 功能流程测试用例与实测报告（搜索→采集→解析→候选→知识体系，含失败与重复采集） |
 | [`PROJECT_PLAN.md`](PROJECT_PLAN.md) | 批次计划、验收记录与决策 |
 | [`README_FIRST.md`](README_FIRST.md) | 给 AI 开发者的仓库说明 |
 

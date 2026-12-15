@@ -48,6 +48,13 @@ struct SearchResultItem
     QString snippet;
 };
 
+/// E08：搜索来源给出的「更详细的关键词」候选；由用户勾选确认后才用于正式搜索。
+struct KeywordSuggestion
+{
+    QString keyword;    ///< 候选关键词（维基 opensearch 返回的真实建议词）
+    QString description;///< 可选描述（来源提供时填充，可能为空）
+};
+
 struct AcquisitionProgress
 {
     QString taskId;
@@ -117,6 +124,18 @@ public:
     virtual AppError search(const SearchRequest &request,
                             CancellationToken token,
                             QList<SearchResultItem> *out) const = 0;
+
+    /// E08：按输入词给出更详细的关键词候选（默认不支持，具体来源覆盖）。
+    /// 只做建议、不落库；调用方须让用户确认后才用候选词正式搜索。
+    virtual AppError suggest(const SearchRequest &,
+                             CancellationToken,
+                             QList<KeywordSuggestion> *out) const
+    {
+        if (out)
+            out->clear();
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("此搜索来源不支持关键词细化建议"));
+    }
 };
 
 inline QString newAcquisitionTaskId()

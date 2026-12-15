@@ -51,6 +51,15 @@ public:
     /// 搜索关键词并填充结果列表（按钮与测试共用同一入口）。
     bool search(const QString &keyword, int maxResults);
 
+    /// E08：按输入词生成更详细的关键词候选并填充候选列表（按钮与测试共用入口）。
+    bool suggestKeywords(const QString &keyword, int maxSuggestions);
+
+    /// E08：把候选列表中勾选的词拼成关键词，回填输入框并正式搜索（按钮与测试共用入口）。
+    bool searchWithSelectedSuggestions(int maxResults);
+
+    /// 候选关键词条数（测试用）。
+    int suggestionCount() const { return m_suggestions.size(); }
+
     /// 抓取列表中当前选中的搜索结果并跑完解析/候选链路（按钮与测试共用同一入口）。
     bool collectSelected();
 
@@ -70,10 +79,13 @@ protected:
 
 private:
     void onSearchClicked();
+    void onSuggestClicked();
+    void onUseSuggestionsClicked();
     void onCollectClicked();
     void onUrlClicked();
     bool runCollect(qint64 subjectId, const QList<domain::SearchResultItem> &items);
     void clearResults();
+    void clearSuggestions();
     void setStatus(const QString &text, bool error);
 
     application::AcquisitionService *m_acquisition = nullptr;
@@ -83,6 +95,9 @@ private:
     QLineEdit *m_keywordEdit = nullptr;
     QSpinBox *m_maxResultsSpin = nullptr;
     QPushButton *m_searchButton = nullptr;
+    QPushButton *m_suggestButton = nullptr;              // E08 细化关键词
+    QListWidget *m_suggestionList = nullptr;             // E08 候选关键词（可勾选）
+    QPushButton *m_useSuggestionsButton = nullptr;       // E08 用所选词搜索
     QLineEdit *m_urlEdit = nullptr;
     QPushButton *m_urlButton = nullptr;
     QListWidget *m_resultList = nullptr;
@@ -90,6 +105,7 @@ private:
     QPushButton *m_collectButton = nullptr;
     QLabel *m_statusLabel = nullptr;
     QList<domain::SearchResultItem> m_results;
+    QList<domain::KeywordSuggestion> m_suggestions;
 };
 
 } // namespace presentation

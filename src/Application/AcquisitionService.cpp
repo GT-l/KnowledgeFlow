@@ -53,6 +53,53 @@ AcquisitionService::AcquisitionService(infra::Database &db,
 {
 }
 
+domain::AppError AcquisitionService::suggestKeywords(qint64 subjectId, const QString &keyword,
+                                                     int maxSuggestions,
+                                                     QList<domain::KeywordSuggestion> *out)
+{
+    if (out)
+        out->clear();
+    if (!out)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("null keyword suggestion output"));
+    }
+    if (subjectId <= 0)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("subjectId must be positive"));
+    }
+    if (keyword.trimmed().isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("请输入要细化的关键词"));
+    }
+    if (maxSuggestions < 1 || maxSuggestions > 50)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("maxSuggestions must be between 1 and 50"));
+    }
+
+    const domain::AppError writable = guard::requireWritableSubject(m_db, subjectId);
+    if (!writable.isOk())
+        return writable;
+
+    domain::SearchRequest request;
+    request.subjectId = subjectId;
+    request.keyword = keyword.trimmed();
+    request.language = QStringLiteral("zh");
+    request.maxResults = maxSuggestions;
+
+    QList<domain::KeywordSuggestion> suggestions;
+    const domain::AppError suggestError =
+        m_provider.suggest(request, domain::CancellationToken(), &suggestions);
+    if (!suggestError.isOk())
+        return suggestError;
+
+    *out = suggestions;
+    return domain::AppError::ok();
+}
+
 domain::AppError AcquisitionService::search(qint64 subjectId, const QString &keyword,
                                             int maxResults,
                                             QList<domain::SearchResultItem> *out)

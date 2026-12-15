@@ -80,13 +80,27 @@ protected:
 
             const QList<QByteArray> parts = requestLine.trimmed().split(' ');
             QString path = QStringLiteral("/");
+            QString action;
             if (parts.size() >= 2)
             {
-                path = QUrl::fromPercentEncoding(parts.at(1));
-                path = path.section(QLatin1Char('?'), 0, 0);
+                const QByteArray target = parts.at(1);
+                const int qpos = target.indexOf('?');
+                const QByteArray rawPath = qpos < 0 ? target : target.left(qpos);
+                const QByteArray query = qpos < 0 ? QByteArray() : target.mid(qpos + 1);
+                path = QUrl::fromPercentEncoding(rawPath);
+                for (const QByteArray &pair : query.split('&'))
+                {
+                    const int epos = pair.indexOf('=');
+                    const QByteArray key = epos < 0 ? pair : pair.left(epos);
+                    if (key == "action")
+                        action = QUrl::fromPercentEncoding(epos < 0 ? QByteArray() : pair.mid(epos + 1));
+                }
             }
-            Response response = m_routes.value(path);
-            if (!m_routes.contains(path))
+            // 优先按 path|action 精确匹配（E08：opensearch 与 query 走同一路径），回退到 path。
+            const QString actionKey = path + QStringLiteral("|") + action;
+            QString key = m_routes.contains(actionKey) ? actionKey : path;
+            Response response = m_routes.value(key);
+            if (!m_routes.contains(key))
             {
                 response.status = 404;
                 response.body = QByteArray("not found");
@@ -169,6 +183,12 @@ private slots:
     void collectFocusesKnowledgePageOnCollectedSubject();
     void recollectSkipsDuplicateButRefreshesCandidatesOnNavigate();
     void searchNetworkFailureShowsDirectUrlFallback();
+
+    // ---- E08：关键词细化两步流程（细化 → 勾选确认 → 正式搜索） ----
+    void suggestRefinesThenSearchWithCheckedWords();
+    void directSearchStillWorksWithoutRefine();
+    void suggestFailureShowsFallback();
+    void suggestUncheckedShowsPrompt();
 
 private:
     qint64 newSubject(const QString &name);
@@ -276,6 +296,9 @@ void TestAcquisitionUi::acquisitionPageIsWiredAndNavigable()
     QVERIFY(win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit")) != nullptr);
     QVERIFY(win.findChild<QSpinBox *>(QStringLiteral("acqMaxResultsSpin")) != nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSearchButton")) != nullptr);
+    QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSuggestButton")) != nullptr);
+    QVERIFY(win.findChild<QListWidget *>(QStringLiteral("acqSuggestionList")) != nullptr);
+    QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqUseSuggestionsButton")) != nullptr);
     QVERIFY(win.findChild<QListWidget *>(QStringLiteral("acqResultList")) != nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSelectAllButton")) != nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqCollectButton")) != nullptr);
@@ -298,6 +321,8 @@ void TestAcquisitionUi::acquisitionPageStatesUnavailable()
     QVERIFY2(unavailable != nullptr, "acquisition page must state service unavailable");
     QVERIFY(unavailable->text().contains(QStringLiteral("不可用")));
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSearchButton")) == nullptr);
+    QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSuggestButton")) == nullptr);
+    QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqUseSuggestionsButton")) == nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqCollectButton")) == nullptr);
 }
 
@@ -714,6 +739,174 @@ void TestAcquisitionUi::recollectSkipsDuplicateButRefreshesCandidatesOnNavigate(
     for (int i = 0; i < tree->topLevelItemCount(); ++i)
         shown += countTreeCandidates(tree->topLevelItem(i));
     QVERIFY2(shown > 0, "重复采集后切页也必须显示已刷新候选");
+}
+
+void TestAcquisitionUi::suggestRefinesThenSearchWithCheckedWords()
+{
+    const qint64 subjectId = newSubject(QStringLiteral("E08 细化流程主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = std::make_unique<FixtureServer>();
+    QVERIFY(server->listen(QHostAddress::LocalHost, 0));
+    const QByteArray opensearch =
+        "[\"锁\",[\"互斥锁\",\"信号量\",\"读写锁\"],[\"\",\"\",\"\"],[\"\",\"\",\"\"]]";
+    server->setRoute(QStringLiteral("/w/api.php|opensearch"), 200, opensearch,
+                     "application/json; charset=utf-8");
+    const QByteArray searchJson =
+        "{\"query\":{\"search\":["
+        "{\"title\":\"互斥锁\",\"snippet\":\"互斥锁 是同步机制\"}]}}";
+    server->setRoute(QStringLiteral("/w/api.php|query"), 200, searchJson,
+                     "application/json; charset=utf-8");
+    server->setRoute(QStringLiteral("/wiki/互斥锁"), 200, QByteArray(kMutexHtml));
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *suggestBtn = win.findChild<QPushButton *>(QStringLiteral("acqSuggestButton"));
+    auto *suggestList = win.findChild<QListWidget *>(QStringLiteral("acqSuggestionList"));
+    auto *useBtn = win.findChild<QPushButton *>(QStringLiteral("acqUseSuggestionsButton"));
+    auto *resultList = win.findChild<QListWidget *>(QStringLiteral("acqResultList"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("acqStatus"));
+    auto *page = win.findChild<presentation::AcquisitionPage *>();
+    QVERIFY(combo && keyword && suggestBtn && suggestList && useBtn && resultList && status
+            && page);
+
+    combo->setCurrentIndex(combo->findData(subjectId));
+    keyword->setText(QStringLiteral("锁"));
+
+    // 1) 细化：取回 3 个候选词，默认不勾选。
+    QTest::mouseClick(suggestBtn, Qt::LeftButton);
+    QCOMPARE(suggestList->count(), 3);
+    QCOMPARE(page->suggestionCount(), 3);
+    QVERIFY2(status->text().contains(QStringLiteral("更详细的关键词")),
+             qPrintable(status->text()));
+    QVERIFY(suggestList->item(0)->checkState() == Qt::Unchecked);
+
+    // 2) 勾选 2 个词后确认：关键词框回填拼接词，正式搜索用 query 路由。
+    suggestList->item(0)->setCheckState(Qt::Checked);
+    suggestList->item(2)->setCheckState(Qt::Checked);
+    QTest::mouseClick(useBtn, Qt::LeftButton);
+    QCOMPARE(keyword->text(), QStringLiteral("互斥锁 读写锁"));
+    QCOMPARE(resultList->count(), 1);
+    QVERIFY2(status->text().contains(QStringLiteral("搜索到 1 条结果")),
+             qPrintable(status->text()));
+    QVERIFY2(resultList->item(0)->text().contains(QStringLiteral("互斥锁")),
+             qPrintable(resultList->item(0)->text()));
+    // 细化与搜索都只预览、不落库。
+    QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
+}
+
+void TestAcquisitionUi::directSearchStillWorksWithoutRefine()
+{
+    // 原有「输入 → 搜索」一步式入口必须保留，不被细化流程取代。
+    const qint64 subjectId = newSubject(QStringLiteral("直接搜索保留主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = standardServer();
+    QVERIFY(server != nullptr);
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *searchBtn = win.findChild<QPushButton *>(QStringLiteral("acqSearchButton"));
+    auto *resultList = win.findChild<QListWidget *>(QStringLiteral("acqResultList"));
+    QVERIFY(combo && keyword && searchBtn && resultList);
+    combo->setCurrentIndex(combo->findData(subjectId));
+    keyword->setText(QStringLiteral("互斥锁"));
+    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    QCOMPARE(resultList->count(), 2);
+}
+
+void TestAcquisitionUi::suggestFailureShowsFallback()
+{
+    const qint64 subjectId = newSubject(QStringLiteral("细化失败主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = std::make_unique<FixtureServer>();
+    QVERIFY(server->listen(QHostAddress::LocalHost, 0));
+    server->setRoute(QStringLiteral("/w/api.php|opensearch"), 500,
+                     QByteArray("backend down"));
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *suggestBtn = win.findChild<QPushButton *>(QStringLiteral("acqSuggestButton"));
+    auto *suggestList = win.findChild<QListWidget *>(QStringLiteral("acqSuggestionList"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("acqStatus"));
+    QVERIFY(combo && keyword && suggestBtn && suggestList && status);
+    combo->setCurrentIndex(combo->findData(subjectId));
+    keyword->setText(QStringLiteral("锁"));
+    QTest::mouseClick(suggestBtn, Qt::LeftButton);
+
+    const QString text = status->text();
+    QVERIFY2(text.contains(QStringLiteral("细化关键词失败")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("500")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("直接粘贴")), qPrintable(text));
+    QCOMPARE(suggestList->count(), 0);
+}
+
+void TestAcquisitionUi::suggestUncheckedShowsPrompt()
+{
+    const qint64 subjectId = newSubject(QStringLiteral("细化未勾选主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = std::make_unique<FixtureServer>();
+    QVERIFY(server->listen(QHostAddress::LocalHost, 0));
+    const QByteArray opensearch =
+        "[\"锁\",[\"互斥锁\",\"信号量\"],[\"\",\"\"],[\"\",\"\"]]";
+    server->setRoute(QStringLiteral("/w/api.php|opensearch"), 200, opensearch,
+                     "application/json; charset=utf-8");
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *suggestBtn = win.findChild<QPushButton *>(QStringLiteral("acqSuggestButton"));
+    auto *suggestList = win.findChild<QListWidget *>(QStringLiteral("acqSuggestionList"));
+    auto *useBtn = win.findChild<QPushButton *>(QStringLiteral("acqUseSuggestionsButton"));
+    auto *resultList = win.findChild<QListWidget *>(QStringLiteral("acqResultList"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("acqStatus"));
+    QVERIFY(combo && keyword && suggestBtn && suggestList && useBtn && resultList && status);
+    combo->setCurrentIndex(combo->findData(subjectId));
+    keyword->setText(QStringLiteral("锁"));
+    QTest::mouseClick(suggestBtn, Qt::LeftButton);
+    QCOMPARE(suggestList->count(), 2);
+
+    // 不勾选任何候选就点「用所选词搜索」：提示先勾选，不发正式搜索请求。
+    QTest::mouseClick(useBtn, Qt::LeftButton);
+    QVERIFY2(status->text().contains(QStringLiteral("勾选")), qPrintable(status->text()));
+    QCOMPARE(resultList->count(), 0);
 }
 
 void TestAcquisitionUi::searchNetworkFailureShowsDirectUrlFallback()

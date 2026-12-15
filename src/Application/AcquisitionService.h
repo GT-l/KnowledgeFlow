@@ -65,6 +65,12 @@ public:
         const QString &wikiBaseUrl = QString(),
         domain::AcquisitionOptions options = {});
 
+    /// E08：按输入的简单关键词生成更详细的关键词候选（只建议，不落库）。
+    /// 调用方须让用户勾选确认后，才把确认的词用于 search()。
+    domain::AppError suggestKeywords(qint64 subjectId, const QString &keyword,
+                                     int maxSuggestions,
+                                     QList<domain::KeywordSuggestion> *out);
+
     /// 搜索预览：只查询来源并返回结果，不落库、不改数据。
     domain::AppError search(qint64 subjectId, const QString &keyword, int maxResults,
                             QList<domain::SearchResultItem> *out);

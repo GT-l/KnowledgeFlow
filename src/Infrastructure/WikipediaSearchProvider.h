@@ -29,6 +29,11 @@ public:
                             domain::CancellationToken token,
                             QList<domain::SearchResultItem> *out) const override;
 
+    /// E08：调维基 opensearch 取「更详细的关键词」候选；只建议、不落库。
+    domain::AppError suggest(const domain::SearchRequest &request,
+                             domain::CancellationToken token,
+                             QList<domain::KeywordSuggestion> *out) const override;
+
 private:
     domain::AcquisitionOptions m_options;
     QString m_endpoint;

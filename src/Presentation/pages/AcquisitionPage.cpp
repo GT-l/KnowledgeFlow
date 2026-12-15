@@ -38,12 +38,14 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     outer->addWidget(title);
 
     auto *hint = new QLabel(
-        QStringLiteral("输入关键词搜索维基百科公开 API（无需登录、无服务端），勾选需要的条目后抓取；"
-                       "也可以直接粘贴一个 http/https 网页地址抓取（不依赖维基百科是否可访问）。"
+        QStringLiteral("输入简单关键词后，建议先点「细化关键词」：从维基百科公开 API 取回更详细的"
+                       "候选词，勾选你需要的词再点「用所选词搜索」，搜索结果与关键词更贴合；"
+                       "也可点「搜索」直接用原词搜索。勾选条目后抓取。"
+                       "还可以直接粘贴一个 http/https 网页地址抓取（不依赖维基百科是否可访问）。"
                        "抓取的页面会复用现有解析管线清洗正文并提取候选知识点。"
                        "候选只是算法建议，需到「知识体系」页人工确认后才成为正式知识点；"
                        "只接受 UTF-8 文本页面（非 UTF-8 / 非文本直接失败并给出原因）。"
-                       "抓取与解析在主线程同步执行，网络较慢时界面会等待。"),
+                       "关键词细化、搜索与抓取都在主线程同步执行，网络较慢时界面会等待。"),
         this);
     hint->setFont(Theme::fontSecondary());
     hint->setWordWrap(true);
@@ -88,7 +90,33 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     m_searchButton = new QPushButton(QStringLiteral("搜索"), controls);
     m_searchButton->setObjectName(QStringLiteral("acqSearchButton"));
     controlLayout->addWidget(m_searchButton);
+    m_suggestButton = new QPushButton(QStringLiteral("细化关键词"), controls);
+    m_suggestButton->setObjectName(QStringLiteral("acqSuggestButton"));
+    m_suggestButton->setToolTip(QStringLiteral("根据输入词取回更详细的候选关键词，勾选后确认再搜索"));
+    controlLayout->addWidget(m_suggestButton);
     outer->addWidget(controls);
+
+    // E08：关键词细化区——候选词可勾选，确认后才用于正式搜索。
+    auto *suggestRow = new QWidget(this);
+    auto *suggestLayout = new QVBoxLayout(suggestRow);
+    suggestLayout->setContentsMargins(0, 0, 0, 0);
+    suggestLayout->setSpacing(6);
+    auto *suggestHint = new QLabel(
+        QStringLiteral("细化关键词（勾选需要的词，点「用所选词搜索」；点击原「搜索」则直接用上方输入的词）："),
+        suggestRow);
+    suggestHint->setFont(Theme::fontSecondary());
+    suggestHint->setWordWrap(true);
+    suggestLayout->addWidget(suggestHint);
+    m_suggestionList = new QListWidget(suggestRow);
+    m_suggestionList->setObjectName(QStringLiteral("acqSuggestionList"));
+    m_suggestionList->setSelectionMode(QAbstractItemView::NoSelection);
+    m_suggestionList->setWordWrap(true);
+    m_suggestionList->setMaximumHeight(140);
+    suggestLayout->addWidget(m_suggestionList);
+    m_useSuggestionsButton = new QPushButton(QStringLiteral("用所选词搜索"), suggestRow);
+    m_useSuggestionsButton->setObjectName(QStringLiteral("acqUseSuggestionsButton"));
+    suggestLayout->addWidget(m_useSuggestionsButton);
+    outer->addWidget(suggestRow);
 
     auto *urlRow = new QWidget(this);
     auto *urlLayout = new QHBoxLayout(urlRow);
@@ -132,10 +160,14 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
 
     connect(m_subjectCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         clearResults();
-        setStatus(QStringLiteral("已切换学习主题，请重新搜索。"), false);
+        clearSuggestions();
+        setStatus(QStringLiteral("已切换学习主题，请重新细化或搜索。"), false);
     });
     connect(m_searchButton, &QPushButton::clicked, this, &AcquisitionPage::onSearchClicked);
     connect(m_keywordEdit, &QLineEdit::returnPressed, this, &AcquisitionPage::onSearchClicked);
+    connect(m_suggestButton, &QPushButton::clicked, this, &AcquisitionPage::onSuggestClicked);
+    connect(m_useSuggestionsButton, &QPushButton::clicked, this,
+            &AcquisitionPage::onUseSuggestionsClicked);
     connect(m_urlButton, &QPushButton::clicked, this, &AcquisitionPage::onUrlClicked);
     connect(m_urlEdit, &QLineEdit::returnPressed, this, &AcquisitionPage::onUrlClicked);
     connect(m_selectAllButton, &QPushButton::clicked, m_resultList, &QListWidget::selectAll);
@@ -192,6 +224,10 @@ void AcquisitionPage::reloadSubjects()
     const bool hasSubject = m_subjectCombo->count() > 0;
     if (m_searchButton)
         m_searchButton->setEnabled(hasSubject);
+    if (m_suggestButton)
+        m_suggestButton->setEnabled(hasSubject);
+    if (m_useSuggestionsButton)
+        m_useSuggestionsButton->setEnabled(hasSubject);
     if (m_collectButton)
         m_collectButton->setEnabled(hasSubject);
     if (m_urlButton)
@@ -214,6 +250,13 @@ void AcquisitionPage::clearResults()
         m_resultList->clear();
 }
 
+void AcquisitionPage::clearSuggestions()
+{
+    m_suggestions.clear();
+    if (m_suggestionList)
+        m_suggestionList->clear();
+}
+
 void AcquisitionPage::setStatus(const QString &text, bool error)
 {
     if (!m_statusLabel)
@@ -222,6 +265,92 @@ void AcquisitionPage::setStatus(const QString &text, bool error)
     m_statusLabel->setStyleSheet(
         QStringLiteral("color: %1;")
             .arg(error ? Theme::error().name() : Theme::textPrimary().name()));
+}
+
+bool AcquisitionPage::suggestKeywords(const QString &keyword, int maxSuggestions)
+{
+    clearSuggestions();
+    if (!m_acquisition)
+    {
+        setStatus(QStringLiteral("细化关键词失败：网络采集服务不可用。"), true);
+        return false;
+    }
+    const qint64 subjectId = selectedSubjectId();
+    if (subjectId <= 0)
+    {
+        setStatus(QStringLiteral("细化关键词失败：请先选择学习主题。"), true);
+        return false;
+    }
+    if (keyword.trimmed().isEmpty())
+    {
+        setStatus(QStringLiteral("请先输入简单关键词，例如「互斥锁」，再点「细化关键词」。"), true);
+        return false;
+    }
+
+    QList<domain::KeywordSuggestion> suggestions;
+    const int limit = qBound(1, maxSuggestions, 50);
+    const domain::AppError err =
+        m_acquisition->suggestKeywords(subjectId, keyword.trimmed(), limit, &suggestions);
+    if (!err.isOk())
+    {
+        QString text = QStringLiteral("细化关键词失败：%1").arg(err.message());
+        if (err.code() == domain::ErrorCode::PermissionDenied)
+            text += QStringLiteral("（归档主题只读，不能联网采集）");
+        if (err.code() == domain::ErrorCode::NetworkError
+            || err.code() == domain::ErrorCode::HttpStatusError)
+        {
+            text += QStringLiteral("\n关键词建议来源暂时不可达：仍可在下方「直接粘贴」网址抓取，"
+                                   "或点「搜索」直接用原词尝试。");
+        }
+        setStatus(text, true);
+        return false;
+    }
+
+    m_suggestions = suggestions;
+    for (int i = 0; i < m_suggestions.size(); ++i)
+    {
+        const domain::KeywordSuggestion &item = m_suggestions.at(i);
+        QString text = item.keyword;
+        if (!item.description.isEmpty())
+            text += QStringLiteral(" — %1").arg(item.description);
+        QListWidgetItem *row = new QListWidgetItem(text, m_suggestionList);
+        row->setFlags(row->flags() | Qt::ItemIsUserCheckable);
+        row->setCheckState(Qt::Unchecked);
+        row->setData(Qt::UserRole, i);
+    }
+    setStatus(QStringLiteral("已取回 %1 个更详细的关键词。勾选需要的词后点「用所选词搜索」；"
+                             "不勾选也可直接点原「搜索」用输入的词。")
+                  .arg(m_suggestions.size()),
+              false);
+    return true;
+}
+
+bool AcquisitionPage::searchWithSelectedSuggestions(int maxResults)
+{
+    if (m_suggestions.isEmpty() || !m_suggestionList)
+    {
+        setStatus(QStringLiteral("请先点「细化关键词」取得候选词，再勾选后搜索。"), true);
+        return false;
+    }
+    QStringList chosen;
+    for (int i = 0; i < m_suggestionList->count(); ++i)
+    {
+        QListWidgetItem *row = m_suggestionList->item(i);
+        if (!row || row->checkState() != Qt::Checked)
+            continue;
+        const int index = row->data(Qt::UserRole).toInt();
+        if (index >= 0 && index < m_suggestions.size())
+            chosen.append(m_suggestions.at(index).keyword);
+    }
+    if (chosen.isEmpty())
+    {
+        setStatus(QStringLiteral("请至少勾选一个候选关键词，再点「用所选词搜索」。"), true);
+        return false;
+    }
+    const QString combined = chosen.join(QLatin1Char(' '));
+    if (m_keywordEdit)
+        m_keywordEdit->setText(combined);
+    return search(combined, maxResults);
 }
 
 bool AcquisitionPage::search(const QString &keyword, int maxResults)
@@ -409,6 +538,17 @@ void AcquisitionPage::onSearchClicked()
 {
     search(m_keywordEdit ? m_keywordEdit->text() : QString(),
            m_maxResultsSpin ? m_maxResultsSpin->value() : 10);
+}
+
+void AcquisitionPage::onSuggestClicked()
+{
+    suggestKeywords(m_keywordEdit ? m_keywordEdit->text() : QString(),
+                    m_maxResultsSpin ? m_maxResultsSpin->value() : 10);
+}
+
+void AcquisitionPage::onUseSuggestionsClicked()
+{
+    searchWithSelectedSuggestions(m_maxResultsSpin ? m_maxResultsSpin->value() : 10);
 }
 
 void AcquisitionPage::onCollectClicked()

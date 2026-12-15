@@ -7,7 +7,7 @@
 ## 主要能力
 
 - **本地资料导入**：TXT / Markdown / HTML / PDF / DOCX / EPUB；章节与页码定位、来源追溯、失败原因落库。
-- **网络采集**：中文维基百科关键词搜索（只预览不落库）或直接粘贴 http/https 网页地址 → 抓取清洗 → 解析 → 提取候选知识点；**搜索来源不可达时（如 `network error 2` / `fetch timeout`）用页面下方「直接粘贴网址」即可，同一链路照常生成候选**；抓取后切到「知识体系」会自动定位到刚采集的主题并显示候选；候选仍需人工确认，抓取/解析/候选主线程同步执行。
+- **网络采集**：输入简单关键词 → 点「细化关键词」取回更详细的候选词（维基百科 opensearch 建议，无 LLM）→ 勾选确认后用所选词正式搜索（也可点「搜索」直接用原词）；只预览不落库。或直接粘贴 http/https 网页地址 → 抓取清洗 → 解析 → 提取候选知识点。**搜索来源不可达时（如 `network error 2` / `fetch timeout`）用页面下方「直接粘贴网址」即可，同一链路照常生成候选**；抓取后切到「知识体系」会自动定位到刚采集的主题并显示候选；候选仍需人工确认，抓取/解析/候选主线程同步执行。
 - **知识体系**：候选提取 → 人工确认 → 知识树；去重、自动分类、关系抽取、依赖图与环检测。
 - **学习路径与计划**：目标导向补齐前置、跳过已掌握、拓扑序快照；自适应排课与学习状态调量。
 - **测试与复习**：组卷测试、限时考试（开考 / 交卷 / 超时 / 成绩分桶 / 历史）、错题本、SM-2 复习、掌握度与学习统计。
@@ -16,7 +16,7 @@
 
 ## 下载与运行
 
-到 [Releases · v0.0.3](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.3) 下载（版本号自 2026-12-15 起从 v0.0.1 起版；**v0.0.3 是补丁版**，只含 E06 修复——采集后知识体系空白与搜索不可达兜底提示，不新增功能、无 schema 变更；v0.0.2 起含「网络采集」页（E04），以及阶段四界面整合 D01–D05、阶段五 E01 自动备份；16 个导航页均为真实页面；仅提供 macOS DMG 与 Windows 便携 zip）：
+到 [Releases · v0.0.3](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.3) 下载（版本号自 2026-12-15 起从 v0.0.1 起版；**v0.0.3 是补丁版**，只含 E06 修复——采集后知识体系空白与搜索不可达兜底提示，不新增功能、无 schema 变更；v0.0.2 起含「网络采集」页（E04），以及阶段四界面整合 D01–D05、阶段五 E01 自动备份；16 个导航页均为真实页面；仅提供 macOS DMG 与 Windows 便携 zip）。**E08 关键词细化流程已在 main 源码并通过 CI，但尚未随安装包发出**，下一版才会进入下载包：
 
 - **macOS**：打开 `KnowledgeFlow-0.0.3-macOS-{arm64,x64}.dmg` → 拖入「应用程序」→ 从启动台运行（不要直接从 DMG 运行）。未签名 / 未公证，首次打开请**右键 → 打开**。
 - **Windows x64**：解压 `KnowledgeFlow-0.0.3-Windows-x64.zip` 到可写目录，解压后进入文件夹运行 `KnowledgeFlow.exe`（便携版，免安装；请保留同目录的 Qt 插件目录 `platforms/`、`sqldrivers/` 等，勿单独拷贝 exe）。
@@ -58,9 +58,10 @@ Windows：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<Qt/msvc>` 后 `cmak
 |---|---|
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | 使用说明与常见问题 |
 | [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) | 已知限制完整清单 |
-| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（43 套件 / 602 项用例） |
+| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（43 套件 / 609 项用例） |
 | [`docs/E04_ONLINE_ACQUISITION.md`](docs/E04_ONLINE_ACQUISITION.md) | E04 联网获取知识链路（网络采集页）与限制 |
 | [`docs/E06_FUNCTION_FLOW_TEST_CASES.md`](docs/E06_FUNCTION_FLOW_TEST_CASES.md) | E06 功能流程测试用例与实测报告（搜索→采集→解析→候选→知识体系，含失败与重复采集） |
+| [`docs/E08_KEYWORD_REFINEMENT.md`](docs/E08_KEYWORD_REFINEMENT.md) | E08 关键词细化流程（输入简单词→opensearch 候选→用户确认→正式搜索）与限制 |
 | [`PROJECT_PLAN.md`](PROJECT_PLAN.md) | 批次计划、验收记录与决策 |
 | [`README_FIRST.md`](README_FIRST.md) | 给 AI 开发者的仓库说明 |
 

@@ -135,6 +135,9 @@ private slots:
     void initTestCase();
 
     void searchReturnsResultsFromFixture();
+    void suggestKeywordsReturnsRefinedWordsFromOpensearch();
+    void suggestKeywordsRejectsInvalidAndArchived();
+    void suggestKeywordsReportsFailureHonestly();
     void collectSelectedSavesParsesAndBuildsCandidates();
     void recollectSkipsDuplicatesAndProtectsConfirmed();
     void partialFailureIsReportedAndPersisted();
@@ -269,6 +272,84 @@ void TestAcquisitionService::searchReturnsResultsFromFixture()
     QList<domain::KnowledgeCandidate> candidates;
     QVERIFY(m_knowledgeRepo->listCandidates(subjectId, &candidates).isOk());
     QVERIFY(candidates.isEmpty());
+}
+
+void TestAcquisitionService::suggestKeywordsReturnsRefinedWordsFromOpensearch()
+{
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    // opensearch 返回：查询词、候选词数组、描述数组、URL 数组。
+    const QByteArray opensearch =
+        "[\"C++\",[\"C++ 教程\",\"C++ 入门指南\",\"C++11 新特性\"],"
+        "[\"\",\"编程入门\",\"标准更新\"],[\"\",\"\",\"\"]]";
+    server.setRoute(QStringLiteral("/w/api.php"), 200, opensearch,
+                    "application/json; charset=utf-8");
+
+    const qint64 subjectId = newSubject(QStringLiteral("E08 细化主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto service = newService(server);
+
+    QList<domain::KeywordSuggestion> suggestions;
+    const domain::AppError err =
+        service->suggestKeywords(subjectId, QStringLiteral("C++"), 10, &suggestions);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QCOMPARE(suggestions.size(), 3);
+    QCOMPARE(suggestions.at(0).keyword, QStringLiteral("C++ 教程"));
+    QCOMPARE(suggestions.at(1).keyword, QStringLiteral("C++ 入门指南"));
+    QCOMPARE(suggestions.at(1).description, QStringLiteral("编程入门"));
+    QCOMPARE(suggestions.at(2).keyword, QStringLiteral("C++11 新特性"));
+
+    // 建议只预览，不落库、不生成候选。
+    QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
+    QCOMPARE(countResources(subjectId, QStringLiteral("cleaned")), 0);
+    QList<domain::KnowledgeCandidate> candidates;
+    QVERIFY(m_knowledgeRepo->listCandidates(subjectId, &candidates).isOk());
+    QVERIFY(candidates.isEmpty());
+}
+
+void TestAcquisitionService::suggestKeywordsRejectsInvalidAndArchived()
+{
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    installStandardRoutes(server);
+    const qint64 subjectId = newSubject(QStringLiteral("E08 细化校验主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto service = newService(server);
+
+    QList<domain::KeywordSuggestion> out;
+    QVERIFY(service->suggestKeywords(0, QStringLiteral("x"), 5, &out)
+                .code() == domain::ErrorCode::InvalidArgument);
+    QVERIFY(service->suggestKeywords(subjectId, QStringLiteral("  "), 5, &out)
+                .code() == domain::ErrorCode::InvalidArgument);
+    QVERIFY(service->suggestKeywords(subjectId, QStringLiteral("x"), 0, &out)
+                .code() == domain::ErrorCode::InvalidArgument);
+    QVERIFY(service->suggestKeywords(subjectId, QStringLiteral("x"), 51, &out)
+                .code() == domain::ErrorCode::InvalidArgument);
+    QVERIFY(service->suggestKeywords(subjectId, QStringLiteral("x"), 5, nullptr)
+                .code() == domain::ErrorCode::InvalidArgument);
+
+    QVERIFY(m_subjects->archive(subjectId).isOk());
+    QCOMPARE(service->suggestKeywords(subjectId, QStringLiteral("x"), 5, &out).code(),
+             domain::ErrorCode::PermissionDenied);
+}
+
+void TestAcquisitionService::suggestKeywordsReportsFailureHonestly()
+{
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    // 非 JSON 内容类型必须如实报解析错误，不伪装成空候选。
+    server.setRoute(QStringLiteral("/w/api.php"), 200, QByteArray("<html>not json</html>"),
+                    "text/html; charset=utf-8");
+    const qint64 subjectId = newSubject(QStringLiteral("E08 细化失败主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto service = newService(server);
+
+    QList<domain::KeywordSuggestion> out;
+    const domain::AppError err =
+        service->suggestKeywords(subjectId, QStringLiteral("x"), 5, &out);
+    QCOMPARE(err.code(), domain::ErrorCode::ParseError);
+    QVERIFY(err.message().contains(QStringLiteral("did not return JSON")));
+    QVERIFY(out.isEmpty());
 }
 
 void TestAcquisitionService::collectSelectedSavesParsesAndBuildsCandidates()

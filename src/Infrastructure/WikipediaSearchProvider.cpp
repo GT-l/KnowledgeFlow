@@ -147,5 +147,96 @@ domain::AppError WikipediaSearchProvider::search(const domain::SearchRequest &re
     return domain::AppError::ok();
 }
 
+domain::AppError WikipediaSearchProvider::suggest(const domain::SearchRequest &request,
+                                                  domain::CancellationToken token,
+                                                  QList<domain::KeywordSuggestion> *out) const
+{
+    if (!out)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("null keyword suggestion output"));
+    }
+    out->clear();
+    if (request.keyword.trimmed().isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("empty keyword for suggestion"));
+    }
+
+    QUrl url(m_endpoint);
+    if (!url.isValid() || (url.scheme() != QStringLiteral("http") &&
+                           url.scheme() != QStringLiteral("https")))
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("invalid search endpoint: %1").arg(m_endpoint));
+    }
+
+    QUrlQuery query(url.query());
+    query.addQueryItem(QStringLiteral("action"), QStringLiteral("opensearch"));
+    query.addQueryItem(QStringLiteral("search"), request.keyword.trimmed());
+    query.addQueryItem(QStringLiteral("limit"),
+                       QString::number(qBound(1, request.maxResults > 0 ? request.maxResults
+                                                                        : m_options.maxResults,
+                                              50)));
+    query.addQueryItem(QStringLiteral("namespace"), QStringLiteral("0"));
+    query.addQueryItem(QStringLiteral("format"), QStringLiteral("json"));
+    url.setQuery(query);
+
+    FetchedContent fetched;
+    const domain::AppError fetchError = HttpFetcher(m_options.http).fetch(url, token, &fetched);
+    if (!fetchError.isOk())
+        return fetchError;
+
+    if (fetched.mimeType != QStringLiteral("application/json"))
+    {
+        return domain::AppError(domain::ErrorCode::ParseError,
+                                QStringLiteral("suggest endpoint did not return JSON: %1")
+                                    .arg(fetched.mimeType));
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(fetched.raw, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isArray()
+        || doc.array().size() < 2)
+    {
+        return domain::AppError(domain::ErrorCode::ParseError,
+                                QStringLiteral("invalid opensearch JSON: %1")
+                                    .arg(parseError.errorString()));
+    }
+
+    const QJsonArray root = doc.array();
+    const QJsonArray suggestions = root.at(1).toArray();
+    const QJsonArray descriptions = root.size() > 2 && root.at(2).isArray()
+                                        ? root.at(2).toArray()
+                                        : QJsonArray();
+    for (int i = 0; i < suggestions.size(); ++i)
+    {
+        if (token.isCancelled())
+        {
+            return domain::AppError(domain::ErrorCode::UserCancelled,
+                                    QStringLiteral("keyword suggestion cancelled"));
+        }
+        const QString word = suggestions.at(i).toString().trimmed();
+        if (word.isEmpty())
+            continue;
+        domain::KeywordSuggestion item;
+        item.keyword = word;
+        if (i < descriptions.size())
+            item.description = cleanSnippet(descriptions.at(i).toString());
+        out->append(std::move(item));
+        if (out->size() >= qBound(1, request.maxResults > 0 ? request.maxResults
+                                                           : m_options.maxResults, 50))
+            break;
+    }
+
+    if (out->isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("no keyword suggestions for: %1")
+                                    .arg(request.keyword.trimmed()));
+    }
+    return domain::AppError::ok();
+}
+
 } // namespace infra
 } // namespace kf

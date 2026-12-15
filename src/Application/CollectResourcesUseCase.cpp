@@ -84,6 +84,54 @@ domain::AppError CollectResourcesUseCase::collect(const domain::SearchRequest &r
         return searchError;
     }
 
+    return collectHits(request.subjectId, request.language, taskId, hits, token, onProgress, out);
+}
+
+domain::AppError CollectResourcesUseCase::collectItems(qint64 subjectId,
+                                                       const QString &language,
+                                                       const QList<domain::SearchResultItem> &items,
+                                                       domain::CancellationToken token,
+                                                       const Progress &onProgress,
+                                                       Result *out)
+{
+    if (out)
+        *out = Result();
+    if (!out)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("null collection result"));
+    }
+    if (subjectId <= 0)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("subject must be positive"));
+    }
+    if (items.isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("no items selected for collection"));
+    }
+    if (items.size() > 50)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("too many items selected (max 50)"));
+    }
+
+    const QString taskId = domain::newAcquisitionTaskId();
+    out->taskId = taskId;
+    if (onProgress)
+    {
+        onProgress(progress(taskId, subjectId, domain::AcquisitionStage::Queued,
+                            0, 0, QString(), QStringLiteral("collection queued")));
+    }
+    return collectHits(subjectId, language, taskId, items, token, onProgress, out);
+}
+
+domain::AppError CollectResourcesUseCase::collectHits(
+    qint64 subjectId, const QString &language, const QString &taskId,
+    const QList<domain::SearchResultItem> &hits, domain::CancellationToken token,
+    const Progress &onProgress, Result *out)
+{
     // URL 级去重先做，避免重复下载；内容级哈希去重在抓取后做。
     QList<domain::SearchResultItem> pending;
     for (const domain::SearchResultItem &hit : hits)
@@ -92,7 +140,7 @@ domain::AppError CollectResourcesUseCase::collect(const domain::SearchRequest &r
         {
             if (onProgress)
             {
-                onProgress(progress(taskId, request.subjectId,
+                onProgress(progress(taskId, subjectId,
                                     domain::AcquisitionStage::Cancelled,
                                     0, hits.size(), QString(),
                                     QStringLiteral("collection cancelled")));
@@ -111,7 +159,7 @@ domain::AppError CollectResourcesUseCase::collect(const domain::SearchRequest &r
 
         domain::ResourceRecord existing;
         const domain::AppError findError =
-            m_repository.findByUrl(request.subjectId, hit.url.toString(), &existing);
+            m_repository.findByUrl(subjectId, hit.url.toString(), &existing);
         if (!findError.isOk())
         {
             out->errors.append(findError.message());
@@ -168,7 +216,7 @@ domain::AppError CollectResourcesUseCase::collect(const domain::SearchRequest &r
         const QString hash = infra::ResourceRepository::hashContent(fetched.text);
         bool hashExists = false;
         const domain::AppError hashError =
-            m_repository.existsByHash(request.subjectId, hash, &hashExists);
+            m_repository.existsByHash(subjectId, hash, &hashExists);
         if (!hashError.isOk())
         {
             if (detail)
@@ -184,7 +232,7 @@ domain::AppError CollectResourcesUseCase::collect(const domain::SearchRequest &r
         }
 
         domain::ResourceRecord record;
-        record.subjectId = request.subjectId;
+        record.subjectId = subjectId;
         record.title = item.title;
         record.url = item.url.toString();
         record.sourceName = item.sourceName;
@@ -193,7 +241,7 @@ domain::AppError CollectResourcesUseCase::collect(const domain::SearchRequest &r
         record.fetchedAt = infra::Database::nowIsoUtc();
         record.content = fetched.text;
         record.contentHash = hash;
-        record.language = request.language;
+        record.language = language;
         record.status = QStringLiteral("raw");
 
         qint64 resourceId = 0;
@@ -211,14 +259,14 @@ domain::AppError CollectResourcesUseCase::collect(const domain::SearchRequest &r
     const infra::AcquisitionQueue::Failure onFailure =
         [&](const domain::SearchResultItem &item, const domain::AppError &error) {
         domain::ResourceRecord failed;
-        failed.subjectId = request.subjectId;
+        failed.subjectId = subjectId;
         failed.title = item.title;
         failed.url = item.url.toString();
         failed.sourceName = item.sourceName;
         failed.author = item.author;
         failed.publishedAt = item.publishedAt;
         failed.fetchedAt = infra::Database::nowIsoUtc();
-        failed.language = request.language;
+        failed.language = language;
         failed.errorMessage = error.message();
 
         qint64 failedId = 0;
@@ -230,7 +278,7 @@ domain::AppError CollectResourcesUseCase::collect(const domain::SearchRequest &r
 
     int succeeded = 0;
     int failed = 0;
-    const domain::AppError runError = queue.run(taskId, request.subjectId, pending,
+    const domain::AppError runError = queue.run(taskId, subjectId, pending,
                                                 token, task, onProgress, onFailure,
                                                 &succeeded, &failed);
     if (!runError.isOk())

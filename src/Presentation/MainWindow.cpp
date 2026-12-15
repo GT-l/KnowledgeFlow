@@ -8,6 +8,7 @@
 #include <QWidget>
 
 #include "Theme.h"
+#include "pages/AcquisitionPage.h"
 #include "pages/DependencyPage.h"
 #include "pages/ExamPage.h"
 #include "pages/HomePage.h"
@@ -135,6 +136,7 @@ void MainWindow::buildPages()
         live.pacing = nullptr;
         live.backup = nullptr;
         live.import = nullptr;
+        live.acquisition = nullptr;
         live.learningPath = nullptr;
         live.exam = nullptr;
         live.report = nullptr;
@@ -149,6 +151,7 @@ void MainWindow::buildPages()
     m_homePage = nullptr;
     m_subjectsPage = nullptr;
     m_importPage = nullptr;
+    m_acquisitionPage = nullptr;
     m_myLearningPage = nullptr;
     m_knowledgePage = nullptr;
     m_dependencyPage = nullptr;
@@ -177,6 +180,7 @@ void MainWindow::buildPages()
     });
 
     m_importPage = new ImportPage(live.import, live.subjects, m_stack);
+    m_acquisitionPage = new AcquisitionPage(live.acquisition, live.subjects, m_stack);
     m_myLearningPage = new MyLearningPage(live.subjects, live.plans, live.learning, m_stack);
     m_knowledgePage = new KnowledgePage(live.subjects, live.knowledge, m_stack);
     m_dependencyPage = new DependencyPage(live.subjects, live.dependencies, m_stack);
@@ -196,6 +200,7 @@ void MainWindow::buildPages()
     m_stack->addWidget(m_homePage);        // PageHome
     m_stack->addWidget(m_subjectsPage);    // PageSubjects
     m_stack->addWidget(m_importPage);      // PageImport
+    m_stack->addWidget(m_acquisitionPage); // PageAcquisition
     m_stack->addWidget(m_myLearningPage);  // PageMyLearning
     m_stack->addWidget(m_knowledgePage);   // PageKnowledge
     m_stack->addWidget(m_dependencyPage);  // PageDependency
@@ -266,6 +271,7 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
         {"首页", PageHome},
         {"学习主题", PageSubjects},
         {"资料导入", PageImport},
+        {"网络采集", PageAcquisition},
         {"我的学习", PageMyLearning},
         {"知识体系", PageKnowledge},
         {"知识依赖图", PageDependency},

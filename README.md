@@ -4,9 +4,12 @@
 
 **v0.0.1** · C++17 / Qt 6 Widgets / CMake / SQLite · macOS（arm64 / x64）+ Windows x64
 
+> 源码已含阶段五 E04「网络采集」页（联网获取知识链路），尚未发新版；已发布安装包仍为 v0.0.1（不含 E04）。
+
 ## 主要能力
 
 - **本地资料导入**：TXT / Markdown / HTML / PDF / DOCX / EPUB；章节与页码定位、来源追溯、失败原因落库。
+- **网络采集**（E04，已在源码、未发新版）：中文维基百科关键词搜索（只预览不落库）或直接粘贴 http/https 网页地址 → 抓取清洗 → 解析 → 提取候选知识点；候选仍需人工确认，抓取/解析/候选主线程同步执行。
 - **知识体系**：候选提取 → 人工确认 → 知识树；去重、自动分类、关系抽取、依赖图与环检测。
 - **学习路径与计划**：目标导向补齐前置、跳过已掌握、拓扑序快照；自适应排课与学习状态调量。
 - **测试与复习**：组卷测试、限时考试（开考 / 交卷 / 超时 / 成绩分桶 / 历史）、错题本、SM-2 复习、掌握度与学习统计。
@@ -15,14 +18,14 @@
 
 ## 下载与运行
 
-到 [Releases · v0.0.1](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.1) 下载（版本号自 2026-12-15 起重新从 v0.0.1 开始；本版含阶段四界面整合 D01–D05 与阶段五 E01 自动备份；15 个导航页均为真实页面；仅提供 macOS DMG 与 Windows 便携 zip）：
+到 [Releases · v0.0.1](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.1) 下载（版本号自 2026-12-15 起重新从 v0.0.1 开始；本版含阶段四界面整合 D01–D05 与阶段五 E01 自动备份；15 个导航页均为真实页面；仅提供 macOS DMG 与 Windows 便携 zip。E04「网络采集」页已在 main 源码完成，需从源码构建，尚未进安装包）：
 
 - **macOS**：打开 `KnowledgeFlow-0.0.1-macOS-{arm64,x64}.dmg` → 拖入「应用程序」→ 从启动台运行（不要直接从 DMG 运行）。未签名 / 未公证，首次打开请**右键 → 打开**。
 - **Windows x64**：解压 `KnowledgeFlow-0.0.1-Windows-x64.zip` 到可写目录，解压后进入文件夹运行 `KnowledgeFlow.exe`（便携版，免安装；请保留同目录的 Qt 插件目录 `platforms/`、`sqldrivers/` 等，勿单独拷贝 exe）。
 
 ## 可用界面
 
-学习主题 · 资料导入 · 我的学习 · 知识体系 · 知识依赖图 · 学习路径 · 学习计划 · 今日任务 · 组卷测试 · 限时考试 · 错题本 · 学习统计 · 学习报告 · 设置（备份 / 校验 / 恢复预览 / 恢复到新文件）。
+学习主题 · 资料导入 · 网络采集（E04，源码） · 我的学习 · 知识体系 · 知识依赖图 · 学习路径 · 学习计划 · 今日任务 · 组卷测试 · 限时考试 · 错题本 · 学习统计 · 学习报告 · 设置（备份 / 校验 / 恢复预览 / 恢复到新文件）。
 
 > 同步仅有协议设计（无服务端）。
 
@@ -32,7 +35,8 @@
 
 - 算法输出一律先标为**候选**，人工确认后生效；阶段二算法未做金标准评估，不报准确率。
 - 路径、报告、统计都有固定口径（快照 / 固定窗口 / UTC 日期），文档逐项写明；限时考试不是后台强制计时。
-- 备份为整库明文快照，自动备份仅在应用运行期间触发；导入与备份在主线程执行；同步无服务端。
+- 备份为整库明文快照，自动备份仅在应用运行期间触发；导入、采集与备份在主线程执行；同步无服务端。
+- 网络采集（源码）只访问中文维基百科公开 API 或用户粘贴的单个 http/https 页面：不爬站、不执行 JS、只接受 UTF-8、无进度条/取消按钮、候选质量未评估。
 - Windows 包未做真机验收；macOS 包未签名未公证。
 
 ## 从源码构建
@@ -56,7 +60,8 @@ Windows：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<Qt/msvc>` 后 `cmak
 |---|---|
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | 使用说明与常见问题 |
 | [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) | 已知限制完整清单 |
-| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（41 套件 / 580 项用例） |
+| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（43 套件 / 598 项用例） |
+| [`docs/E04_ONLINE_ACQUISITION.md`](docs/E04_ONLINE_ACQUISITION.md) | E04 联网获取知识链路（网络采集页）与限制 |
 | [`PROJECT_PLAN.md`](PROJECT_PLAN.md) | 批次计划、验收记录与决策 |
 | [`README_FIRST.md`](README_FIRST.md) | 给 AI 开发者的仓库说明 |
 

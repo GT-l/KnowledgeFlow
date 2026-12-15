@@ -187,7 +187,7 @@ void TestExamUi::examPageIsWiredAndNavigable()
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
-    QCOMPARE(navButtons.size(), 15);
+    QCOMPARE(navButtons.size(), 16);
     bool foundNav = false;
     for (QPushButton *btn : navButtons)
         if (btn->text() == QStringLiteral("限时考试"))

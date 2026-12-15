@@ -20,7 +20,9 @@ class WikipediaSearchProvider : public domain::ISearchProvider
 public:
     explicit WikipediaSearchProvider(domain::AcquisitionOptions options = {},
                                      QString endpoint = QStringLiteral(
-                                         "https://en.wikipedia.org/w/api.php"));
+                                         "https://en.wikipedia.org/w/api.php"),
+                                     QString wikiBaseUrl = QStringLiteral(
+                                         "https://en.wikipedia.org/wiki"));
 
     QString name() const override;
     domain::AppError search(const domain::SearchRequest &request,
@@ -30,6 +32,7 @@ public:
 private:
     domain::AcquisitionOptions m_options;
     QString m_endpoint;
+    QString m_wikiBaseUrl;
 };
 
 } // namespace infra

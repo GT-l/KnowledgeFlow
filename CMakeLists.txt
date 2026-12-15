@@ -66,6 +66,8 @@ add_library(kf_core STATIC
     src/Application/CollectResourcesUseCase.cpp
     src/Application/AcquisitionJob.h
     src/Application/AcquisitionJob.cpp
+    src/Application/AcquisitionService.h
+    src/Application/AcquisitionService.cpp
     src/Application/ParseResourcesUseCase.h
     src/Application/ParseResourcesUseCase.cpp
     src/Application/BuildKnowledgeCandidatesUseCase.h
@@ -259,6 +261,8 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/HomePage.cpp
     src/Presentation/pages/ImportPage.h
     src/Presentation/pages/ImportPage.cpp
+    src/Presentation/pages/AcquisitionPage.h
+    src/Presentation/pages/AcquisitionPage.cpp
     src/Presentation/pages/LearningPathPage.h
     src/Presentation/pages/LearningPathPage.cpp
     src/Presentation/pages/KnowledgePage.h
@@ -372,6 +376,17 @@ add_executable(kf_acquisition_tests
 target_link_libraries(kf_acquisition_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Concurrent)
 
 add_test(NAME kf_acquisition COMMAND kf_acquisition_tests)
+
+# ---------------------------------------------------------------
+# kf_acquisition_service_tests：E04 联网获取知识链路
+# （Wikipedia 搜索 → 抓取所选 → 清洗解析 → 候选知识点；本地 fixture，不访问外网）
+# ---------------------------------------------------------------
+add_executable(kf_acquisition_service_tests
+    src/tests/test_acquisition_service.cpp
+)
+target_link_libraries(kf_acquisition_service_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Sql)
+
+add_test(NAME kf_acquisition_service COMMAND kf_acquisition_service_tests)
 
 # ---------------------------------------------------------------
 # kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）
@@ -664,6 +679,17 @@ add_executable(kf_import_ui_tests
 target_link_libraries(kf_import_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 
 add_test(NAME kf_import_ui COMMAND kf_import_ui_tests)
+
+# ---------------------------------------------------------------
+# kf_acquisition_ui_tests：E04 网络采集界面
+# （搜索 / 全选 / 抓取并提取候选 / 候选进入知识体系 / 失败原因 / 归档只读）
+# ---------------------------------------------------------------
+add_executable(kf_acquisition_ui_tests
+    src/tests/test_acquisition_ui.cpp
+)
+target_link_libraries(kf_acquisition_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_acquisition_ui COMMAND kf_acquisition_ui_tests)
 
 # ---------------------------------------------------------------
 # kf_settings_tests：D01 设置页与备份/恢复界面（校验 / 预览 / 恢复到新文件）

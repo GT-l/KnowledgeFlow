@@ -141,7 +141,7 @@ void TestUi::allNavButtonsNavigable()
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
-    QCOMPARE(navButtons.size(), 15); // 14 主导航 + 设置（B04 依赖图、B09 组卷测试、D02 资料导入、D03 学习路径、D04 限时考试/学习报告）
+    QCOMPARE(navButtons.size(), 16); // 15 主导航 + 设置（B04 依赖图、B09 组卷测试、D02 资料导入、D03 学习路径、D04 限时考试/学习报告、E04 网络采集）
 
     for (QPushButton *btn : navButtons)
     {
@@ -185,7 +185,7 @@ void TestUi::dataUnavailableDisablesDataPagesAndShowsRetry()
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
-    QCOMPARE(navButtons.size(), 15);
+    QCOMPARE(navButtons.size(), 16);
     QVERIFY2(!navButtons.at(presentation::MainWindow::PageHome)->isEnabled(),
              "data pages must be disabled while the database is unavailable");
     QVERIFY2(navButtons.at(presentation::MainWindow::PageSettings)->isEnabled(),

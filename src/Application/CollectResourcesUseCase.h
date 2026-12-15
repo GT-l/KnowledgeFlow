@@ -45,7 +45,28 @@ public:
                              const Progress &onProgress,
                              Result *out);
 
+    /**
+     * @brief E04：只抓取调用方已选定的搜索结果，不再重新搜索。
+     *
+     * 与 collect 共用同一套 URL/内容哈希去重、限流、重试、失败落库逻辑；
+     * 供联网采集界面「先预览搜索结果、再抓取勾选条目」使用。
+     */
+    domain::AppError collectItems(qint64 subjectId,
+                                  const QString &language,
+                                  const QList<domain::SearchResultItem> &items,
+                                  domain::CancellationToken token,
+                                  const Progress &onProgress,
+                                  Result *out);
+
 private:
+    domain::AppError collectHits(qint64 subjectId,
+                                 const QString &language,
+                                 const QString &taskId,
+                                 const QList<domain::SearchResultItem> &hits,
+                                 domain::CancellationToken token,
+                                 const Progress &onProgress,
+                                 Result *out);
+
     const domain::ISearchProvider &m_provider;
     infra::ResourceRepository &m_repository;
     domain::AcquisitionOptions m_options;

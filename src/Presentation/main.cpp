@@ -1,6 +1,7 @@
 #include <QApplication>
 #include <QCoreApplication>
 
+#include "Application/AcquisitionService.h"
 #include "Application/AdaptivePlanService.h"
 #include "Application/AnalysisService.h"
 #include "Application/BackupService.h"
@@ -75,6 +76,7 @@ int main(int argc, char *argv[])
     kf::application::PacingService pacing(db);
     kf::application::BackupService backups(db);
     kf::application::ImportService importer(db);
+    kf::application::AcquisitionService acquisition(db);
     kf::application::LearningPathService learningPaths(db);
     kf::application::ExamService exams(db);
     kf::application::ReportService reports(db);
@@ -95,6 +97,7 @@ int main(int argc, char *argv[])
     services.pacing = &pacing;
     services.backup = &backups;
     services.import = &importer;
+    services.acquisition = &acquisition;
     services.learningPath = &learningPaths;
     services.exam = &exams;
     services.report = &reports;

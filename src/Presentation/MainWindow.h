@@ -15,6 +15,7 @@ namespace kf
 {
 namespace application
 {
+class AcquisitionService;
 class AdaptivePlanService;
 class AnalysisService;
 class BackupService;
@@ -41,6 +42,7 @@ namespace kf
 namespace presentation
 {
 
+class AcquisitionPage;
 class DependencyPage;
 class ExamPage;
 class HomePage;
@@ -80,6 +82,7 @@ struct AppServices
     application::PacingService *pacing = nullptr;
     application::BackupService *backup = nullptr;
     application::ImportService *import = nullptr;
+    application::AcquisitionService *acquisition = nullptr;
     application::LearningPathService *learningPath = nullptr;
     application::ExamService *exam = nullptr;
     application::ReportService *report = nullptr;
@@ -95,6 +98,7 @@ struct AppServices
  * B10：我的学习 / 学习计划 / 今日任务 / 错题本 / 学习统计接入真实服务。
  * D01：设置页接入真实备份/恢复（C07），最后一个占位页清零。
  * D02：资料导入页接入 C01–C03 本地文件导入（TXT/MD/HTML/PDF/DOCX/EPUB）。
+ * E04：网络采集页接入 E04 联网链路（Wikipedia 搜索 → 抓取所选 → 解析 → 候选）。
  * D03：学习路径页接入 C04 个性化学习路径（预览 / 保存快照 / 撤销 / 查看快照）。
  * D04：限时考试页接入 C05 有限时组卷与成绩统计。
  * D05：学习报告页接入 C06 学习报告预览与 CSV/PDF 导出。
@@ -112,6 +116,7 @@ public:
         PageHome = 0,
         PageSubjects,   ///< A04
         PageImport,     ///< D02 本地资料导入
+        PageAcquisition, ///< E04 网络采集（搜索 → 抓取 → 解析 → 候选）
         PageMyLearning, ///< B10 学习记录
         PageKnowledge,  ///< A07/A08
         PageDependency, ///< B04 知识依赖图与 DAG
@@ -173,6 +178,7 @@ private:
     HomePage *m_homePage = nullptr;
     SubjectsPage *m_subjectsPage = nullptr;
     ImportPage *m_importPage = nullptr;
+    AcquisitionPage *m_acquisitionPage = nullptr;
     MyLearningPage *m_myLearningPage = nullptr;
     KnowledgePage *m_knowledgePage = nullptr;
     DependencyPage *m_dependencyPage = nullptr;

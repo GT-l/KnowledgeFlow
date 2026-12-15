@@ -33,18 +33,24 @@ QString cleanSnippet(const QString &raw)
     return text.trimmed();
 }
 
-QString wikiUrlForTitle(const QString &title)
+QString wikiUrlForTitle(const QString &baseUrl, const QString &title)
 {
     QString normalized = title;
     normalized.replace(QLatin1Char(' '), QLatin1Char('_'));
     const QByteArray encoded = QUrl::toPercentEncoding(normalized);
-    return QStringLiteral("https://en.wikipedia.org/wiki/%1").arg(QString::fromUtf8(encoded));
+    QString base = baseUrl;
+    while (base.endsWith(QLatin1Char('/')))
+        base.chop(1);
+    return QStringLiteral("%1/%2").arg(base, QString::fromUtf8(encoded));
 }
 
 } // namespace
 
-WikipediaSearchProvider::WikipediaSearchProvider(domain::AcquisitionOptions options, QString endpoint)
-    : m_options(std::move(options)), m_endpoint(std::move(endpoint))
+WikipediaSearchProvider::WikipediaSearchProvider(domain::AcquisitionOptions options,
+                                                 QString endpoint, QString wikiBaseUrl)
+    : m_options(std::move(options))
+    , m_endpoint(std::move(endpoint))
+    , m_wikiBaseUrl(std::move(wikiBaseUrl))
 {
 }
 
@@ -124,7 +130,7 @@ domain::AppError WikipediaSearchProvider::search(const domain::SearchRequest &re
         item.title = hit.value(QStringLiteral("title")).toString().trimmed();
         if (item.title.isEmpty())
             continue;
-        item.url = QUrl(wikiUrlForTitle(item.title));
+        item.url = QUrl(wikiUrlForTitle(m_wikiBaseUrl, item.title));
         item.sourceName = name();
         item.snippet = cleanSnippet(hit.value(QStringLiteral("snippet")).toString());
         out->append(std::move(item));

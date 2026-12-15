@@ -9,8 +9,8 @@
 | 层 | 覆盖对象 | 现有实现 | 执行方式 |
 |---|---|---|---|
 | L1 单元 | 纯算法、领域规则、输入校验 | 分词/停用词/语言识别/TF-IDF/TextRank/混合抽取（`kf_nlp`）、主题规则（`kf_subjects`）、基础错误与路径（`kf_smoke`）、指标与审计纯函数（`kf_evaluation`）、DAG 准入/环检测/拓扑排序/分层布局（`kf_dependency`） | CTest + Qt Test |
-| L2 集成 | Repository + SQLite + 迁移 + 本地 fixture 网络 | 数据库 v1→v3（`kf_database`）；采集 200/403/404/429/500、超时/取消/重试/去重（`kf_acquisition`，本地 `QTcpServer`，不访问外网）；解析（`kf_parsing`）；知识/计划/学习/题库/统计链路（对应套件）；数据质量审计（`kf_evaluation`） | CTest + 临时隔离数据库 |
-| L3 UI | 页面导航、真实数据绑定、表单与按钮行为 | 主窗口与无占位页/不可用诚实性（`kf_ui`）、主题页（`kf_subjects`）、知识树（`kf_knowledge`）、依赖图页顺序/环/修复（`kf_dependency`）、设置页备份/校验/恢复与自动备份调度（`kf_settings`）、资料导入页（`kf_import_ui`）、学习路径页（`kf_learning_path_ui`）、限时考试页（`kf_exam_ui`）、学习报告页（`kf_report_ui`） | Qt Test 驱动真实 Widget |
+| L2 集成 | Repository + SQLite + 迁移 + 本地 fixture 网络 | 数据库 v1→v3（`kf_database`）；采集 200/403/404/429/500、超时/取消/重试/去重（`kf_acquisition`，本地 `QTcpServer`，不访问外网）；联网采集→解析→候选服务链路（`kf_acquisition_service`，E04，本地 fixture）；解析（`kf_parsing`）；知识/计划/学习/题库/统计链路（对应套件）；数据质量审计（`kf_evaluation`） | CTest + 临时隔离数据库 |
+| L3 UI | 页面导航、真实数据绑定、表单与按钮行为 | 主窗口与无占位页/不可用诚实性（`kf_ui`）、主题页（`kf_subjects`）、知识树（`kf_knowledge`）、依赖图页顺序/环/修复（`kf_dependency`）、设置页备份/校验/恢复与自动备份调度（`kf_settings`）、资料导入页（`kf_import_ui`）、网络采集页（`kf_acquisition_ui`，E04）、学习路径页（`kf_learning_path_ui`）、限时考试页（`kf_exam_ui`）、学习报告页（`kf_report_ui`） | Qt Test 驱动真实 Widget |
 | L4 端到端 | 主题→采集→解析→提取→确认→计划→学习→测试→复习 | `kf_integration` 5 用例（完整闭环 + 重启恢复 + 并发防重），A13 已验收 | CTest + 临时隔离数据库 |
 | G 门禁 | 配置、编译告警、全量回归、报告 | `scripts/run_tests.sh`：CMake configure → build → **0 warning 硬门禁** → CTest → JUnit/日志落盘 | 每次 push / PR / 手动 |
 
@@ -25,6 +25,7 @@
 | `kf_ui` | `kf_ui_tests` | 11 | A03 导航、空状态、占位页诚实性（D01 起：导航内不再有「尚未实现」页面，设置页未注入备份服务时诚实提示不可用）；FIX-04 数据库不可用横幅/禁用/重试、错误态与空状态文案可区分；B09 组卷页服务缺失时诚实提示 + 真实组卷→作答→判分→交卷统计 |
 | `kf_subjects` | `kf_subject_tests` | 12 | A04 主题 CRUD、重名、删除影响统计；FIX-04 列表项自带主题 id（不依赖行号） |
 | `kf_acquisition` | `kf_acquisition_tests` | 14 | A05 HTTP 状态、超时、取消、重试、去重；FIX-03 唯一索引兜底；FIX-04 采集中销毁 Job 不崩溃且有界结束；FIX-05 超大响应按容量错误中止（不读满内存） |
+| `kf_acquisition_service` | `kf_acquisition_service_tests` | 9 | E04 联网采集服务链路（本地 fixture，不访问外网）：维基搜索返回 2 条且不落库；选中抓取保存 2 篇 → 解析成功 2 篇 → 候选新建（全部 `candidate`/`auto`、带证据、score>0、无 confirmed）；重采跳过 2 篇且已确认候选受保护（`candidatesSkipped>=1`，仍 Confirmed/user）；部分失败（`/wiki/信号量` 500）saved 1/failed 1/parsed 1、资源 `failed` + `error_message` 非空、errors 含 500；纯 `<script>` 页面解析失败落 `failed` 且无 cleaned 不伪装；归档主题搜索/采集 `PermissionDenied`（消息含 archived）且零落库；非法输入拒绝（空白关键词、条数 0/51、null 输出、不存在主题、subjectId 0、空选择） |
 | `kf_parsing` | `kf_parsing_tests` | 11 | A06 正文抽取、清洗、哈希、去重 |
 | `kf_nlp` | `kf_nlp_tests` | 23 | A07 分词、停用词、可重复抽取、证据与置信度；FIX-02 混合评分归一到 [0,1]；FIX-04 CJK 扩展 B 代理对保留且偏移可切回原文；FIX-05 规模回归（200 篇 × 60 词：两趟扫描/倒排索引可重复且限时） |
 | `kf_knowledge` | `kf_knowledge_tests` | 22 | A08 确认/编辑/合并/归档、父子与环检测、排序、证据；FIX-01 归档后编辑拒绝、人工确认不改置信度；FIX-02 合并保留关系置信度与来源；FIX-04 新建参数落库 + 搜索保留祖先 |
@@ -57,15 +58,18 @@
 | `kf_sync` | `kf_sync_tests` | 10 | C08 同步协议设计（纯计算）：版本向量 dominates/observe、三方合并（单方改/双方相同/字段冲突保留三值/缺基线拒绝/删除vs更新）、合并确定性、离线队列（幂等入队/确定性回放去重/失败 attempts 不清零/成功出队） |
 | `kf_perf` | `kf_perf_tests` | 7 | C09 性能护栏：锚点查找前后数据对比（naive O(n×m) 7ms vs 游标 O(n+m) 0ms，结果一致）、3000 段大文档解析、建库+v19 迁移上界、1500 节点树加载上界、3000 答题 30 天统计上界 |
 | `kf_import_ui` | `kf_import_ui_tests` | 9 | D02 资料导入界面：导航 13 项含「资料导入」且真实 ImportPage、主题下拉含真实主题、服务缺失提示不可用且无按钮、导入 Markdown 成功并落库（状态「成功 1，失败 0」+ 列表行「已完成」+ resourceId>0）、空正文文件失败并显示落库原因且重试仍失败（attempts=2）、重复导入标注「重复内容」、选中 queued 任务取消后状态 Cancelled、归档主题标注「已归档」且导入被拒 |
+| `kf_acquisition_ui` | `kf_acquisition_ui_tests` | 9 | E04 网络采集界面：导航 16 项含「网络采集」且真实 AcquisitionPage、控件齐全（含直接 URL 抓取）、主题下拉含真实主题；服务缺失显示「不可用」且无搜索/抓取按钮；搜索 2 条不落库 → 全选 → 抓取 → 状态含抓取保存 2 篇/解析成功 2 篇/候选提示 → 知识体系树出现同数量「候选」节点（未自动确认）；未选择抓取提示先选且零落库；空关键词与 HTTP 500 显示真实原因且列表 0 行；归档主题标注「已归档」且搜索失败含 archived/归档主题只读；`ftp://` 被拒，直接抓取 http 页面保存 1 篇、解析成功 1 篇、生成候选且资源标题/URL 正确 |
 | `kf_settings` | `kf_settings_tests` | 14 | D01 设置页与备份/恢复界面：真实 SettingsPage（无占位、显示数据库路径、声明明文不加密）、服务缺失时诚实提示不可用且无备份按钮与自动备份控件、立即备份产出 `.db` + `.kfbak.json` 且结果含校验摘要/SHA-256、空目录可视失败、校验区分有效/篡改/缺失、恢复预览只读（目录无新增文件 + 按钮启用）、恢复到新文件成功且恢复库真实可打开并提示退出后替换、目标已存在拒绝且原文件不被改动；E01 自动备份：开关/间隔/目录校验与持久化（`isDue` 边界：从未尝试/47h59m/正好 48h/未启用）、未启用不跑、到期产出可校验且 sidecar `kind=auto` 的备份并在到期前不再备份、失败如实记录 `lastError` 且按间隔退避、修复后成功清空失败原因 |
 | `kf_learning_path_ui` | `kf_learning_path_ui_tests` | 10 | D03 学习路径界面：导航 13 项含「学习路径」且真实 LearningPathPage、服务缺失提示不可用且无按钮、目标列表仅已确认知识点（候选不列出）、预览按拓扑序显示 A→B→C 且 A 标「补齐前置」/C 标「[目标]」+ 摘要含「补齐前置 2」且未落库、保存后已保存列表出现「[进行中] 冲刺目标 · 3 步」且库内 Active 3 步、已掌握 A/B 标「已掌握（跳过）」且摘要「需学 1 步/跳过已掌握 2」、撤销后行标「[已撤销]」且历史保留（Revoked + revokedAt 非空 + 步骤仍在）、归档主题标注「已归档」可预览但保存被拒且零路径、查看所选快照在知识点改名后仍显示旧名（不漂移） |
 | `kf_exam_ui` | `kf_exam_ui_tests` | 9 | D04 限时考试界面：导航 15 项含「限时考试」且真实 ExamPage、控件齐全、归档主题标注「已归档」、服务缺失提示不可用且无按钮、请求 5 题实际 2 题时状态含「题库不足/按实际 2 题开考」+ 试卷 2 行 + 计时 + 历史 `[进行中] … 0/2`、作答期间不泄露单题对错且标 `[已答]`、交卷 1/2 对得 50 分 + 难度/知识点分桶（知识点名翻译）+ 历史 `[已交卷]` + 趋势「少于 3 场仅供参考」+ 终态不可重复交卷、`started_at` 改到 2 小时前后 `checkTimeout()` → `[已超时] 得分 0` 且库内 Expired、历史已交卷只读看成绩 `得分 100`、进行中考试答 1 题后换窗口恢复「已答 1/2」并可继续、归档主题开考失败状态含 `archived` 且历史 0 行 |
 | `kf_report_ui` | `kf_report_ui_tests` | 7 | D04 学习报告界面：导航 15 项含「学习报告」且真实 ReportPage、三周期下拉、导出按钮预览前禁用且摘要「尚未生成预览」、服务缺失提示不可用且无按钮、真实记录日报 1 行且 `正确率 66.7%` 与明细一致、切周期立即失效并禁用导出、周报 7 行、空主题「样本不足」且不含 `0.0%`、归档主题标注「已归档」仍可生成报告、未预览导出被拒且不产生文件、CSV 带 UTF-8 BOM 且数字一致（主题/学习 10 分钟/答题 3/正确率 66.7%）、PDF `%PDF-` + `%%EOF`、不可写路径与空路径如实失败且不覆盖上次成功路径 |
-| **合计** | **41 套件** | **580** | **41/41 passed，0 failed，0 warning**（E01 后实测，2026-12-15） |
+| **合计** | **43 套件** | **598** | **43/43 passed，0 failed，0 warning**（E04 后实测，2026-12-15） |
 
 口径：按 Qt Test `Totals:` 原始输出统计（含每个套件的 init/cleanupTestCase）；数字随批次滚动更新，历史口径不再复述。
 
 > B09 同口径复查时修正了三处历史少记：`kf_review` 18→20、`kf_mastery` 15→17、`kf_adaptive` 14→16（此前表格按槽位数记，漏了 init/cleanup）。因此 327 → 355 的差额为：新增 `kf_quizengine` 20 + `kf_ui` 2 + 复查修正 6。
+
+> E04 之后：580 → **598**（新增 `kf_acquisition_service` 9 项 + `kf_acquisition_ui` 9 项，套件 41 → 43），**无 schema 变更**（采集/解析/候选复用既有 v19 表；新增 `AcquisitionService`、`AcquisitionPage`，`CollectResourcesUseCase` 增 `collectItems`，`WikipediaSearchProvider` 增可选 `wikiBaseUrl`；5 个界面套件导航断言 15 → 16）。
 
 > E01 之后：576 → **580**（`kf_settings` 10 → 14，新增 4 项自动备份调度用例），**无 schema 变更**（配置存 `user_settings` 的 `backup.auto.*`，不新增表/列）。
 
@@ -138,13 +142,15 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 
 ## 5. 覆盖缺口与不做的事
 
-缺口登记唯一版本在 `docs/FINAL_ACCEPTANCE_TEST_PLAN.md` §9。阶段三 C01–C09 中具备界面入口的能力已在 D01–D04 接入界面（备份/恢复、导入、学习路径、限时考试、报告导出）；C08 同步仅有协议设计、无服务端，不计入通过率；Windows 真机 UI 按 D1 归后续验收；覆盖率与静态分析未接入；外网真实站点只做人工冒烟，不进 CI。
+缺口登记唯一版本在 `docs/FINAL_ACCEPTANCE_TEST_PLAN.md` §9。阶段三 C01–C09 中具备界面入口的能力已在 D01–D04 接入界面（备份/恢复、导入、学习路径、限时考试、报告导出），阶段五 E04 另将采集与解析接入「网络采集」页（仍限维基百科公开 API / 直接 URL 单页 / 主线程同步，见 `docs/KNOWN_LIMITATIONS.md`）；C08 同步仅有协议设计、无服务端，不计入通过率；Windows 真机 UI 按 D1 归后续验收；覆盖率与静态分析未接入；外网真实站点只做人工冒烟，不进 CI。
 
 ## 6. 门禁与批次纪律的关系
 
 `PROJECT_PLAN.md` §6 定义批次状态；只有「构建成功 + 全量门禁通过 + 无未解释新增告警 + 文档更新」才允许标记验收通过。任何批次（包括纯文档/流程改动）完成后都要至少跑一次 §3 的脚本，并把结果写回项目计划。
 
 ## 7. 执行记录
+
+- **2026-12-15（E04 联网获取知识链路 · 网络采集页）**：新增 `kf_acquisition_service` 套件（9 项）——维基搜索 fixture 返回 2 条且不落库；选中抓取保存 2 篇 → 解析成功 2 篇 → 候选新建（`candidate`/`auto` + 证据 + score>0，无 confirmed）；重采跳过 2 篇且已确认候选受保护（`candidatesSkipped>=1`）；部分失败（500）saved 1/failed 1/parsed 1、资源 `failed` + `error_message` 非空、errors 含 "500"；纯 `<script>` 空页面解析失败落 `failed` 不伪装；归档主题搜索/采集 `PermissionDenied`（含 "archived"）且零落库；非法输入拒绝（空白关键词/条数 0 与 51/null 输出/不存在主题/subjectId 0/空选择）。新增 `kf_acquisition_ui` 套件（9 项）——导航 16 项含「网络采集」且真实 `AcquisitionPage` 控件齐全（含 `acqUrlEdit`/`acqUrlFetchButton`）、主题下拉含真实主题；服务缺失 `acqUnavailable` 且无搜索/抓取按钮；搜索 2 条不落库 → 全选 → 点击抓取 → 状态含抓取保存 2 篇/解析成功 2 篇/候选提示 → 切到知识体系页树中「候选」节点数等于候选数（未自动确认）；未选择点抓取提示先选且零落库；空关键词与 500 如实显示原因且列表 0 行；归档主题标注「已归档」且搜索失败含 archived/归档主题只读；`ftp://` 被拒，直接抓取 `http://127.0.0.1:<port>/wiki/互斥锁` 保存 1 篇、解析成功 1 篇、生成候选且资源标题含「互斥锁」、URL 等于原地址。实现侧新增 `Application/AcquisitionService.{h,cpp}`、`Presentation/pages/AcquisitionPage.{h,cpp}`，`CollectResourcesUseCase` 增 `collectItems`（与 `collect()` 共用去重/限流/重试/失败落库），`WikipediaSearchProvider` 构造增可选 `wikiBaseUrl`，`MainWindow` 增 `PageAcquisition`（导航 15 → 16）并注入 `acquisition`，`main.cpp` 装配，`test_ui`/`test_import_ui`/`test_learning_path_ui`/`test_exam_ui`/`test_report_ui` 导航断言 15 → 16。全部使用本地 `QTcpServer` fixture，不访问外网。**无 schema 变更**（仍 v19）。套件口径 **580 → 598**（套件 41 → 43），本地门禁 **43/43、0 warning**（`build-e04`），`-Wshadow` 探测无告警；CI 三车道待回填。口径见 `PROJECT_PLAN.md` D78 与 `docs/E04_ONLINE_ACQUISITION.md`。
 
 - **2026-12-15（E03 版本重置 v0.0.1 + Windows 打包修复）**：无代码 / 测试变更，沿用 **41 套件 / 580 项用例**。按用户要求删除全部旧 Release（v1.1.0/v1.0.0/v0.2.0）与旧 tag、清空本地旧 DMG，版本重置为 **0.0.1**；修复 `ci.yml` Windows 打包（暂存目录内 `windeployqt` + `platforms/qwindows.dll`/`sqldrivers/qsqlite.dll` 暂存与 zip 硬校验 + PowerShell 启动 6 秒冒烟）与 Release 清理（只保留 `*.dmg`/`*.zip`/`*.exe` 并计数复核）。本地 `package_mac.sh` Release ctest 41/41 + `KnowledgeFlow-0.0.1-macOS-arm64.dmg`（29 MB，bundle 0.0.1）；tag run `49504427798` 三车道 + release 全 success；Release v0.0.1 资产仅 3 个安装包（macOS arm64/x64 DMG + Windows x64 zip 39.9 MB）。口径见 `PROJECT_PLAN.md` D77 与 `docs/E03_RELEASE_V0_0_1.md`。
 

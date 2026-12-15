@@ -1,6 +1,6 @@
 # KnowledgeFlow 最终验收测试计划（单一事实源）
 
-- 版本：v1.6（2026-12-15，E03 回填：旧 Release/tag 全部删除，**版本号重置并从 v0.0.1 发布**（tag run 49504427798 三车道 + release 全 success；Release 仅 3 个安装包；Windows 包补齐 Qt 插件并通过启动冒烟）；41 套件 / 580 用例口径；运行事实以 `docs/TEST_AUTOMATION.md` 与 `PROJECT_PLAN.md` 为准）
+- 版本：v1.7（2026-12-15，E04 回填：**联网获取知识链路接入「网络采集」页**（中文维基百科搜索预览 + 勾选抓取 → 清洗解析 → 候选知识点；或直接粘贴 http/https 网页 URL 单页抓取；无服务端、无 Apple 开发者账号、无 LLM、**无 schema 变更**（仍 v19）；版本仍 0.0.1 未发版）；43 套件 / 598 用例口径；CI 待回填；此前 v1.6：E03 版本重置并从 v0.0.1 发布（tag run 49504427798 三车道 + release 全 success，Release 仅 3 个安装包）；运行事实以 `docs/TEST_AUTOMATION.md` 与 `PROJECT_PLAN.md` 为准）
 - 审计基线：`ac9b57d`（C4003 修复后）；本轮去重优化的提交号以推送后的 `main` 为准
 - 进度锚点：§2（每批次结束必须回填）、§5 覆盖矩阵、§9 缺口登记、§10 实施进度
 - 配套文档：
@@ -30,14 +30,14 @@
 
 | 项 | 结论 | 证据 |
 |---|---|---|
-| 阶段 / 批次 | 阶段一 A00–A13、阶段二 B00–B12、阶段三 C00–C10 全部验收；阶段四界面整合 D01–D05 全部验收；阶段五 E01 自动备份定时触发验收通过；E02（v1.1.0 发布）已撤回；**E03 版本重置并发布 v0.0.1**（Release 仅含 macOS arm64/x64 DMG + Windows x64 zip；旧 Release/tag 已删除） | `PROJECT_PLAN.md` §4/§5、`docs/D05_PHASE4_ACCEPTANCE.md`、`docs/E01_AUTO_BACKUP_SCHEDULE.md`、`docs/E03_RELEASE_V0_0_1.md` |
-| 已实现 | A01–A13、B00–B12、C00–C10 全部服务层；阶段三具备界面入口的能力全部接入真实页面（D01 备份恢复、D02 导入、D03 学习路径、D04 限时考试与学习报告）；阶段五 E01 自动备份调度（设置页启用/间隔/状态 + 60 秒定时检查）；同步（C08）仅协议设计（无服务端） | 源码与 41 个测试套件（580 项用例） |
-| 未实现 | 无非界面能力未实现项；界面侧未接入：导入后台线程 / 进度条、路径手工调序；自动备份仅应用运行期间触发（非系统级定时任务）；同步服务端待单独决策（见 `docs/KNOWN_LIMITATIONS.md`） | `docs/KNOWN_LIMITATIONS.md`、`docs/D05_PHASE4_ACCEPTANCE.md`、`docs/E01_AUTO_BACKUP_SCHEDULE.md` |
-| 占位页 | **无**：最后一个占位页 `PlaceholderPage` 已在 D01 删除；导航 15 项全部为真实页面（`kf_ui` 断言无「尚未实现」） | `src/Presentation/MainWindow.cpp`、`test_ui.cpp`、`docs/D05_PHASE4_ACCEPTANCE.md` |
-| 采集/解析 UI | 无入口，只有库级管线与测试 | `docs/decisions/0005-搜索来源与采集方案.md` |
+| 阶段 / 批次 | 阶段一 A00–A13、阶段二 B00–B12、阶段三 C00–C10 全部验收；阶段四界面整合 D01–D05 全部验收；阶段五 E01 自动备份定时触发、**E04 联网获取知识链路（网络采集页）验收通过（本地，仅 main 源码未发版）**；E02（v1.1.0 发布）已撤回；**E03 版本重置并发布 v0.0.1**（Release 仅含 macOS arm64/x64 DMG + Windows x64 zip；旧 Release/tag 已删除） | `PROJECT_PLAN.md` §4/§5、`docs/D05_PHASE4_ACCEPTANCE.md`、`docs/E01_AUTO_BACKUP_SCHEDULE.md`、`docs/E03_RELEASE_V0_0_1.md`、`docs/E04_ONLINE_ACQUISITION.md` |
+| 已实现 | A01–A13、B00–B12、C00–C10 全部服务层；阶段三具备界面入口的能力全部接入真实页面（D01 备份恢复、D02 导入、D03 学习路径、D04 限时考试与学习报告）；阶段五 E01 自动备份调度（设置页启用/间隔/状态 + 60 秒定时检查）；E04 联网获取知识链路（`AcquisitionService` + 「网络采集」页：中文维基搜索预览/直接 URL 单页抓取 → 复用 A05 采集/A06 解析/A07 候选）；同步（C08）仅协议设计（无服务端） | 源码与 43 个测试套件（598 项用例） |
+| 未实现 | 无非界面能力未实现项；界面侧未接入：导入后台线程 / 进度条、路径手工调序、联网采集主线程同步/无进度取消；自动备份仅应用运行期间触发（非系统级定时任务）；同步服务端待单独决策（见 `docs/KNOWN_LIMITATIONS.md`） | `docs/KNOWN_LIMITATIONS.md`、`docs/D05_PHASE4_ACCEPTANCE.md`、`docs/E01_AUTO_BACKUP_SCHEDULE.md`、`docs/E04_ONLINE_ACQUISITION.md` |
+| 占位页 | **无**：最后一个占位页 `PlaceholderPage` 已在 D01 删除；导航 16 项全部为真实页面（`kf_ui` 断言无「尚未实现」） | `src/Presentation/MainWindow.cpp`、`test_ui.cpp`、`docs/D05_PHASE4_ACCEPTANCE.md` |
+| 采集/解析 UI | **已接入「网络采集」页（E04）**：默认中文维基百科公开 API 关键词搜索（只预览不落库）+ 勾选抓取 + 直接粘贴 http/https 单页 URL；抓取保存后清洗解析并生成候选（人工确认）；服务层测试用本地 fixture，不访问外网 | `docs/E04_ONLINE_ACQUISITION.md`、`docs/decisions/0005-搜索来源与采集方案.md` |
 | LLM | 无实现，仅 `ErrorCode::LlmUnavailable` 与文案 | 全仓检索 |
-| 本地门禁 | 以 `docs/TEST_AUTOMATION.md` §2 与 `build/test-results/summary.md` 为准（2026-12-15 E01 后基线：41 套件 / 41 通过 / 0 warning / 580 项用例） | 本计划不复述数字 |
-| CI | 阶段四 D04 验收 run `49476795071`、E01 run `49485121151` 三车道全 success；E02 run `49499852142` 已被版本重置撤回；**E03 v0.0.1 tag run `49504427798` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）+ release job 全 success**，Release v0.0.1 仅 3 个安装包 | GitHub Actions |
+| 本地门禁 | 以 `docs/TEST_AUTOMATION.md` §2 与 `build/test-results/summary.md` 为准（2026-12-15 E04 后基线：43 套件 / 43 通过 / 0 warning / 598 项用例） | 本计划不复述数字 |
+| CI | 阶段四 D04 验收 run `49476795071`、E01 run `49485121151` 三车道全 success；E02 run `49499852142` 已被版本重置撤回；**E03 v0.0.1 tag run `49504427798` 三车道 + release job 全 success**（Release v0.0.1 仅 3 个安装包）；**E04 三车道待回填** | GitHub Actions |
 
 ---
 
@@ -108,8 +108,8 @@
 | 1 | 启动关闭与基础环境 | 真实启动路径，无退出清理 | ◐ | ⬜ | ⬜ | ⬜ | 👤 | ⬜ | P1 |
 | 2 | 数据库一致性 | v1→v4 逐级事务迁移，14 表（FIX-01 引入 v5） | ✅ | ✅ | — | ⬜ | 👤 | ⬜ | P0 |
 | 3 | 主题管理 | Service + Page + Dialog 真实 CRUD | ✅ | ✅ | ◐ | ⬜ | 👤 | ⬜ | P1 |
-| 4 | 网络采集 | 管线已实现，无 UI 入口 | ✅ | ✅ | ⬜ | ⬜ | 👤 | ⬜ | P1 |
-| 5 | 网页解析 | 管线已实现，无 UI 入口 | ✅ | ✅ | ⬜ | ⬜ | 👤 | ⬜ | P1 |
+| 4 | 网络采集 | E04 已接入「网络采集」页（维基搜索预览/勾选抓取/直接 URL 单页；源码未发版） | ✅ | ✅ | ✅ | ⬜ | 👤 | ⬜ | P1 |
+| 5 | 网页解析 | 管线已实现；E04 网络采集页与 D02 资料导入页均调用解析（无独立解析视图） | ✅ | ✅ | ◐ | ⬜ | 👤 | ⬜ | P1 |
 | 6 | NLP 提取 | 8 个算法类 + UseCase | ✅ | ✅ | — | ⬜ | 👤 | ⬜ | P1 |
 | 7 | 知识点与知识树 | Repository/Service/Page 已实现 | ✅ | ✅ | ◐ | ⬜ | 👤 | ⬜ | P0 |
 | 8 | 去重分类关系图 | B01–B04 已实现（去重/相似度/人工合并、类别建议、关系抽取、依赖图与 DAG 页）；B05–B09 已实现（估时/复习/掌握度/自适应/组卷） | ✅ | ✅ | ◐ | ⬜ | 👤 | ⬜ | P2 |
@@ -255,7 +255,7 @@ MSYS2 Qt 6.9.1 与基线 6.9.3 的差异必须如实记录。`build-win` 仍须�
 | 编号 | 缺口 | 级别 | 阶段 |
 |---|---|---|---|
 | G-FUN-01 | 计划/学习/测试/错题主链路**已接入真实界面**（阶段一/二页面 + D01–D04），旅程级 UI 自动化仍缺（**原 UI 缺口已关闭**） | P1 | T4 |
-| G-FUN-02 | 采集与解析无 UI 入口 | P1 | T4 |
+| G-FUN-02 | 采集与解析无 UI 入口（**已关闭**：E04 接入「网络采集」页；仍限维基百科公开 API / 直接 URL 单页 / 主线程同步，见 `docs/KNOWN_LIMITATIONS.md` §4） | P1 | T4 |
 | G-FUN-03 | 阶段二算法 B00–B12 已全部实现并验收（**已关闭**） | P2 | T5 |
 | G-FUN-04 | 阶段三 C00–C10 已全部实现并验收（v1.0.0 已发布），界面已在 D01–D04 接入；仅 C08 同步无服务端（**原实现缺口已关闭，同步服务端待单独决策**） | P2 | T6 |
 | G-FUN-05 | LLM 无实现（仅错误码） | P3 | N/A，不为测试引入功能 |

@@ -27,11 +27,17 @@ namespace infra
 class DeflateDecoder
 {
 public:
-    /// 解压 zlib 流。失败返回 ParseError / OutOfCapacity，错误信息说明具体原因。
+    /// 解压 zlib 流（RFC 1950 头 + RFC 1951 数据，PDF /FlateDecode 用）。
+    /// 失败返回 ParseError / OutOfCapacity，错误信息说明具体原因。
     static domain::AppError inflateZlib(const QByteArray &in, qint64 maxBytes,
                                         QByteArray *out);
 
-    /// 默认上限（64 MB）：足够覆盖正常 PDF 内容流，又能挡住解压炸弹。
+    /// C03：解压 **raw DEFLATE**（RFC 1951，无 zlib 头，ZIP 条目压缩方法 8 用）。
+    /// 与 inflateZlib 共用同一解码核心，只是不校验/跳过 2 字节 zlib 头。
+    static domain::AppError inflateRaw(const QByteArray &in, qint64 maxBytes,
+                                       QByteArray *out);
+
+    /// 默认上限（64 MB）：足够覆盖正常 PDF 内容流与 ZIP 条目，又能挡住解压炸弹。
     static constexpr qint64 defaultMaxBytes() { return 64LL * 1024 * 1024; }
 };
 

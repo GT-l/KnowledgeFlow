@@ -259,30 +259,17 @@ domain::AppError parseError(const QString &message)
 
 } // namespace
 
-domain::AppError DeflateDecoder::inflateZlib(const QByteArray &in, qint64 maxBytes,
-                                             QByteArray *out)
+/// 解码核心：data/size 指向裸 DEFLATE 数据（zlib 头由 inflateZlib 单独校验/跳过）。
+static domain::AppError inflateCore(const char *data, qint64 size, qint64 maxBytes,
+                                    QByteArray *out)
 {
     if (!out)
         return domain::AppError(domain::ErrorCode::InvalidArgument,
-                                QStringLiteral("inflateZlib: out is null"));
+                                QStringLiteral("inflate: out is null"));
     out->clear();
     if (maxBytes <= 0)
-        maxBytes = defaultMaxBytes();
-    if (in.size() < 2)
-        return parseError(QStringLiteral("zlib 流过短（%1 字节）").arg(in.size()));
-
-    const quint8 cmf = static_cast<quint8>(in.at(0));
-    const quint8 flg = static_cast<quint8>(in.at(1));
-    if ((cmf & 0x0F) != 8)
-        return parseError(QStringLiteral("不是 zlib/deflate 流（CM=%1）").arg(cmf & 0x0F));
-    if ((cmf >> 4) > 7)
-        return parseError(QStringLiteral("zlib 窗口大小非法（CINFO=%1）").arg(cmf >> 4));
-    if (((static_cast<int>(cmf) << 8) | flg) % 31 != 0)
-        return parseError(QStringLiteral("zlib 头校验失败"));
-    if (flg & 0x20)
-        return parseError(QStringLiteral("不支持预置字典（FDICT）"));
-
-    BitReader reader(in.constData() + 2, in.size() - 2);
+        maxBytes = DeflateDecoder::defaultMaxBytes();
+    BitReader reader(data, size);
     bool last = false;
     while (!last)
     {
@@ -376,6 +363,39 @@ domain::AppError DeflateDecoder::inflateZlib(const QByteArray &in, qint64 maxByt
     }
 
     return domain::AppError::ok();
+}
+
+domain::AppError DeflateDecoder::inflateZlib(const QByteArray &in, qint64 maxBytes,
+                                             QByteArray *out)
+{
+    if (!out)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("inflateZlib: out is null"));
+    if (in.size() < 2)
+        return parseError(QStringLiteral("zlib 流过短（%1 字节）").arg(in.size()));
+
+    const quint8 cmf = static_cast<quint8>(in.at(0));
+    const quint8 flg = static_cast<quint8>(in.at(1));
+    if ((cmf & 0x0F) != 8)
+        return parseError(QStringLiteral("不是 zlib/deflate 流（CM=%1）").arg(cmf & 0x0F));
+    if ((cmf >> 4) > 7)
+        return parseError(QStringLiteral("zlib 窗口大小非法（CINFO=%1）").arg(cmf >> 4));
+    if (((static_cast<int>(cmf) << 8) | flg) % 31 != 0)
+        return parseError(QStringLiteral("zlib 头校验失败"));
+    if (flg & 0x20)
+        return parseError(QStringLiteral("不支持预置字典（FDICT）"));
+
+    return inflateCore(in.constData() + 2, in.size() - 2, maxBytes, out);
+}
+
+domain::AppError DeflateDecoder::inflateRaw(const QByteArray &in, qint64 maxBytes,
+                                            QByteArray *out)
+{
+    if (!out)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("inflateRaw: out is null"));
+    // raw DEFLATE 没有 zlib 头，直接从字节 0 开始解码。
+    return inflateCore(in.constData(), in.size(), maxBytes, out);
 }
 
 } // namespace infra

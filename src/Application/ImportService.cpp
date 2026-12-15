@@ -3,14 +3,19 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QStringDecoder>
+#include <QStringList>
 
 #include "Application/ParseResourcesUseCase.h"
 #include "Application/SubjectGuard.h"
+#include "Infrastructure/DocxTextExtractor.h"
+#include "Infrastructure/EpubTextExtractor.h"
 #include "Infrastructure/FileTypeDetector.h"
 #include "Infrastructure/HtmlContentParser.h"
+#include "Infrastructure/MarkupDocumentParser.h"
 #include "Infrastructure/PdfDocumentParser.h"
 #include "Infrastructure/PdfTextExtractor.h"
 #include "Infrastructure/PlainTextParser.h"
+#include "Infrastructure/ZipArchive.h"
 
 namespace kf
 {
@@ -183,7 +188,7 @@ domain::AppError ImportService::run(qint64 jobId, domain::ImportJob *out)
     if (!infra::FileTypeDetector::isSupportedForImport(detected.type))
     {
         return fail(job, domain::ImportError::UnsupportedFormat,
-                    QStringLiteral("不支持的格式（%1）：%2%s")
+                    QStringLiteral("不支持的格式（%1）：%2%3")
                         .arg(domain::importFileTypeToString(detected.type), detected.reason,
                              detected.extensionMismatch
                                  ? QStringLiteral("；扩展名与文件头不一致，按文件头处理")
@@ -193,9 +198,48 @@ domain::AppError ImportService::run(qint64 jobId, domain::ImportJob *out)
     QString text;
     QList<infra::PdfPageSpan> pageSpans;
     QList<infra::PdfOutlineAnchor> outlineAnchors;
+    QList<infra::MarkupAnchor> markupAnchors;
     int unmappedGlyphs = 0;
+    int skippedImages = 0;
+    int skippedTables = 0;
 
-    if (job.fileType == domain::ImportFileType::Pdf)
+    if (job.fileType == domain::ImportFileType::Docx
+        || job.fileType == domain::ImportFileType::Epub)
+    {
+        // C03：DOCX / EPUB 都是 ZIP 容器，按内部结构抽取正文 + 章节锚点。
+        // 失败分类按错误类型落库：加密 / 结构损坏 / 不支持压缩 / 无文本。
+        infra::MarkupExtractResult extracted;
+        infra::ZipArchive::Failure zipFailure = infra::ZipArchive::Failure::None;
+        const domain::AppError extractErr =
+            job.fileType == domain::ImportFileType::Docx
+                ? infra::DocxTextExtractor::extract(bytes, &extracted, &zipFailure)
+                : infra::EpubTextExtractor::extract(bytes, &extracted, &zipFailure);
+        if (!extractErr.isOk())
+        {
+            domain::ImportError kind = domain::ImportError::ParseFailed;
+            switch (zipFailure)
+            {
+            case infra::ZipArchive::Failure::Encrypted:
+                kind = domain::ImportError::Encrypted;
+                break;
+            case infra::ZipArchive::Failure::UnsupportedCompression:
+                kind = domain::ImportError::UnsupportedFormat;
+                break;
+            case infra::ZipArchive::Failure::EntryNotFound:
+            case infra::ZipArchive::Failure::Malformed:
+            case infra::ZipArchive::Failure::TooLarge:
+            case infra::ZipArchive::Failure::None:
+                kind = domain::ImportError::ParseFailed;
+                break;
+            }
+            return fail(job, kind, extractErr.message());
+        }
+        text = extracted.text;
+        markupAnchors = extracted.anchors;
+        skippedImages = extracted.skippedImages;
+        skippedTables = extracted.skippedTables;
+    }
+    else if (job.fileType == domain::ImportFileType::Pdf)
     {
         // C02：PDF 走字节抽取，不走文本解码。抽取失败必须分类落库，不猜、不返回空内容。
         infra::PdfExtractResult extracted;
@@ -327,12 +371,16 @@ domain::AppError ImportService::run(qint64 jobId, domain::ImportJob *out)
     infra::HtmlContentParser htmlParser;
     infra::PlainTextParser textParser;
     infra::PdfDocumentParser pdfParser(pageSpans, outlineAnchors);
+    infra::MarkupDocumentParser markupParser(markupAnchors);
     const domain::IDocumentParser &parser =
         job.fileType == domain::ImportFileType::Pdf
             ? static_cast<const domain::IDocumentParser &>(pdfParser)
-            : (job.fileType == domain::ImportFileType::Html
-                   ? static_cast<const domain::IDocumentParser &>(htmlParser)
-                   : static_cast<const domain::IDocumentParser &>(textParser));
+            : (job.fileType == domain::ImportFileType::Docx
+                   || job.fileType == domain::ImportFileType::Epub
+                   ? static_cast<const domain::IDocumentParser &>(markupParser)
+                   : (job.fileType == domain::ImportFileType::Html
+                          ? static_cast<const domain::IDocumentParser &>(htmlParser)
+                          : static_cast<const domain::IDocumentParser &>(textParser)));
 
     ParseResourcesUseCase useCase(parser, m_resources);
     ParseResourcesUseCase::Result result;
@@ -352,10 +400,22 @@ domain::AppError ImportService::run(qint64 jobId, domain::ImportJob *out)
     job.errorMessage = job.duplicate
                            ? QStringLiteral("内容与主题内已有资料重复，未重复落库")
                            : QString();
-    if (!job.duplicate && unmappedGlyphs > 0)
+    if (!job.duplicate)
     {
-        // 抽取时有字符映射不到：如实标注，不假装「完全干净」。
-        job.errorMessage = QStringLiteral("有 %1 个字符无法映射，已用替换符标记").arg(unmappedGlyphs);
+        // 抽取局限如实标注，不假装「完全干净」。
+        QStringList notes;
+        if (unmappedGlyphs > 0)
+            notes.append(QStringLiteral("%1 个字符无法映射，已用替换符标记").arg(unmappedGlyphs));
+        if (skippedImages > 0)
+            notes.append(QStringLiteral("跳过 %1 张图片（不做 OCR，图片内文字未抽取）")
+                             .arg(skippedImages));
+        if (skippedTables > 0)
+            notes.append(QStringLiteral("含 %1 个表格（单元格文字已抽取，表格结构未保留）")
+                             .arg(skippedTables));
+        if (detected.extensionMismatch)
+            notes.append(detected.reason); // 按文件头识别，扩展名不一致：如实告知
+        if (!notes.isEmpty())
+            job.errorMessage = notes.join(QStringLiteral("；"));
     }
     if (const domain::AppError updated = m_jobs.update(job); !updated.isOk())
         return updated;

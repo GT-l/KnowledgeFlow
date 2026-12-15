@@ -101,10 +101,12 @@ void TestImport::detectsTextMarkdownHtmlByExtension()
     QCOMPARE(FileTypeDetector::detect(QStringLiteral("a.bin"), QByteArray("plain")).type,
              domain::ImportFileType::Unknown);
     QVERIFY(FileTypeDetector::isSupportedForImport(domain::ImportFileType::PlainText));
-    // C02 起 PDF 可导入（未加密 + 有文本层）；DOCX / EPUB 仍然必须明确拒绝。
+    // C02 起 PDF 可导入（未加密 + 有文本层）；C03 起 DOCX / EPUB 也可导入。
+    // 「不支持格式」的验收改由 Unknown / 二进制内容承担（见 binaryContentIsRejected）。
     QVERIFY(FileTypeDetector::isSupportedForImport(domain::ImportFileType::Pdf));
-    QVERIFY(!FileTypeDetector::isSupportedForImport(domain::ImportFileType::Docx));
-    QVERIFY(!FileTypeDetector::isSupportedForImport(domain::ImportFileType::Epub));
+    QVERIFY(FileTypeDetector::isSupportedForImport(domain::ImportFileType::Docx));
+    QVERIFY(FileTypeDetector::isSupportedForImport(domain::ImportFileType::Epub));
+    QVERIFY(!FileTypeDetector::isSupportedForImport(domain::ImportFileType::Unknown));
 }
 
 void TestImport::magicBeatsExtension()

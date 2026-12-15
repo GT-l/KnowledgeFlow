@@ -168,6 +168,14 @@ add_library(kf_core STATIC
     src/Infrastructure/PdfTextExtractor.cpp
     src/Infrastructure/PdfDocumentParser.h
     src/Infrastructure/PdfDocumentParser.cpp
+    src/Infrastructure/ZipArchive.h
+    src/Infrastructure/ZipArchive.cpp
+    src/Infrastructure/MarkupDocumentParser.h
+    src/Infrastructure/MarkupDocumentParser.cpp
+    src/Infrastructure/DocxTextExtractor.h
+    src/Infrastructure/DocxTextExtractor.cpp
+    src/Infrastructure/EpubTextExtractor.h
+    src/Infrastructure/EpubTextExtractor.cpp
     src/Infrastructure/ImportRepository.h
     src/Infrastructure/ImportRepository.cpp
     src/Infrastructure/Logger.h
@@ -572,3 +580,13 @@ add_executable(kf_import_formats_tests
 target_link_libraries(kf_import_formats_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_import_formats COMMAND kf_import_formats_tests)
+
+# ---------------------------------------------------------------
+# kf_import_docs_tests：C03 DOCX / EPUB 扩展格式导入
+# ---------------------------------------------------------------
+add_executable(kf_import_docs_tests
+    src/tests/test_import_docs.cpp
+)
+target_link_libraries(kf_import_docs_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_import_docs COMMAND kf_import_docs_tests)

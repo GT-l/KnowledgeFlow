@@ -49,11 +49,14 @@
 | `kf_multi` | `kf_multi_tests` | 13 | C00 多主题与数据隔离：同名知识点跨主题互不影响（题目/复习统计不串）、跨主题引用默认关闭（PermissionDenied 且零痕迹）、空理由/同主题/归属错误/目标不存在分别报错、引用建立与重复 AlreadyExists、双向可见、确认/拒绝、未知引用 NotFound、跨主题合并与父子被拒而主题内父子仍可用、归档后 20+ 写入口全部 PermissionDenied 且读仍可用、暂停可写、resume 恢复可写、当前主题跨实例持久化/非法 id 被拒/删除后失效、删除主题不影响其他主题且引用级联消失、主题页按钮无选中时禁用且点击后当前主题落库 |
 | `kf_import` | `kf_import_tests` | 13 | C01 本地文件导入：按扩展名识别 txt/md/html、**魔数优先于扩展名**、伪装成 `.txt` 的 PDF 报 `unsupported_format` 且解释含「按文件头识别」、无 BOM 含 NUL 判二进制拒绝；入队校验（主题不存在/归档/空路径/文件不存在/超 20MB 均报错且不落任务）、queued→running→completed 与 `attempts` 计数、非 queued 执行被拒；queued 可取消 / completed 不可取消 / failed 与 cancelled 可重试且 `attempts` 不清零 / completed 不可重试；失败原因落库可回读（分类 + 人话信息）、非 UTF-8 无 BOM 明确报编码不支持、重复导入标 `duplicate` 且不新增资料、导入产物可被 A07 候选提取直接消费 |
 | `kf_import_formats` | `kf_import_formats_tests` | 20 | C02 各格式定位与来源追溯：Markdown 标题层级与 sectionPath（含同级新标题弹出旧栈）、无标题文本不编造章节、HTML h1–h6 与正文段继承章节上下文、段落偏移可切回原文；Deflate 与 `qCompress` 往返一致 / 手工空 stored 块 / 垃圾输入被拒 / 解压上限 `OutOfCapacity`；PDF 未压缩与 Flate 压缩内容流、多页页码 1..3、ToUnicode CMap 映射、**加密 / 无文本层 / 损坏 / 不支持过滤器 / 无 ToUnicode 的复合字体全部明确失败**；导入链路：PDF 片段带页码与书签章节且落库可回读、伪装 `.txt` 的 PDF 走 PDF 路径、导入文本清洗后内容哈希非空且相同内容标重复 |
-| **合计** | **29 套件** | **445** | **29/29 passed，0 failed，0 warning**（C02 后实测，2026-12-14） |
+| `kf_import_docs` | `kf_import_docs_tests` | 19 | C03 DOCX/EPUB 扩展格式：ZIP stored/deflate 条目读取与文件列表、加密/缺条目/垃圾输入拒绝、raw DEFLATE 往返与解压上限；DOCX Heading 层级与锚点偏移、`outlineLvl` 回退、表格文字抽取 + 图片计数、缺 document.xml / 空文档明确失败；EPUB 严格按 spine 顺序、h1–h6 章节锚点、图片计数、缺 container.xml / 无 spine 明确失败；导入链路：DOCX/EPUB 落库后 heading_level/section_path 可回读且内容哈希非空、伪装扩展名按文件头识别并标注、加密 DOCX 失败分类落库、不支持格式由 Unknown/二进制承担 |
+| **合计** | **30 套件** | **464** | **30/30 passed，0 failed，0 warning**（C03 后实测，2026-12-15） |
 
 口径：按 Qt Test `Totals:` 原始输出统计（含每个套件的 init/cleanupTestCase）；数字随批次滚动更新，历史口径不再复述。
 
 > B09 同口径复查时修正了三处历史少记：`kf_review` 18→20、`kf_mastery` 15→17、`kf_adaptive` 14→16（此前表格按槽位数记，漏了 init/cleanup）。因此 327 → 355 的差额为：新增 `kf_quizengine` 20 + `kf_ui` 2 + 复查修正 6。
+
+> C03 之后：445 → **464**（新增 `kf_import_docs` 19 项，套件 29 → 30），**无 schema 变更**（复用 v17 的 `heading_level` / `section_path`；DOCX/EPUB 无页码概念，`page_number` 保持 NULL 不写 0 冒充）。
 
 > C02 之后：425 → **445**（新增 `kf_import_formats` 20 项，套件 28 → 29），schema v16 → v17（`resource_segments` 补 `heading_level` / `section_path`；页码复用既有 `page_number` 列）。
 
@@ -109,6 +112,8 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 `PROJECT_PLAN.md` §6 定义批次状态；只有「构建成功 + 全量门禁通过 + 无未解释新增告警 + 文档更新」才允许标记验收通过。任何批次（包括纯文档/流程改动）完成后都要至少跑一次 §3 的脚本，并把结果写回项目计划。
 
 ## 7. 执行记录
+
+- **2026-12-15（C03 DOCX/EPUB 扩展格式导入）**：新增 `kf_import_docs` 套件（19 项）——ZIP 层（stored/deflate 条目读取、文件列表、加密/缺条目/垃圾输入拒绝、`inflateRaw` 往返与解压上限）、DOCX（Heading 层级与锚点偏移、`outlineLvl` 回退、表格单元格文字抽取 + 图片计数、缺 document.xml / 空文档明确失败）、EPUB（严格按 spine 顺序、h1–h6 章节锚点、图片计数、缺 container.xml / 无 spine 明确失败）、导入链路（DOCX/EPUB 落库后 heading_level/section_path 可回读且内容哈希非空、伪装扩展名按文件头识别并标注、加密 DOCX 失败分类落库）。实现侧新增 `Infrastructure/{ZipArchive,MarkupDocumentParser,DocxTextExtractor,EpubTextExtractor}.{h,cpp}`，`DeflateDecoder` 抽出 `inflateCore` 并新增 `inflateRaw`（裸 RFC1951），`ImportService` 加 DOCX/EPUB 分支 + 失败分类 + 抽取局限标注，`FileTypeDetector` 放行 DOCX/EPUB。**依赖评估结论**：不引入 zlib/libzip/ICU/iconv，用 Qt Core 的 `QXmlStreamReader` + 自研 ZIP（见 `docs/C03_DOCX_EPUB_IMPORT.md` §1）；**无 schema 变更**（复用 v17 章节列，页码保持 NULL）。同批修两处遗留/回归：① C01 的 `不支持的格式（%1）：%2%s` 的 `%s` 笔误改为 `%3`（消除运行时缺参 QWARN）；② C01 用例 `isSupportedForImport` 断言同步——DOCX/EPUB 放行后「不支持格式」验收改由 Unknown/二进制承担。套件口径 **445 → 464**，本地门禁 **30/30、0 warning**（Qt 6.9.3/macOS arm64，`build-c03`）；CI 三车道待回填。口径见 `PROJECT_PLAN.md` D60。
 
 - **2026-12-14（C02 PDF/TXT/Markdown/HTML 导入）**：新增 `kf_import_formats` 套件（20 项）——章节（Markdown `#` 层级与 `sectionPath`、无标题不编造、HTML h1–h6 与正文段继承上下文、偏移可切回原文）、Deflate（与 `qCompress` 往返、手工空 stored 块、垃圾输入被拒、解压上限 `OutOfCapacity`）、PDF 抽取（未压缩/Flate 内容流、多页页码、ToUnicode CMap、加密/无文本层/损坏/不支持过滤器/无 ToUnicode 复合字体全部明确失败）、导入链路（片段带页码与书签章节且落库可回读、伪装 `.txt` 走 PDF 路径、导入文本内容哈希非空且相同内容标重复）。实现侧新增 `Domain` 字段（`headingLevel` / `sectionPath` / `pageNo`）、`ImportError::{Encrypted,NoTextLayer}`、`Infrastructure/{DeflateDecoder,PdfTextExtractor,PdfDocumentParser}`、`PlainTextParser` v2 / `HtmlContentParser` v2、`ResourceRepository` 读写三列、`FileTypeDetector` 放行 PDF；schema **v16 → v17**（`resource_segments` 补两列，页码复用 v1 就存在的 `page_number`——此前一直写 NULL、从不读取），`test_database` 两条降级-升级路径同步 `DROP COLUMN` 并断言三列存在、20 处 `schemaVersion` 断言升到 17。同批修掉 C01 遗留缺口：文本解析器原先不写 `contentHash`，导入资料清洗后 `content_hash` 被清空、内容去重失效，现由解析器统一给出。口径要点见 `docs/C02_PDF_TEXT_MARKDOWN_HTML_IMPORT.md` 与 `PROJECT_PLAN.md` D58。套件口径 **425 → 445**，本地门禁 **29/29、0 warning**（Qt 6.9.1/MSYS2，`K:/KnowledgeFlow/build-c02`）。
 

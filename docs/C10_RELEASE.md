@@ -17,15 +17,15 @@
 | 本地全量门禁（构建 + 0 warning + 全套件） | ✅ | 36/36 套件、0 warning、530 项用例，`build-c09/test-results` |
 | Release 构建 + 门禁 | ✅ | `scripts/package_mac.sh` 内 Release 构建 + ctest 全过 |
 | macOS DMG 打包 | ✅ | `dist/KnowledgeFlow-1.0.0-macOS-arm64.dmg`（28 MB，含 macdeployqt 依赖） |
-| Windows CI 门禁 | ⏳ | CI run 三车道（Windows x64 / macOS Intel x64 / macOS arm64） |
-| CI 打包产物（DMG + Windows zip） | ⏳ | CI artifacts |
-| GitHub Release 自动创建 | ⏳ | tag push 后 release job（需三车道全绿） |
+| Windows CI 门禁 | ✅ | 重打 tag 后 CI 三车道（Windows x64 / macOS Intel x64 / macOS arm64）全 success |
+| CI 打包产物（DMG + Windows zip） | ✅ | Release `v1.0.0` 资产：macOS arm64/x64 DMG + Windows x64 zip |
+| GitHub Release 自动创建 | ✅ | [v1.0.0 Release](https://github.com/GT-l/KnowledgeFlow/releases/tag/v1.0.0)（2026-12-15 03:28 UTC 发布，arm64 已验证） |
 | 用户文档 | ✅ | `docs/USER_GUIDE.md`（安装/闭环/能力/隐私/FAQ） |
 | 数据目录与迁移说明 | ✅ | README「数据与隐私」+ USER_GUIDE |
 | 备份说明 | ✅ | USER_GUIDE + `docs/C07_BACKUP_RESTORE.md` |
 | 已知限制如实登记 | ✅ | README「已知限制」逐批列出 |
 
-> ⏳ 项在 tag push 后由 CI 完成并回填；未完成前不宣称「已发布」。
+> 全部检查项已通过。Release 资产：macOS arm64 DMG / macOS x64 DMG / Windows x64 zip + build.log / ctest.log / ctest.xml / summary.md。
 
 ## 3. 阶段三交付总览（C00–C10）
 
@@ -37,11 +37,11 @@
 | C03 | DOCX/EPUB 导入 | ✅ 三车道 |
 | C04 | 个性化学习路径 | ✅ 三车道 |
 | C05 | 限时考试与成绩分析 | ✅ 三车道 |
-| C06 | 学习报告与导出 | ⏳ 三车道 |
-| C07 | 备份与恢复 | ⏳ 三车道 |
-| C08 | 同步扩展设计（仅设计） | ⏳ 三车道 |
-| C09 | 体验与性能 | ⏳ 三车道 |
-| C10 | 最终发布验收 | ⏳ tag 发版 |
+| C06 | 学习报告与导出 | ✅ 三车道（C10 tag run 统一验收） |
+| C07 | 备份与恢复 | ✅ 三车道（C10 tag run 统一验收） |
+| C08 | 同步扩展设计（仅设计） | ✅ 三车道（C10 tag run 统一验收） |
+| C09 | 体验与性能 | ✅ 三车道（C10 tag run 统一验收） |
+| C10 | 最终发布验收 | ✅ v1.0.0 Release 已发布 |
 
 ## 4. 已知限制（收官状态，非缺陷）
 

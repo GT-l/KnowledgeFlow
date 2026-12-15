@@ -1,7 +1,7 @@
 # D04 限时考试与学习报告界面 · 交付说明
 
 > 批次：D04（阶段四 · 界面整合第四批：阶段三剩余服务层能力接入）。
-> 门禁：本地 **41/41 套件、0 warning、576 项用例**（559 → 576：`kf_exam` +1、`kf_exam_ui` +9、`kf_report_ui` +7）；**无 schema 变更**（仍为 v19）；`-Wshadow` 探测无告警。CI 三车道结果见 `PROJECT_PLAN.md` D04 记录。
+> 门禁：本地 **41/41 套件、0 warning、576 项用例**（559 → 576：`kf_exam` +1、`kf_exam_ui` +9、`kf_report_ui` +7）；**无 schema 变更**（仍为 v19）；`-Wshadow` 探测无告警。CI run `49476795071` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）全 success（release skipped，非 tag 不发版）。
 
 ## 1. 交付内容
 

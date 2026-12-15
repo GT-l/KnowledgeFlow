@@ -1,7 +1,7 @@
 # E01 自动备份定时触发（阶段五 · 体验收口）
 
 > 批次：E01（阶段五第一项，非发版批次；版本仍为 v1.0.0）。
-> 结论：**验收通过（本地 41/41 套件、0 warning、580 项用例；CI 待回填）**；无 schema 变更（日期仍为 v19，复用 `user_settings` 表）。
+> 结论：**验收通过（本地 41/41 套件、0 warning、580 项用例；CI run `49485121151` 三车道全 success）**；无 schema 变更（仍为 v19，复用 `user_settings` 表）。
 > 来源：D05 验收遗留清单第 1 条 ——「自动备份仍是手动触发 + `BackupKind::Auto` 标记，无定时调度」。
 
 ## 1. 交付内容
@@ -63,7 +63,7 @@
 - 本地：`BUILD_DIR=build-e01 bash scripts/run_tests.sh` → **41/41 套件、0 warning、580 项用例**（576 → 580，`kf_settings` 10 → 14）。
 - `-Wshadow` 探测：`ninja -C build-shadow kf_settings_tests` 无告警。
 - 无 schema 变更（仍为 v19）。
-- CI：run 待回填。
+- CI：run `49485121151`（2026-12-15）`macos-15-intel (x64)`、`macos-latest (arm64)`、`windows-latest (x64)` 三车道全 success；`release` 非 tag 跳过。
 
 ## 6. 已知缺口
 

@@ -56,6 +56,7 @@ add_library(kf_core STATIC
     src/Domain/LearningPath.h
     src/Domain/Exam.h
     src/Domain/Report.h
+    src/Domain/Backup.h
     src/Domain/Import.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
@@ -111,6 +112,8 @@ add_library(kf_core STATIC
     src/Application/ExamService.cpp
     src/Application/ReportService.h
     src/Application/ReportService.cpp
+    src/Application/BackupService.h
+    src/Application/BackupService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -638,3 +641,13 @@ add_executable(kf_report_tests
 target_link_libraries(kf_report_tests PRIVATE kf_core Qt6::Test Qt6::Sql Qt6::Gui)
 
 add_test(NAME kf_report COMMAND kf_report_tests)
+
+# ---------------------------------------------------------------
+# kf_backup_tests：C07 备份与恢复（一致性快照 / 完整性校验 / 恢复演练 / 回滚）
+# ---------------------------------------------------------------
+add_executable(kf_backup_tests
+    src/tests/test_backup.cpp
+)
+target_link_libraries(kf_backup_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_backup COMMAND kf_backup_tests)

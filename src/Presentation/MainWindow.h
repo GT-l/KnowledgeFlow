@@ -19,6 +19,7 @@ class AdaptivePlanService;
 class AnalysisService;
 class BackupService;
 class DependencyService;
+class ExamService;
 class ImportService;
 class KnowledgeService;
 class LearningPathService;
@@ -26,6 +27,7 @@ class LearningService;
 class MasteryService;
 class PacingService;
 class QuizCompositionService;
+class ReportService;
 class QuizService;
 class ReviewService;
 class StatsService;
@@ -40,6 +42,7 @@ namespace presentation
 {
 
 class DependencyPage;
+class ExamPage;
 class HomePage;
 class ImportPage;
 class KnowledgePage;
@@ -47,6 +50,7 @@ class LearningPathPage;
 class MyLearningPage;
 class PlanPage;
 class QuizPage;
+class ReportPage;
 class SettingsPage;
 class StatsPage;
 class SubjectsPage;
@@ -77,6 +81,8 @@ struct AppServices
     application::BackupService *backup = nullptr;
     application::ImportService *import = nullptr;
     application::LearningPathService *learningPath = nullptr;
+    application::ExamService *exam = nullptr;
+    application::ReportService *report = nullptr;
     QString databasePath;      ///< 设置页展示/恢复提示用（空则显示未知）
 };
 
@@ -90,6 +96,8 @@ struct AppServices
  * D01：设置页接入真实备份/恢复（C07），最后一个占位页清零。
  * D02：资料导入页接入 C01–C03 本地文件导入（TXT/MD/HTML/PDF/DOCX/EPUB）。
  * D03：学习路径页接入 C04 个性化学习路径（预览 / 保存快照 / 撤销 / 查看快照）。
+ * D04：限时考试页接入 C05 有限时组卷与成绩统计。
+ * D05：学习报告页接入 C06 学习报告预览与 CSV/PDF 导出。
  * FIX-04 F-26：数据库不可用时给出持续可见的错误横幅（原因 + 重试），
  * 并禁用数据相关导航/页面，禁止「按钮点了没反应」。
  */
@@ -111,8 +119,10 @@ public:
         PagePlan,       ///< B10 学习计划
         PageToday,      ///< B10 今日任务
         PageQuiz,       ///< B09 组卷测试
+        PageExam,       ///< D04 限时考试
         PageWrong,      ///< B10 错题本
         PageStats,      ///< B10 学习统计
+        PageReport,     ///< D05 学习报告导出
         PageSettings    ///< D01 设置与备份恢复
     };
 
@@ -170,8 +180,10 @@ private:
     PlanPage *m_planPage = nullptr;
     TodayPage *m_todayPage = nullptr;
     QuizPage *m_quizPage = nullptr;
+    ExamPage *m_examPage = nullptr;
     WrongPage *m_wrongPage = nullptr;
     StatsPage *m_statsPage = nullptr;
+    ReportPage *m_reportPage = nullptr;
     SettingsPage *m_settingsPage = nullptr;
 };
 

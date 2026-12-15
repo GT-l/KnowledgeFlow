@@ -10,7 +10,7 @@
 |---|---|---|---|
 | L1 单元 | 纯算法、领域规则、输入校验 | 分词/停用词/语言识别/TF-IDF/TextRank/混合抽取（`kf_nlp`）、主题规则（`kf_subjects`）、基础错误与路径（`kf_smoke`）、指标与审计纯函数（`kf_evaluation`）、DAG 准入/环检测/拓扑排序/分层布局（`kf_dependency`） | CTest + Qt Test |
 | L2 集成 | Repository + SQLite + 迁移 + 本地 fixture 网络 | 数据库 v1→v3（`kf_database`）；采集 200/403/404/429/500、超时/取消/重试/去重（`kf_acquisition`，本地 `QTcpServer`，不访问外网）；解析（`kf_parsing`）；知识/计划/学习/题库/统计链路（对应套件）；数据质量审计（`kf_evaluation`） | CTest + 临时隔离数据库 |
-| L3 UI | 页面导航、真实数据绑定、表单与按钮行为 | 主窗口与无占位页/不可用诚实性（`kf_ui`）、主题页（`kf_subjects`）、知识树（`kf_knowledge`）、依赖图页顺序/环/修复（`kf_dependency`）、设置页备份/校验/恢复（`kf_settings`）、资料导入页（`kf_import_ui`）、学习路径页（`kf_learning_path_ui`） | Qt Test 驱动真实 Widget |
+| L3 UI | 页面导航、真实数据绑定、表单与按钮行为 | 主窗口与无占位页/不可用诚实性（`kf_ui`）、主题页（`kf_subjects`）、知识树（`kf_knowledge`）、依赖图页顺序/环/修复（`kf_dependency`）、设置页备份/校验/恢复（`kf_settings`）、资料导入页（`kf_import_ui`）、学习路径页（`kf_learning_path_ui`）、限时考试页（`kf_exam_ui`）、学习报告页（`kf_report_ui`） | Qt Test 驱动真实 Widget |
 | L4 端到端 | 主题→采集→解析→提取→确认→计划→学习→测试→复习 | `kf_integration` 5 用例（完整闭环 + 重启恢复 + 并发防重），A13 已验收 | CTest + 临时隔离数据库 |
 | G 门禁 | 配置、编译告警、全量回归、报告 | `scripts/run_tests.sh`：CMake configure → build → **0 warning 硬门禁** → CTest → JUnit/日志落盘 | 每次 push / PR / 手动 |
 
@@ -51,7 +51,7 @@
 | `kf_import_formats` | `kf_import_formats_tests` | 20 | C02 各格式定位与来源追溯：Markdown 标题层级与 sectionPath（含同级新标题弹出旧栈）、无标题文本不编造章节、HTML h1–h6 与正文段继承章节上下文、段落偏移可切回原文；Deflate 与 `qCompress` 往返一致 / 手工空 stored 块 / 垃圾输入被拒 / 解压上限 `OutOfCapacity`；PDF 未压缩与 Flate 压缩内容流、多页页码 1..3、ToUnicode CMap 映射、**加密 / 无文本层 / 损坏 / 不支持过滤器 / 无 ToUnicode 的复合字体全部明确失败**；导入链路：PDF 片段带页码与书签章节且落库可回读、伪装 `.txt` 的 PDF 走 PDF 路径、导入文本清洗后内容哈希非空且相同内容标重复 |
 | `kf_import_docs` | `kf_import_docs_tests` | 19 | C03 DOCX/EPUB 扩展格式：ZIP stored/deflate 条目读取与文件列表、加密/缺条目/垃圾输入拒绝、raw DEFLATE 往返与解压上限；DOCX Heading 层级与锚点偏移、`outlineLvl` 回退、表格文字抽取 + 图片计数、缺 document.xml / 空文档明确失败；EPUB 严格按 spine 顺序、h1–h6 章节锚点、图片计数、缺 container.xml / 无 spine 明确失败；导入链路：DOCX/EPUB 落库后 heading_level/section_path 可回读且内容哈希非空、伪装扩展名按文件头识别并标注、加密 DOCX 失败分类落库、不支持格式由 Unknown/二进制承担 |
 | `kf_learningpath` | `kf_learningpath_tests` | 14 | C04 个性化学习路径：目标 + 前置闭包（拓扑序与 reason）、已掌握目标跳过整条上游、关闭前置补齐、环阻断、缺失目标报告、同输入确定性；preview 不落库、apply 落快照可回读（含目标 JSON）、revoke 软删除不改快照、跨主题目标拒绝（零步骤不落库）、归档主题 apply 被拒、主题删除级联清路径 |
-| `kf_exam` | `kf_exam_tests` | 13 | C05 限时考试：开考（组卷落记录 + 缺口 none）、题库不足按实际题量、交卷按流水算 100 分、超时只答 1/2 算 50 分且标超时、终态不可重复交卷、成绩按难度/知识点分桶、历史与趋势（3 场全对平均 100）、样本不足提示、参数校验、归档主题拒绝、级联删除 |
+| `kf_exam` | `kf_exam_tests` | 14 | C05 限时考试：开考（组卷落记录 + 缺口 none）、题库不足按实际题量、交卷按流水算 100 分、超时只答 1/2 算 50 分且标超时、终态不可重复交卷、成绩按难度/知识点分桶、历史与趋势（3 场全对平均 100）、样本不足提示、参数校验、归档主题拒绝、级联删除；D04 增补 `find`/`paper` 回读考试与按原卷取题 |
 | `kf_report` | `kf_report_tests` | 11 | C06 学习报告与导出：周期窗口（1/7/30）、日报告反映真实记录（10 分钟 + 3 题 2 对 = 66.7%）、空报告无假数据（30 行补 0、正确率样本不足）、CSV 转义（逗号/引号/换行）、CSV 与报告数字一致（特殊字符主题名 + UTF-8 BOM）、空数据仍写出、PDF 生成真实文件（%PDF- 头 + %%EOF）、CSV/PDF 行数一致、非法周期与空路径拒绝 |
 | `kf_backup` | `kf_backup_tests` | 11 | C07 备份与恢复：备份经完整校验（非仅文件存在）、手动/自动标记、篡改字节检出、缺 sidecar 检出、预览只读且诚实、真实恢复演练（打开恢复库核主题名与行数）、拒绝覆盖已存在目标、篡改备份恢复被拒且回滚不留半成品、空库也可备份 |
 | `kf_sync` | `kf_sync_tests` | 10 | C08 同步协议设计（纯计算）：版本向量 dominates/observe、三方合并（单方改/双方相同/字段冲突保留三值/缺基线拒绝/删除vs更新）、合并确定性、离线队列（幂等入队/确定性回放去重/失败 attempts 不清零/成功出队） |
@@ -59,11 +59,15 @@
 | `kf_import_ui` | `kf_import_ui_tests` | 9 | D02 资料导入界面：导航 13 项含「资料导入」且真实 ImportPage、主题下拉含真实主题、服务缺失提示不可用且无按钮、导入 Markdown 成功并落库（状态「成功 1，失败 0」+ 列表行「已完成」+ resourceId>0）、空正文文件失败并显示落库原因且重试仍失败（attempts=2）、重复导入标注「重复内容」、选中 queued 任务取消后状态 Cancelled、归档主题标注「已归档」且导入被拒 |
 | `kf_settings` | `kf_settings_tests` | 10 | D01 设置页与备份/恢复界面：真实 SettingsPage（无占位、显示数据库路径、声明明文不加密）、服务缺失时诚实提示不可用且无备份按钮、立即备份产出 `.db` + `.kfbak.json` 且结果含校验摘要/SHA-256、空目录可视失败、校验区分有效/篡改/缺失、恢复预览只读（目录无新增文件 + 按钮启用）、恢复到新文件成功且恢复库真实可打开并提示退出后替换、目标已存在拒绝且原文件不被改动 |
 | `kf_learning_path_ui` | `kf_learning_path_ui_tests` | 10 | D03 学习路径界面：导航 13 项含「学习路径」且真实 LearningPathPage、服务缺失提示不可用且无按钮、目标列表仅已确认知识点（候选不列出）、预览按拓扑序显示 A→B→C 且 A 标「补齐前置」/C 标「[目标]」+ 摘要含「补齐前置 2」且未落库、保存后已保存列表出现「[进行中] 冲刺目标 · 3 步」且库内 Active 3 步、已掌握 A/B 标「已掌握（跳过）」且摘要「需学 1 步/跳过已掌握 2」、撤销后行标「[已撤销]」且历史保留（Revoked + revokedAt 非空 + 步骤仍在）、归档主题标注「已归档」可预览但保存被拒且零路径、查看所选快照在知识点改名后仍显示旧名（不漂移） |
-| **合计** | **39 套件** | **559** | **39/39 passed，0 failed，0 warning**（D03 后实测，2026-12-15） |
+| `kf_exam_ui` | `kf_exam_ui_tests` | 9 | D04 限时考试界面：导航 15 项含「限时考试」且真实 ExamPage、控件齐全、归档主题标注「已归档」、服务缺失提示不可用且无按钮、请求 5 题实际 2 题时状态含「题库不足/按实际 2 题开考」+ 试卷 2 行 + 计时 + 历史 `[进行中] … 0/2`、作答期间不泄露单题对错且标 `[已答]`、交卷 1/2 对得 50 分 + 难度/知识点分桶（知识点名翻译）+ 历史 `[已交卷]` + 趋势「少于 3 场仅供参考」+ 终态不可重复交卷、`started_at` 改到 2 小时前后 `checkTimeout()` → `[已超时] 得分 0` 且库内 Expired、历史已交卷只读看成绩 `得分 100`、进行中考试答 1 题后换窗口恢复「已答 1/2」并可继续、归档主题开考失败状态含 `archived` 且历史 0 行 |
+| `kf_report_ui` | `kf_report_ui_tests` | 7 | D04 学习报告界面：导航 15 项含「学习报告」且真实 ReportPage、三周期下拉、导出按钮预览前禁用且摘要「尚未生成预览」、服务缺失提示不可用且无按钮、真实记录日报 1 行且 `正确率 66.7%` 与明细一致、切周期立即失效并禁用导出、周报 7 行、空主题「样本不足」且不含 `0.0%`、归档主题标注「已归档」仍可生成报告、未预览导出被拒且不产生文件、CSV 带 UTF-8 BOM 且数字一致（主题/学习 10 分钟/答题 3/正确率 66.7%）、PDF `%PDF-` + `%%EOF`、不可写路径与空路径如实失败且不覆盖上次成功路径 |
+| **合计** | **41 套件** | **576** | **41/41 passed，0 failed，0 warning**（D04 后实测，2026-12-15） |
 
 口径：按 Qt Test `Totals:` 原始输出统计（含每个套件的 init/cleanupTestCase）；数字随批次滚动更新，历史口径不再复述。
 
 > B09 同口径复查时修正了三处历史少记：`kf_review` 18→20、`kf_mastery` 15→17、`kf_adaptive` 14→16（此前表格按槽位数记，漏了 init/cleanup）。因此 327 → 355 的差额为：新增 `kf_quizengine` 20 + `kf_ui` 2 + 复查修正 6。
+
+> D04 之后：559 → **576**（`kf_exam` 13 → 14 增补 `find`/`paper` 测试，新增 `kf_exam_ui` 9 项与 `kf_report_ui` 7 项，套件 39 → 41），**无 schema 变更**（两页只调用 C05/C06 服务与既有 `QuizService`；`ExamService` 仅增只读接口）。
 
 > D03 之后：549 → **559**（新增 `kf_learning_path_ui` 10 项，套件 38 → 39），**无 schema 变更**（学习路径界面只调用 C04 `LearningPathService` 与既有知识点/主题服务）。
 
@@ -132,13 +136,15 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 
 ## 5. 覆盖缺口与不做的事
 
-缺口登记唯一版本在 `docs/FINAL_ACCEPTANCE_TEST_PLAN.md` §9。阶段三 C01–C09 的图形界面（除 D01 设置/备份恢复、D02 导入、D03 学习路径外）尚未实现，不计入通过率；Windows 真机 UI 按 D1 归后续验收；覆盖率与静态分析未接入；外网真实站点只做人工冒烟，不进 CI。
+缺口登记唯一版本在 `docs/FINAL_ACCEPTANCE_TEST_PLAN.md` §9。阶段三 C01–C09 中具备界面入口的能力已在 D01–D04 接入界面（备份/恢复、导入、学习路径、限时考试、报告导出）；C08 同步仅有协议设计、无服务端，不计入通过率；Windows 真机 UI 按 D1 归后续验收；覆盖率与静态分析未接入；外网真实站点只做人工冒烟，不进 CI。
 
 ## 6. 门禁与批次纪律的关系
 
 `PROJECT_PLAN.md` §6 定义批次状态；只有「构建成功 + 全量门禁通过 + 无未解释新增告警 + 文档更新」才允许标记验收通过。任何批次（包括纯文档/流程改动）完成后都要至少跑一次 §3 的脚本，并把结果写回项目计划。
 
 ## 7. 执行记录
+
+- **2026-12-15（D04 限时考试与学习报告界面）**：`kf_exam` 13 → 14（`find`/`paper` 回读考试与按原卷取题）；新增 `kf_exam_ui` 9 项——导航 15 项、服务缺失诚实提示、题库不足与 shortfall、作答不泄露对错、交卷 50 分与难度/知识点分桶、趋势仅供参考、终态不可重复交卷、超时自动 `expire()`、历史已交卷只读与进行中恢复已答、归档主题拒绝开考；新增 `kf_report_ui` 7 项——导航 15 项、服务缺失诚实提示、真实统计预览（66.7%）、切周期失效、空数据「样本不足」不写 0%、归档主题只读可生成、先预览后导出且 CSV（UTF-8 BOM）/PDF（`%PDF-`+`%%EOF`）与预览一致、失败不覆盖上次成功路径。实现侧新增 `Presentation/pages/ExamPage.{h,cpp}`、`ReportPage.{h,cpp}`，`MainWindow` 增 `PageExam`/`PageReport` 并注入 `exam`/`report`，`main.cpp` 装配，`test_ui`/`test_import_ui`/`test_learning_path_ui` 导航数 13→15；`ExamService` 增 `find`/`paper`。**无 schema 变更**。套件口径 **559 → 576**，本地门禁 **41/41、0 warning**（`build-d04`），`-Wshadow` 探测通过；CI run 待回填。口径见 `PROJECT_PLAN.md` D73。
 
 - **2026-12-15（D03 学习路径界面）**：新增 `kf_learning_path_ui` 套件（10 项）——导航 13 项含「学习路径」且真实 `LearningPathPage`、控件齐全、目标列表仅 3 个已确认知识点（候选不出现）；服务缺失诚实提示不可用且无预览按钮；选目标 C 预览 3 步按拓扑序 A→B→C（A 补齐前置、C 目标），摘要含「补齐前置 2」且状态含「尚未保存」，`list()` 为空；路径名「冲刺目标」保存后列表新行含「[进行中]」「3 步」，库内 Active/3 步；A/B 已掌握时目标在前、两条标「已掌握（跳过）」且摘要「需学 1 步/跳过已掌握 2」；撤销后行保留并标「[已撤销]」，库内 Revoked + revokedAt 非空 + 步骤仍 3 条；归档主题标「已归档」，可预览但保存被拒（状态含「保存路径失败」「archived」）且零落库；查看所选快照在知识点改名后仍显示旧名（快照不漂移）。实现侧新增 `Presentation/pages/LearningPathPage.{h,cpp}`，`MainWindow` 新增 `PageLearningPath` 并注入 `learningPath`，`test_ui`/`test_import_ui` 导航数 12→13。同时精简 README 主页，详细限制迁至 `docs/KNOWN_LIMITATIONS.md`。**无 schema 变更**。套件口径 **549 → 559**，本地门禁 **39/39、0 warning**（`build-d03`），`-Wshadow` 探测通过；CI run `49472621058` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）全 success（release skipped，非 tag 不发版）。口径见 `PROJECT_PLAN.md` D72。
 

@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "Infrastructure/QuestionRepository.h"
+#include "Infrastructure/QuizPaperRepository.h"
 
 namespace kf
 {
@@ -193,6 +194,20 @@ domain::AppError ExamService::submit(qint64 examId, domain::ExamResult *out)
 domain::AppError ExamService::expire(qint64 examId, domain::ExamResult *out)
 {
     return finishExam(examId, domain::ExamStatus::Expired, out);
+}
+
+domain::AppError ExamService::find(qint64 examId, domain::Exam *out)
+{
+    return m_exams.find(examId, out);
+}
+
+domain::AppError ExamService::paper(qint64 examId, domain::ComposedPaper *out)
+{
+    domain::Exam exam;
+    const domain::AppError err = m_exams.find(examId, &exam);
+    if (!err.isOk())
+        return err;
+    return infra::QuizPaperRepository(m_db).findPaper(exam.paperSessionId, out);
 }
 
 domain::AppError ExamService::result(qint64 examId, domain::ExamResult *out)

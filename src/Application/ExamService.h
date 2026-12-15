@@ -4,6 +4,7 @@
 
 #include "Domain/AppError.h"
 #include "Domain/Exam.h"
+#include "Domain/QuizComposition.h"
 #include "Infrastructure/Database.h"
 #include "Infrastructure/ExamRepository.h"
 
@@ -37,6 +38,12 @@ public:
 
     /// 超时（status=expired）。未作答的题目按错计，仍给成绩快照。
     domain::AppError expire(qint64 examId, domain::ExamResult *out);
+
+    /// 读取单场考试（含开始时间/时限/试卷 session，供界面恢复未结束考试）。
+    domain::AppError find(qint64 examId, domain::Exam *out);
+
+    /// 读取该场考试对应的试卷（按原卷顺序取题；已删除的题跳过并在 explanation 标注）。
+    domain::AppError paper(qint64 examId, domain::ComposedPaper *out);
 
     domain::AppError result(qint64 examId, domain::ExamResult *out);
     domain::AppError history(qint64 subjectId, int limit, QList<domain::ExamSummary> *out);

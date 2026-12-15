@@ -101,7 +101,7 @@ void TestImportUi::importPageIsWiredAndNavigable()
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
-    QCOMPARE(navButtons.size(), 13);
+    QCOMPARE(navButtons.size(), 15);
     bool foundImportNav = false;
     for (QPushButton *btn : navButtons)
         if (btn->text() == QStringLiteral("资料导入"))

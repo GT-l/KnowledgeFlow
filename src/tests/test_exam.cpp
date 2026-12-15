@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QJsonDocument>
+#include <QSet>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <memory>
@@ -41,6 +42,7 @@ private slots:
     void invalidParametersRejected();
     void archivedSubjectCannotStart();
     void cascadingDeleteRemovesExams();
+    void findAndPaperReturnExamQuestions();
 
 private:
     qint64 newSubject(const QString &name);
@@ -368,6 +370,38 @@ void TestExam::cascadingDeleteRemovesExams()
     QVERIFY(m_subjects->remove(s).isOk());
     domain::ExamResult result;
     QVERIFY(!exams.result(exam.id, &result).isOk());
+}
+
+void TestExam::findAndPaperReturnExamQuestions()
+{
+    const qint64 s = newSubject(QStringLiteral("读取试卷"));
+    const qint64 k = addKnowledge(s, QStringLiteral("知识点"));
+    const qint64 q1 = addJudgeQuestion(s, k, true, 2);
+    const qint64 q2 = addJudgeQuestion(s, k, false, 3);
+    application::ExamService exams(*m_db);
+    domain::ExamOptions options;
+    options.subjectId = s;
+    options.questionCount = 2;
+    options.timeLimitMinutes = 15;
+    domain::Exam exam;
+    QVERIFY(exams.start(options, &exam).isOk());
+
+    domain::Exam loaded;
+    QVERIFY(exams.find(exam.id, &loaded).isOk());
+    QCOMPARE(loaded.id, exam.id);
+    QCOMPARE(loaded.paperSessionId, exam.paperSessionId);
+    QCOMPARE(loaded.startedAt, exam.startedAt);
+    QCOMPARE(loaded.timeLimitMinutes, 15);
+
+    domain::ComposedPaper paper;
+    QVERIFY(exams.paper(exam.id, &paper).isOk());
+    QCOMPARE(paper.sessionId, exam.paperSessionId);
+    QCOMPARE(paper.questions.size(), 2);
+    QSet<qint64> ids;
+    for (const domain::Question &question : paper.questions)
+        ids.insert(question.id);
+    QVERIFY(ids.contains(q1));
+    QVERIFY(ids.contains(q2));
 }
 
 QTEST_GUILESS_MAIN(TestExam)

@@ -5,6 +5,7 @@
 #include "Application/AnalysisService.h"
 #include "Application/BackupService.h"
 #include "Application/DependencyService.h"
+#include "Application/ExamService.h"
 #include "Application/ImportService.h"
 #include "Application/KnowledgeService.h"
 #include "Application/LearningPathService.h"
@@ -13,6 +14,7 @@
 #include "Application/PacingService.h"
 #include "Application/QuizCompositionService.h"
 #include "Application/QuizService.h"
+#include "Application/ReportService.h"
 #include "Application/ReviewService.h"
 #include "Application/StatsService.h"
 #include "Application/StudyPlanService.h"
@@ -74,6 +76,8 @@ int main(int argc, char *argv[])
     kf::application::BackupService backups(db);
     kf::application::ImportService importer(db);
     kf::application::LearningPathService learningPaths(db);
+    kf::application::ExamService exams(db);
+    kf::application::ReportService reports(db);
 
     kf::presentation::AppServices services;
     services.subjects = &subjects;
@@ -92,6 +96,8 @@ int main(int argc, char *argv[])
     services.backup = &backups;
     services.import = &importer;
     services.learningPath = &learningPaths;
+    services.exam = &exams;
+    services.report = &reports;
     services.databasePath = db.isOpen() ? db.connection().databaseName()
                                         : kf::infra::Database::defaultDatabasePath();
 

@@ -267,6 +267,8 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/DependencyPage.cpp
     src/Presentation/pages/QuizPage.h
     src/Presentation/pages/QuizPage.cpp
+    src/Presentation/pages/ExamPage.h
+    src/Presentation/pages/ExamPage.cpp
     src/Presentation/pages/MyLearningPage.h
     src/Presentation/pages/MyLearningPage.cpp
     src/Presentation/pages/PlanPage.h
@@ -277,6 +279,8 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/WrongPage.cpp
     src/Presentation/pages/StatsPage.h
     src/Presentation/pages/StatsPage.cpp
+    src/Presentation/pages/ReportPage.h
+    src/Presentation/pages/ReportPage.cpp
     src/Presentation/pages/SettingsPage.h
     src/Presentation/pages/SettingsPage.cpp
     src/Presentation/pages/ActivityHeatmap.h
@@ -620,6 +624,26 @@ add_executable(kf_import_docs_tests
 target_link_libraries(kf_import_docs_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_import_docs COMMAND kf_import_docs_tests)
+
+# ---------------------------------------------------------------
+# kf_exam_ui_tests：D04 限时考试界面（开考 / 作答 / 交卷 / 超时 / 历史恢复）
+# ---------------------------------------------------------------
+add_executable(kf_exam_ui_tests
+    src/tests/test_exam_ui.cpp
+)
+target_link_libraries(kf_exam_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_exam_ui COMMAND kf_exam_ui_tests)
+
+# ---------------------------------------------------------------
+# kf_report_ui_tests：D04 学习报告与导出界面（预览 / 样本不足 / CSV/PDF）
+# ---------------------------------------------------------------
+add_executable(kf_report_ui_tests
+    src/tests/test_report_ui.cpp
+)
+target_link_libraries(kf_report_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_report_ui COMMAND kf_report_ui_tests)
 
 # ---------------------------------------------------------------
 # kf_learning_path_ui_tests：D03 学习路径界面（预览 / 保存快照 / 撤销 / 归档只读）

@@ -9,6 +9,7 @@
 
 #include "Theme.h"
 #include "pages/DependencyPage.h"
+#include "pages/ExamPage.h"
 #include "pages/HomePage.h"
 #include "pages/ImportPage.h"
 #include "pages/KnowledgePage.h"
@@ -16,6 +17,7 @@
 #include "pages/MyLearningPage.h"
 #include "pages/PlanPage.h"
 #include "pages/QuizPage.h"
+#include "pages/ReportPage.h"
 #include "pages/SettingsPage.h"
 #include "pages/StatsPage.h"
 #include "pages/SubjectsPage.h"
@@ -134,6 +136,8 @@ void MainWindow::buildPages()
         live.backup = nullptr;
         live.import = nullptr;
         live.learningPath = nullptr;
+        live.exam = nullptr;
+        live.report = nullptr;
     }
 
     while (m_stack->count() > 0)
@@ -152,8 +156,10 @@ void MainWindow::buildPages()
     m_planPage = nullptr;
     m_todayPage = nullptr;
     m_quizPage = nullptr;
+    m_examPage = nullptr;
     m_wrongPage = nullptr;
     m_statsPage = nullptr;
+    m_reportPage = nullptr;
     m_settingsPage = nullptr;
 
     m_homePage = new HomePage(live.subjects, m_stack);
@@ -180,8 +186,10 @@ void MainWindow::buildPages()
     m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, live.pacing, m_stack);
     m_quizPage = new QuizPage(live.subjects, live.knowledge, live.quizComposition, live.quiz,
                               m_stack);
+    m_examPage = new ExamPage(live.exam, live.subjects, live.quiz, live.knowledge, m_stack);
     m_wrongPage = new WrongPage(live.subjects, live.stats, m_stack);
     m_statsPage = new StatsPage(live.subjects, live.analysis, m_stack);
+    m_reportPage = new ReportPage(live.report, live.subjects, m_stack);
     m_settingsPage = new SettingsPage(live.backup, live.databasePath, m_stack);
 
     // 顺序必须与 PageId 一致（PageHome … PageSettings）。
@@ -195,8 +203,10 @@ void MainWindow::buildPages()
     m_stack->addWidget(m_planPage);        // PagePlan
     m_stack->addWidget(m_todayPage);       // PageToday
     m_stack->addWidget(m_quizPage);        // PageQuiz
+    m_stack->addWidget(m_examPage);        // PageExam
     m_stack->addWidget(m_wrongPage);       // PageWrong
     m_stack->addWidget(m_statsPage);       // PageStats
+    m_stack->addWidget(m_reportPage);      // PageReport
     m_stack->addWidget(m_settingsPage);    // PageSettings
 }
 
@@ -263,8 +273,10 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
         {"学习计划", PagePlan},
         {"今日任务", PageToday},
         {"组卷测试", PageQuiz},
+        {"限时考试", PageExam},
         {"错题本", PageWrong},
         {"学习统计", PageStats},
+        {"学习报告", PageReport},
     };
     for (const auto &it : items)
         addNavButton(lay, QString::fromUtf8(it.text), it.page);

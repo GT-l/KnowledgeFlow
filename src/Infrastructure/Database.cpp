@@ -608,6 +608,28 @@ const char *const kMigrationV17[] = {
     R"(ALTER TABLE resource_segments ADD COLUMN section_path TEXT NOT NULL DEFAULT '')",
 };
 
+// ---- v18 迁移（C04）：个性化学习路径快照 ----
+// 路径是一次生成的快照：步骤以 JSON 随路径落库，不随知识点改名漂移，
+// 「生成时是什么样」必须可复查。撤销只改 status，历史行不删不改。
+const char *const kMigrationV18[] = {
+    R"(CREATE TABLE IF NOT EXISTS learning_paths (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL DEFAULT '',
+        goal TEXT NOT NULL DEFAULT '',
+        target_ids_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
+        step_count INTEGER NOT NULL DEFAULT 0,
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        revoked_at TEXT NOT NULL DEFAULT '',
+        steps_json TEXT NOT NULL DEFAULT '[]'))",
+    R"(CREATE INDEX IF NOT EXISTS idx_path_subject ON learning_paths(subject_id, created_at))",
+    R"(CREATE INDEX IF NOT EXISTS idx_path_status ON learning_paths(status))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1095,6 +1117,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 17;
+    }
+    if (current < 18)
+    {
+        const AppError err = runMigration(db, 18, kMigrationV18,
+                                          sizeof(kMigrationV18) / sizeof(kMigrationV18[0]));
+        if (!err.isOk())
+            return err;
+        current = 18;
     }
     return AppError::ok();
 }

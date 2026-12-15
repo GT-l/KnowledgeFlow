@@ -53,6 +53,7 @@ add_library(kf_core STATIC
     src/Domain/Analysis.h
     src/Domain/Pacing.h
     src/Domain/CrossSubject.h
+    src/Domain/LearningPath.h
     src/Domain/Import.h
     src/Domain/Subject.h
     src/Application/SubjectService.h
@@ -102,6 +103,8 @@ add_library(kf_core STATIC
     src/Application/CrossSubjectService.cpp
     src/Application/ImportService.h
     src/Application/ImportService.cpp
+    src/Application/LearningPathService.h
+    src/Application/LearningPathService.cpp
     src/Infrastructure/Config.h
     src/Infrastructure/Config.cpp
     src/Infrastructure/Database.h
@@ -176,6 +179,10 @@ add_library(kf_core STATIC
     src/Infrastructure/DocxTextExtractor.cpp
     src/Infrastructure/EpubTextExtractor.h
     src/Infrastructure/EpubTextExtractor.cpp
+    src/Infrastructure/LearningPathBuilder.h
+    src/Infrastructure/LearningPathBuilder.cpp
+    src/Infrastructure/LearningPathRepository.h
+    src/Infrastructure/LearningPathRepository.cpp
     src/Infrastructure/ImportRepository.h
     src/Infrastructure/ImportRepository.cpp
     src/Infrastructure/Logger.h
@@ -590,3 +597,13 @@ add_executable(kf_import_docs_tests
 target_link_libraries(kf_import_docs_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_import_docs COMMAND kf_import_docs_tests)
+
+# ---------------------------------------------------------------
+# kf_learningpath_tests：C04 个性化学习路径（目标 / 前置闭包 / 跳掌握 / 预览 / 撤销）
+# ---------------------------------------------------------------
+add_executable(kf_learningpath_tests
+    src/tests/test_learningpath.cpp
+)
+target_link_libraries(kf_learningpath_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_learningpath COMMAND kf_learningpath_tests)

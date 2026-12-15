@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 17);
+    QCOMPARE(db.schemaVersion(), 18);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -384,6 +384,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
         // 把库「降级」成 v1 形态：删掉 A07/A08 及 FIX-01 新增列并把 user_version 改回 1
         QSqlQuery q(db.connection());
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE learning_paths"),
                  QStringLiteral("DROP TABLE import_jobs"),
                  QStringLiteral("DROP TABLE cross_subject_refs"),
                  QStringLiteral("DROP TABLE pacing_assessments"),
@@ -427,7 +428,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 17);
+    QCOMPARE(upgraded.schemaVersion(), 18);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -477,6 +478,12 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     QVERIFY2(segmentColumns.contains(QStringLiteral("heading_level")), "heading_level");
     QVERIFY2(segmentColumns.contains(QStringLiteral("section_path")), "section_path");
     QVERIFY2(segmentColumns.contains(QStringLiteral("page_number")), "page_number");
+
+    // C04：v18 迁移必须建出学习路径快照表。
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='learning_paths'")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 1);
 
     // C00：v15 迁移必须建出受控的跨主题引用表（默认关闭、显式记录理由）。
     QVERIFY(q.exec(QStringLiteral(
@@ -541,6 +548,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
 
         // 降级成 v4 形态：删掉 v5 新增列并把 user_version 改回 4
         for (const QString &statement : {
+                 QStringLiteral("DROP TABLE learning_paths"),
                  QStringLiteral("DROP TABLE import_jobs"),
                  QStringLiteral("DROP TABLE cross_subject_refs"),
                  QStringLiteral("DROP TABLE pacing_assessments"),
@@ -572,7 +580,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 17);
+    QCOMPARE(upgraded.schemaVersion(), 18);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留
@@ -612,6 +620,16 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
         segmentColumns.append(seg.value(0).toString());
     QVERIFY2(segmentColumns.contains(QStringLiteral("heading_level")), "heading_level");
     QVERIFY2(segmentColumns.contains(QStringLiteral("section_path")), "section_path");
+
+    // C04：v18 学习路径表与索引必须存在。
+    QVERIFY(seg.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='learning_paths'")));
+    QVERIFY(seg.next());
+    QCOMPARE(seg.value(0).toInt(), 1);
+    QVERIFY(seg.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='idx_path_subject'")));
+    QVERIFY(seg.next());
+    QCOMPARE(seg.value(0).toInt(), 1);
 }
 
 void TestDatabase::queryFailureIsNotReportedAsNotFound()

@@ -7,6 +7,7 @@
 #include "Application/DependencyService.h"
 #include "Application/ImportService.h"
 #include "Application/KnowledgeService.h"
+#include "Application/LearningPathService.h"
 #include "Application/LearningService.h"
 #include "Application/MasteryService.h"
 #include "Application/PacingService.h"
@@ -72,6 +73,7 @@ int main(int argc, char *argv[])
     kf::application::PacingService pacing(db);
     kf::application::BackupService backups(db);
     kf::application::ImportService importer(db);
+    kf::application::LearningPathService learningPaths(db);
 
     kf::presentation::AppServices services;
     services.subjects = &subjects;
@@ -89,6 +91,7 @@ int main(int argc, char *argv[])
     services.pacing = &pacing;
     services.backup = &backups;
     services.import = &importer;
+    services.learningPath = &learningPaths;
     services.databasePath = db.isOpen() ? db.connection().databaseName()
                                         : kf::infra::Database::defaultDatabasePath();
 

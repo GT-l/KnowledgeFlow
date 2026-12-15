@@ -12,6 +12,7 @@
 #include "pages/HomePage.h"
 #include "pages/ImportPage.h"
 #include "pages/KnowledgePage.h"
+#include "pages/LearningPathPage.h"
 #include "pages/MyLearningPage.h"
 #include "pages/PlanPage.h"
 #include "pages/QuizPage.h"
@@ -132,6 +133,7 @@ void MainWindow::buildPages()
         live.pacing = nullptr;
         live.backup = nullptr;
         live.import = nullptr;
+        live.learningPath = nullptr;
     }
 
     while (m_stack->count() > 0)
@@ -146,6 +148,7 @@ void MainWindow::buildPages()
     m_myLearningPage = nullptr;
     m_knowledgePage = nullptr;
     m_dependencyPage = nullptr;
+    m_learningPathPage = nullptr;
     m_planPage = nullptr;
     m_todayPage = nullptr;
     m_quizPage = nullptr;
@@ -171,6 +174,8 @@ void MainWindow::buildPages()
     m_myLearningPage = new MyLearningPage(live.subjects, live.plans, live.learning, m_stack);
     m_knowledgePage = new KnowledgePage(live.subjects, live.knowledge, m_stack);
     m_dependencyPage = new DependencyPage(live.subjects, live.dependencies, m_stack);
+    m_learningPathPage = new LearningPathPage(live.learningPath, live.subjects, live.knowledge,
+                                              m_stack);
     m_planPage = new PlanPage(live.subjects, live.plans, live.adaptive, m_stack);
     m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, live.pacing, m_stack);
     m_quizPage = new QuizPage(live.subjects, live.knowledge, live.quizComposition, live.quiz,
@@ -186,6 +191,7 @@ void MainWindow::buildPages()
     m_stack->addWidget(m_myLearningPage);  // PageMyLearning
     m_stack->addWidget(m_knowledgePage);   // PageKnowledge
     m_stack->addWidget(m_dependencyPage);  // PageDependency
+    m_stack->addWidget(m_learningPathPage); // PageLearningPath
     m_stack->addWidget(m_planPage);        // PagePlan
     m_stack->addWidget(m_todayPage);       // PageToday
     m_stack->addWidget(m_quizPage);        // PageQuiz
@@ -253,6 +259,7 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
         {"我的学习", PageMyLearning},
         {"知识体系", PageKnowledge},
         {"知识依赖图", PageDependency},
+        {"学习路径", PageLearningPath},
         {"学习计划", PagePlan},
         {"今日任务", PageToday},
         {"组卷测试", PageQuiz},

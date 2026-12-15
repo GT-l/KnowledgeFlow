@@ -21,6 +21,7 @@ class BackupService;
 class DependencyService;
 class ImportService;
 class KnowledgeService;
+class LearningPathService;
 class LearningService;
 class MasteryService;
 class PacingService;
@@ -42,6 +43,7 @@ class DependencyPage;
 class HomePage;
 class ImportPage;
 class KnowledgePage;
+class LearningPathPage;
 class MyLearningPage;
 class PlanPage;
 class QuizPage;
@@ -74,6 +76,7 @@ struct AppServices
     application::PacingService *pacing = nullptr;
     application::BackupService *backup = nullptr;
     application::ImportService *import = nullptr;
+    application::LearningPathService *learningPath = nullptr;
     QString databasePath;      ///< 设置页展示/恢复提示用（空则显示未知）
 };
 
@@ -86,6 +89,7 @@ struct AppServices
  * B10：我的学习 / 学习计划 / 今日任务 / 错题本 / 学习统计接入真实服务。
  * D01：设置页接入真实备份/恢复（C07），最后一个占位页清零。
  * D02：资料导入页接入 C01–C03 本地文件导入（TXT/MD/HTML/PDF/DOCX/EPUB）。
+ * D03：学习路径页接入 C04 个性化学习路径（预览 / 保存快照 / 撤销 / 查看快照）。
  * FIX-04 F-26：数据库不可用时给出持续可见的错误横幅（原因 + 重试），
  * 并禁用数据相关导航/页面，禁止「按钮点了没反应」。
  */
@@ -103,6 +107,7 @@ public:
         PageMyLearning, ///< B10 学习记录
         PageKnowledge,  ///< A07/A08
         PageDependency, ///< B04 知识依赖图与 DAG
+        PageLearningPath, ///< D03 个性化学习路径
         PagePlan,       ///< B10 学习计划
         PageToday,      ///< B10 今日任务
         PageQuiz,       ///< B09 组卷测试
@@ -161,6 +166,7 @@ private:
     MyLearningPage *m_myLearningPage = nullptr;
     KnowledgePage *m_knowledgePage = nullptr;
     DependencyPage *m_dependencyPage = nullptr;
+    LearningPathPage *m_learningPathPage = nullptr;
     PlanPage *m_planPage = nullptr;
     TodayPage *m_todayPage = nullptr;
     QuizPage *m_quizPage = nullptr;

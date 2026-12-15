@@ -52,8 +52,23 @@
 5. **macOS 包未签名未公证**（首次打开右键 → 打开）；Windows 包由 CI 产出但真机 UI 验收（DPI/文件对话框/退出清理）仍需人工。
 6. **备份明文不加密**，整库快照，sidecar 需与 db 配套保存。
 
-## 5. 发版后动作
+## 5. 首次 tag run 的 release 失败与修复（2026-12-15）
 
-1. CI run 三车道结果回填本文件与 `PROJECT_PLAN.md`。
+第一次打 tag 后，CI run `49452530052` 的**三车道全 success**（Windows x64 / macOS Intel x64 / macOS arm64），但 `release` job 的 "Create GitHub Release" 步骤失败。通过 check-run annotations 定位根因：
+
+```
+Validation Failed: {"resource":"ReleaseAsset","code":"custom","field":"size",
+"message":"size must be greater than or equal to 1"}
+```
+
+`softprops/action-gh-release` 的 `files: dist/*` 把 `test-results-*` 里的 **0 字节文件**（如空 `warnings.txt`）也当发布资产上传，GitHub 拒绝。
+
+**修复**：在 `Download artifacts` 后加 `Clean non-release files from dist` 步骤——删除 `dist/test-results-*` 目录与所有 0 字节文件，只留真正的安装包。随后重新提交、重新打 `v1.0.0` tag 触发干净的 release run。
+
+> 教训：ReleaseAsset 不接受 0 字节文件；`files: dist/*` 这种宽 glob 必须与「发布前清理」配套，不能假设下载下来的全是有效资产。
+
+## 6. 发版后动作
+
+1. 重新打 tag 后 CI run 三车道 + release 结果回填本文件与 `PROJECT_PLAN.md`。
 2. GitHub Release 链接回填 README。
 3. 工作区记忆更新（阶段三收官 + v1.0.0 发版）。

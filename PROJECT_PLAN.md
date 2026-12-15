@@ -235,6 +235,8 @@
 
 | D67 | （2026-12-15 C10 v1.0.0 发版口径）① 版本 **0.3.0 → 1.0.0**（CMake bundle version + README 顶部 + tag `v1.0.0` 三处一致）；注意 `package_mac.sh` 在启动时读 CMake 版本，脚本运行中改版本号会导致产物名是旧版——本次先跑出 0.3.0 DMG，发现后重新 `cmake` 配置刷新 `CMAKE_PROJECT_VERSION=1.0.0` 并重打包，产出正确的 `KnowledgeFlow-1.0.0-macOS-arm64.dmg`（28MB）。② 发布产物：本地打包脚本 Release 构建 + ctest 门禁 + macdeployqt + DMG；CI 三车道（Windows x64 / macOS Intel x64 / macOS arm64）产出 Windows zip 与 DMG artifact。③ 发版判定：tag `v*` 触发 release job，阻断车道 macOS x64 + Windows x64 必须 success、arm64 也必须 success 才自动建 Release（FIX-02 F-10）；未全绿不宣称已发布。④ 用户文档 `docs/USER_GUIDE.md` + 发布检查清单 `docs/C10_RELEASE.md` 如实登记已知限制（无阶段二三 GUI、同步仅设计、算法未做金标准、macOS 未签名、备份明文）。原因=发版是最后一道门禁，版本号与产物必须一致、能力边界必须如实；影响=CMake/README 版本升级 + 2 份文档，无代码/无 schema 变更；验证=本地 DMG 打包成功，CI / tag 待回填 |
 
+| D68 | （2026-12-15 v1.0.0 首次 tag run release 失败根因与修复）tag run `49452530052` 三车道全 success，但 release job 的 Create GitHub Release 失败。check-run annotations 给出根因：`Validation Failed: ReleaseAsset size must be greater than or equal to 1`——`files: dist/*` 把 `test-results-*` 里的 0 字节文件（空 warnings.txt 等）也当发布资产上传，GitHub 拒绝。修复：Download artifacts 后加 `Clean non-release files from dist` 步骤（删 test-results 目录 + `find -size 0 -delete`），重新提交并重打 v1.0.0 tag。教训：ReleaseAsset 不接受 0 字节资产，宽 glob 必须与发布前清理配套。原因=发版是最后门禁，产物必须真实有效；影响=仅 ci.yml release job + C10 文档，无代码/schema 变更；验证=待重打 tag 的 CI run 确认 |
+
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
 **审计关键结论**

@@ -215,6 +215,17 @@ jobs:
           merge-multiple: true
           path: dist
 
+      # C10/v1.0.0：softprops/action-gh-release 的 `files: dist/*` 会把 0 字节文件
+      # （如空的 warnings.txt）也当 ReleaseAsset 上传，GitHub 拒绝
+      # 「size must be greater than or equal to 1」导致 release job 失败。
+      # 发版前清理测试报告目录与所有空文件，只保留真正的安装包资产。
+      - name: Clean non-release files from dist
+        if: steps.lanes.outputs.x64_macos == 'success' && steps.lanes.outputs.x64_windows == 'success'
+        run: |
+          rm -rf dist/test-results-*
+          find dist -type f -size 0 -delete
+          echo "release assets:" && ls -lh dist/
+
       - name: Create GitHub Release
         id: publish
         if: >-

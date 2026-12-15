@@ -128,14 +128,48 @@ jobs:
         shell: bash
         continue-on-error: ${{ matrix.gate == false }}
         run: |
+          set -euo pipefail
           VERSION=$(sed -nE 's/^project\(KnowledgeFlow VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          ROOT="$PWD"
+          STAGE_NAME="KnowledgeFlow-$VERSION-Windows-x64"
+          STAGE="$ROOT/build/package-win/$STAGE_NAME"
+          ZIP="$ROOT/dist/$STAGE_NAME.zip"
+          rm -rf "$ROOT/build/package-win" "$ZIP"
+          mkdir -p "$STAGE" "$ROOT/dist"
+          cp build/knowledgeflow.exe "$STAGE/KnowledgeFlow.exe"
+          # Windows 包根因（历史）：此前对 build/knowledgeflow.exe 运行 windeployqt（插件落在
+          # build/platforms 等子目录），却只拷贝 build 根目录的 exe + dll，漏掉
+          # platforms/qwindows.dll 与 sqldrivers/qsqlite.dll，Windows 启动即报
+          # Could not find the Qt platform plugin "windows"。
+          # 现在直接在暂存目录的 exe 上 windeployqt，连同插件目录整体审计后入 zip。
           "$QT_ROOT_DIR/bin/windeployqt" --release --no-translations \
-            --no-system-d3d-compiler --no-opengl-sw build/knowledgeflow.exe
-          mkdir -p "dist/KnowledgeFlow-$VERSION-Windows-x64"
-          cp build/knowledgeflow.exe "dist/KnowledgeFlow-$VERSION-Windows-x64/"
-          cp build/*.dll "dist/KnowledgeFlow-$VERSION-Windows-x64/" 2>/dev/null || true
-          (cd dist && 7z a "KnowledgeFlow-$VERSION-Windows-x64.zip" \
-            "KnowledgeFlow-$VERSION-Windows-x64")
+            --no-system-d3d-compiler --no-opengl-sw "$STAGE/KnowledgeFlow.exe"
+          # 硬校验：运行所需插件必须在暂存目录与 zip 内，缺任一直接失败，不发坏包。
+          test -f "$STAGE/platforms/qwindows.dll"
+          test -f "$STAGE/sqldrivers/qsqlite.dll"
+          (cd "$ROOT/build/package-win" && 7z a "$ZIP" "$STAGE_NAME" >/dev/null)
+          7z l "$ZIP" | grep -q 'qwindows\.dll'
+          7z l "$ZIP" | grep -q 'qsqlite\.dll'
+          # 冒烟：真实启动打包目录里的 exe，确认 Qt platform plugin 能加载并保持运行。
+          SMOKE_EXE="$(cygpath -w "$STAGE/KnowledgeFlow.exe")" \
+          powershell -NoProfile -Command '
+            $p = Start-Process -FilePath $env:SMOKE_EXE -PassThru -RedirectStandardError "$env:TEMP\kf-smoke-err.txt" -RedirectStandardOutput "$env:TEMP\kf-smoke-out.txt"
+            Start-Sleep -Seconds 6
+            $text = ""
+            if (Test-Path "$env:TEMP\kf-smoke-err.txt") { $text += Get-Content "$env:TEMP\kf-smoke-err.txt" -Raw }
+            if (Test-Path "$env:TEMP\kf-smoke-out.txt") { $text += Get-Content "$env:TEMP\kf-smoke-out.txt" -Raw }
+            $alive = -not $p.HasExited
+            if ($alive) { Stop-Process -Id $p.Id -Force }
+            if ($text -match "Could not find the Qt platform plugin|no Qt platform plugin") {
+              Write-Error "packaged exe failed to load Qt platform plugin: $text"
+              exit 1
+            }
+            if (-not $alive) {
+              Write-Error "packaged exe exited early (exit=$($p.ExitCode))"
+              exit 1
+            }
+            Write-Host "packaged exe launched and stayed alive 6s (Qt platform plugin loaded)"
+          '
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -215,16 +249,23 @@ jobs:
           merge-multiple: true
           path: dist
 
-      # C10/v1.0.0：softprops/action-gh-release 的 `files: dist/*` 会把 0 字节文件
-      # （如空的 warnings.txt）也当 ReleaseAsset 上传，GitHub 拒绝
-      # 「size must be greater than or equal to 1」导致 release job 失败。
-      # 发版前清理测试报告目录与所有空文件，只保留真正的安装包资产。
+      # v1.1.0：Release 只发布可运行安装包（macOS DMG / Windows zip），
+      # 测试日志、报告、空文件与临时目录一律清理，不进入 Release。
+      # 同时复核：dist 里只剩安装包（此前版本曾把 build/test-results-* 日志
+      # 一并发出，且 Windows zip 缺 Qt 插件，现已修复）。
       - name: Clean non-release files from dist
         if: steps.lanes.outputs.x64_macos == 'success' && steps.lanes.outputs.x64_windows == 'success'
         run: |
-          rm -rf dist/test-results-*
-          find dist -type f -size 0 -delete
+          set -euo pipefail
+          find dist -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+          find dist -type f ! -name '*.dmg' ! -name '*.zip' ! -name '*.exe' -delete
           echo "release assets:" && ls -lh dist/
+          count_all=$(find dist -type f | wc -l | tr -d ' ')
+          count_pkg=$(find dist -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.exe' \) | wc -l | tr -d ' ')
+          test "$count_all" -eq "$count_pkg"
+          test "$count_pkg" -ge 2
+          test -n "$(find dist -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          test -n "$(find dist -maxdepth 1 -type f \( -name '*.zip' -o -name '*.exe' \) -print -quit)"
 
       - name: Create GitHub Release
         id: publish

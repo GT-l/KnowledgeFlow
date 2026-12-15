@@ -134,7 +134,7 @@ ctest --test-dir build -R '^kf_evaluation$' --output-on-failure
 
 ## 7. 执行记录
 
-- **2026-12-15（D01 设置与备份恢复界面）**：新增 `kf_settings` 套件（10 项）——真实 `SettingsPage` 接入主窗口、无占位文案、显示数据库路径、说明备份明文不加密；服务缺失时诚实提示「不可用」且不创建备份按钮；点击「立即备份」生成 `.db` + `.kfbak.json` 并通过校验（结果含摘要/路径/SHA-256）、空目录可视失败；校验区分有效/篡改/缺失；恢复预览只读且启用恢复按钮；恢复到新文件成功、恢复库真实可打开且提示退出应用后替换；目标已存在拒绝且原文件字节不变。实现侧新增 `Presentation/pages/SettingsPage.{h,cpp}`，`MainWindow` 注入 `backup`/`databasePath` 并删除 `PlaceholderPage`，`kf_ui`/`kf_analysis` 占位断言改为「无占位 + 不可用提示」。**无 schema 变更**。套件口径 **530 → 540**，本地门禁 **37/37、0 warning**（`build-d01`），`-Wshadow` 探测通过；CI run 待回填。口径见 `PROJECT_PLAN.md` D69。
+- **2026-12-15（D01 设置与备份恢复界面）**：新增 `kf_settings` 套件（10 项）——真实 `SettingsPage` 接入主窗口、无占位文案、显示数据库路径、说明备份明文不加密；服务缺失时诚实提示「不可用」且不创建备份按钮；点击「立即备份」生成 `.db` + `.kfbak.json` 并通过校验（结果含摘要/路径/SHA-256）、空目录可视失败；校验区分有效/篡改/缺失；恢复预览只读且启用恢复按钮；恢复到新文件成功、恢复库真实可打开且提示退出应用后替换；目标已存在拒绝且原文件字节不变。实现侧新增 `Presentation/pages/SettingsPage.{h,cpp}`，`MainWindow` 注入 `backup`/`databasePath` 并删除 `PlaceholderPage`，`kf_ui`/`kf_analysis` 占位断言改为「无占位 + 不可用提示」。**无 schema 变更**。套件口径 **530 → 540**，本地门禁 **37/37、0 warning**（`build-d01`），`-Wshadow` 探测通过；CI run `49462674202` 三车道（Windows x64 / macOS Intel x64 / macOS arm64）全 success（release skipped，非 tag 不发版）。口径见 `PROJECT_PLAN.md` D69。
 
 - **2026-12-15（C09 体验与性能优化）**：新增 `kf_perf` 套件（7 项）——锚点查找前后数据对比（naive O(n×m) 实测 7ms vs 游标 O(n+m) 0ms，结果一致）、3000 段大文档解析 6ms、建库+v19 迁移 23ms、1500 节点树加载 12ms、3000 答题 30 天统计 5ms。实现侧改 `MarkupDocumentParser`/`PdfDocumentParser` 的 `anchorAt` 为单调游标推进。**无 schema 变更**。口径：先量后改、前后同数据同进程对比，毫秒级场景不做无依据优化，上界断言宽松只拦数量级退化。套件口径 **523 → 530**，本地门禁 **36/36、0 warning**（`build-c09`）；该 commit 的独立 CI run `49451568444` 被后续连续 push 取消，最终由 C10 tag run（含全部代码）统一验收。口径见 `PROJECT_PLAN.md` D66。
 

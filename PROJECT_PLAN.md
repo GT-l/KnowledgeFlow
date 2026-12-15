@@ -118,7 +118,7 @@
 
 | 批次 | 名称 | 主要工作 | 依赖 | 状态 |
 |---|---|---|---|---|
-| D01 | 设置与备份恢复界面 | 设置页接入 C07 备份/校验/恢复预览/恢复到新文件；移除最后一个占位页 `PlaceholderPage` | C07、C09 | **验收通过（本地）**（本地 37/37 套件、0 warning、540 项用例，新增 `kf_settings` 10 项；CI 待回填） |
+| D01 | 设置与备份恢复界面 | 设置页接入 C07 备份/校验/恢复预览/恢复到新文件；移除最后一个占位页 `PlaceholderPage` | C07、C09 | **验收通过**（本地 37/37 套件、0 warning、540 项用例，新增 `kf_settings` 10 项；CI run `49462674202` 三车道全 success） |
 
 ### 修复批次（FIX）：审查发现整改链（2026-12-14 起）
 
@@ -139,8 +139,8 @@
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
 - 当前阶段：**阶段四：界面整合（D）**（阶段一~三 A00–A13 / B00–B12 / C00–C10 已全部验收，v1.0.0 已发布；按用户 2026-12-15「继续」开始 UI 批次）
-- 当前批次：**D01 设置与备份恢复界面**
-- 当前批次状态：**验收通过（本地）**（本地 37/37、0 warning、540 项用例；CI 待回填）
+- 当前批次：**D01 设置与备份恢复界面（已验收）**
+- 当前批次状态：**验收通过**（本地 37/37、0 warning、540 项用例；CI run `49462674202` 三车道全 success）
 - 已通过批次：A00–A13、**B00**–**B12**、**C00**–**C10**、**FIX-01**–**FIX-05**、**D01**
 - 当前阻塞项：无（GitHub 代理偶发 502，push 用重试兜底；macOS 车道排队较久）
 - 最近一次构建结果：**本地成功**（2026-12-15，macOS arm64 / Qt 6.9.3 / Ninja，0 warning，构建目录 `build-d01`；另用 `build-shadow` 以 `-Wshadow` 探测新代码无遮蔽告警）
@@ -244,7 +244,7 @@
 | D67 | （2026-12-15 C10 v1.0.0 发版口径）① 版本 **0.3.0 → 1.0.0**（CMake bundle version + README 顶部 + tag `v1.0.0` 三处一致）；注意 `package_mac.sh` 在启动时读 CMake 版本，脚本运行中改版本号会导致产物名是旧版——本次先跑出 0.3.0 DMG，发现后重新 `cmake` 配置刷新 `CMAKE_PROJECT_VERSION=1.0.0` 并重打包，产出正确的 `KnowledgeFlow-1.0.0-macOS-arm64.dmg`（28MB）。② 发布产物：本地打包脚本 Release 构建 + ctest 门禁 + macdeployqt + DMG；CI 三车道（Windows x64 / macOS Intel x64 / macOS arm64）产出 Windows zip 与 DMG artifact。③ 发版判定：tag `v*` 触发 release job，阻断车道 macOS x64 + Windows x64 必须 success、arm64 也必须 success 才自动建 Release（FIX-02 F-10）；未全绿不宣称已发布。④ 用户文档 `docs/USER_GUIDE.md` + 发布检查清单 `docs/C10_RELEASE.md` 如实登记已知限制（无阶段二三 GUI、同步仅设计、算法未做金标准、macOS 未签名、备份明文）。原因=发版是最后一道门禁，版本号与产物必须一致、能力边界必须如实；影响=CMake/README 版本升级 + 2 份文档，无代码/无 schema 变更；验证=本地 DMG 打包成功，CI / tag 待回填 |
 
 | D68 | （2026-12-15 v1.0.0 首次 tag run release 失败根因与修复）tag run `49452530052` 三车道全 success，但 release job 的 Create GitHub Release 失败。check-run annotations 给出根因：`Validation Failed: ReleaseAsset size must be greater than or equal to 1`——`files: dist/*` 把 `test-results-*` 里的 0 字节文件（空 warnings.txt 等）也当发布资产上传，GitHub 拒绝。修复：Download artifacts 后加 `Clean non-release files from dist` 步骤（删 test-results 目录 + `find -size 0 -delete`），重新提交并重打 v1.0.0 tag。教训：ReleaseAsset 不接受 0 字节资产，宽 glob 必须与发布前清理配套。原因=发版是最后门禁，产物必须真实有效；影响=仅 ci.yml release job + C10 文档，无代码/schema 变更；验证=重打 tag 后 CI 三车道全 success + Release v1.0.0 成功创建（三平台资产齐全） |
-| D69 | （2026-12-15 D01 界面整合口径）① **只接入设置（备份/恢复），不扩大范围**：C01–C09 其余界面（导入/路径/考试/报告）留后续 UI 批次；② 设置页所有备份动作走 `BackupService`，成功必须展示完整校验结果（文件 + sidecar + SHA-256），空目录/损坏/缺失如实失败，**不提供无实际作用的外观开关**（仅如实说明固定浅色主题）；③ 恢复**只写新文件**、不覆盖打开的数据库，页面明确提示退出应用后替换（`-wal`/`-shm` 一并处理）；预览通过后才启用恢复按钮；④ 备份服务未注入（数据库不可用）时明说「不可用」且不创建备份按钮；⑤ 移除已无任何引用的 `PlaceholderPage`，`kf_ui` 增加「无占位页」断言。原因=占位页清零后不能让设置页继续谎称「尚未实现」；影响=新增 SettingsPage、MainWindow 注入 `backup`/`databasePath`、删除 PlaceholderPage、新增 `kf_settings`；无 schema 变更；验证=本地 37/37 套件、0 warning、540 项用例 + `-Wshadow` 探测无告警；CI 待回填 |
+| D69 | （2026-12-15 D01 界面整合口径）① **只接入设置（备份/恢复），不扩大范围**：C01–C09 其余界面（导入/路径/考试/报告）留后续 UI 批次；② 设置页所有备份动作走 `BackupService`，成功必须展示完整校验结果（文件 + sidecar + SHA-256），空目录/损坏/缺失如实失败，**不提供无实际作用的外观开关**（仅如实说明固定浅色主题）；③ 恢复**只写新文件**、不覆盖打开的数据库，页面明确提示退出应用后替换（`-wal`/`-shm` 一并处理）；预览通过后才启用恢复按钮；④ 备份服务未注入（数据库不可用）时明说「不可用」且不创建备份按钮；⑤ 移除已无任何引用的 `PlaceholderPage`，`kf_ui` 增加「无占位页」断言。原因=占位页清零后不能让设置页继续谎称「尚未实现」；影响=新增 SettingsPage、MainWindow 注入 `backup`/`databasePath`、删除 PlaceholderPage、新增 `kf_settings`；无 schema 变更；验证=本地 37/37 套件、0 warning、540 项用例 + `-Wshadow` 探测无告警；CI run `49462674202` 三车道全 success |
 
 落地文档：`docs/decisions/0000-session-checklist.md`（开工检查清单 + 构建命令 + 中止续做规则）
 
@@ -928,7 +928,7 @@
 ### [D01] 设置与备份恢复界面（阶段四 · 界面整合第一批）
 
 - 完成日期：2026-12-15
-- 状态：**验收通过（本地）**（本地 37/37 套件、0 warning、540 项用例 + `-Wshadow` 探测；CI 待回填）
+- 状态：**验收通过**（本地 37/37 套件、0 warning、540 项用例 + `-Wshadow` 探测；CI run `49462674202` 三车道全 success）
 - 实际交付：
   - 新增 `SettingsPage`：外观如实说明（固定浅色主题，不放假开关）+ 显示真实数据库路径 + 备份目录选择/立即备份 + 备份校验 + 恢复预览（只读）+ 恢复到新文件；所有动作调用 C07 `BackupService`，不在界面层复制数据库文件。
   - 备份结果展示完整校验信息（摘要、备份文件、`.kfbak.json`、SHA-256）；空目录明确提示；校验区分「有效 / 损坏或校验和不符 / 文件不存在」；恢复前必须预览通过才启用按钮；恢复目标已存在被服务拒绝且原文件不被改动；恢复成功提示「退出应用后替换数据库（同名 -wal/-shm 一并删除）」。
@@ -942,7 +942,7 @@
 - 测试命令与结果：同一脚本 → **37/37 套件全过、0 failed**；**540 项** Qt Test 用例（530 → 540，新增 `kf_settings` 10 项）；`-Wshadow` 探测 `kf_presentation` + `kf_settings_tests` 无告警
 - 未完成项：阶段四其余界面（导入/学习路径/限时考试/报告导出等）未开始；自动备份定时触发未实现；未发新版（仍是 v1.0.0）
 - 已知风险：① 大库备份（VACUUM INTO）在主线程同步执行，备份期间界面会阻塞；② 恢复需用户退出应用后手动替换数据库文件（刻意不做在线覆盖）；③ 设置页只做手动备份，无备份轮换/清理策略
-- 是否允许进入下一批次：**待用户指令**（按 §8 规则，D01 之后先等用户确认；CI 结果待回填）
+- 是否允许进入下一批次：**是**（CI run `49462674202` 三车道全 success；用户 2026-12-15「继续」按 D18 连续推进，进入 D02 资料导入界面）
 - 用户确认情况：用户 2026-12-15「继续」
 
 ## 8. 进入下一批次的规则

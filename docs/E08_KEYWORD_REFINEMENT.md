@@ -41,6 +41,7 @@
   - 禁用 `WikipediaSearchProvider::suggest` 的候选 append → `suggestKeywordsReturnsRefinedWordsFromOpensearch` 失败（11 passed / 1 failed），恢复后通过。
   - 禁用 `AcquisitionPage::searchWithSelectedSuggestions` 的关键词回填 → `suggestRefinesThenSearchWithCheckedWords` 失败（16 passed / 1 failed），恢复后通过。
 - **本地门禁**：`QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-v003 bash scripts/run_tests.sh` → **43/43 套件、0 warning、609 项用例**（602 → 609，service +3 / UI +4）。全部 fixture 本地 HTTP 服务，不访问外网。
+- **CI**：commit `28dca52` 首轮 [run `49574114407`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49574114407)：`windows-latest (x64)` / `macos-15-intel (x64)` 两车道 Build + CTest + 打包 success，`release` skipped（非 tag）；`macos-latest (arm64)` 车道**排队 15 分钟后被 runner 取消**（无任何 step 执行，非代码失败，D71 同类基础设施抖动），整 run 判 failure。按 D71 惯例 push 触发复验，结果待回填。
 
 ## 4. 已知限制
 

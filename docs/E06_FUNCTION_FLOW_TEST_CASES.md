@@ -5,6 +5,7 @@
   1. 「点击搜索搜索失败：`network error 2: Connection closed` / `fetch timeout after 15000 ms: https://zh.wikipedia.org/w/api.php?...`」
   2. 「抓取 `https://www.runoob.com/cplusplus/cpp-tutorial.html` → 保存 0 / 跳过 1 / 失败 0，解析 0/0/0，候选新建 0 / 更新 30 / 跳过 0，提示『候选已生成：请到知识体系页查看』，但知识体系什么都没有」
 - 门禁：`QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-e06 bash scripts/run_tests.sh` → **43/43 套件、0 warning**；用例 598 → **602**（`kf_acquisition_ui` 9 → 13）
+- CI：commit `10b4aae` → [run `49555327530`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49555327530)（event `push`，2026-12-15T13:49:46Z ~ 13:59:29Z）：`macos-15-intel (x64)` / `windows-latest (x64)` / `macos-latest (arm64)` 三车道 Build + CTest + 打包全 success，`release` job skipped（非 tag，不发版）
 - 本文只写**功能流程**（用户可感知的端到端路径），不重复 L1 算法单测；全部用本地 `QTcpServer` fixture，不访问真实外网。
 
 ## 1. 诊断结论（先说清楚哪个是缺陷、哪个是环境）

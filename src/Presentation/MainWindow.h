@@ -6,6 +6,8 @@
 
 #include <functional>
 
+#include "Application/KnowledgeDiscoveryEngine.h"
+
 class QLabel;
 class QPushButton;
 class QStackedWidget;
@@ -13,6 +15,10 @@ class QVBoxLayout;
 
 namespace kf
 {
+namespace infra
+{
+class Database;
+}
 namespace application
 {
 class AcquisitionService;
@@ -86,6 +92,9 @@ struct AppServices
     application::LearningPathService *learningPath = nullptr;
     application::ExamService *exam = nullptr;
     application::ReportService *report = nullptr;
+    /// E11-J：知识发现后台任务/树预览/覆盖度评估使用（空则采集页显示知识发现不可用）。
+    infra::Database *database = nullptr;
+    application::DiscoverySourceCallbacks discoveryCallbacks;
     QString databasePath;      ///< 设置页展示/恢复提示用（空则显示未知）
 };
 

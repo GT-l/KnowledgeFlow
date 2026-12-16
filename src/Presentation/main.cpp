@@ -6,6 +6,7 @@
 #include "Application/AnalysisService.h"
 #include "Application/BackupService.h"
 #include "Application/DependencyService.h"
+#include "Application/DiscoveryRuntime.h"
 #include "Application/ExamService.h"
 #include "Application/ImportService.h"
 #include "Application/KnowledgeService.h"
@@ -122,6 +123,9 @@ int main(int argc, char *argv[])
     services.learningPath = &learningPaths;
     services.exam = &exams;
     services.report = &reports;
+    // E11-J：知识发现装配——后台任务/树预览使用数据库，网络回调复用已注册来源与 HttpFetcher。
+    services.database = db.isOpen() ? &db : nullptr;
+    services.discoveryCallbacks = kf::application::makeDiscoverySourceCallbacks(providers);
     services.databasePath = db.isOpen() ? db.connection().databaseName()
                                         : kf::infra::Database::defaultDatabasePath();
 

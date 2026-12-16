@@ -138,6 +138,8 @@ void MainWindow::buildPages()
         live.import = nullptr;
         live.acquisition = nullptr;
         live.learningPath = nullptr;
+        live.database = nullptr;
+        live.discoveryCallbacks = application::DiscoverySourceCallbacks();
         live.exam = nullptr;
         live.report = nullptr;
     }
@@ -180,7 +182,8 @@ void MainWindow::buildPages()
     });
 
     m_importPage = new ImportPage(live.import, live.subjects, m_stack);
-    m_acquisitionPage = new AcquisitionPage(live.acquisition, live.subjects, m_stack);
+    m_acquisitionPage = new AcquisitionPage(live.acquisition, live.subjects, live.database,
+                                            live.discoveryCallbacks, m_stack);
     m_myLearningPage = new MyLearningPage(live.subjects, live.plans, live.learning, m_stack);
     m_knowledgePage = new KnowledgePage(live.subjects, live.knowledge, m_stack);
     // E06：采集产生候选后，把知识体系页的主题切到刚采集的主题。

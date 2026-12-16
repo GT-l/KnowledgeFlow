@@ -91,6 +91,8 @@ add_library(kf_core STATIC
     src/Application/DiscoveryRelationInferrer.cpp
     src/Application/CoverageService.h
     src/Application/CoverageService.cpp
+    src/Application/DiscoveryRuntime.h
+    src/Application/DiscoveryRuntime.cpp
     src/Infrastructure/CoverageRepository.h
     src/Infrastructure/CoverageRepository.cpp
     src/Application/ParseResourcesUseCase.h
@@ -825,6 +827,26 @@ add_executable(kf_acquisition_ui_tests
 target_link_libraries(kf_acquisition_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 
 add_test(NAME kf_acquisition_ui COMMAND kf_acquisition_ui_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_ui_tests：E11-J 知识发现界面（五区/计划/进度/树预览/手动干预/候选审核）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_ui_tests
+    src/tests/test_discovery_ui.cpp
+)
+target_link_libraries(kf_discovery_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_discovery_ui COMMAND kf_discovery_ui_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_benchmark_tests：E11-J 离线发现质量基准（C++ 21 节点 + 7 主题）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_benchmark_tests
+    src/tests/test_discovery_benchmark.cpp
+)
+target_link_libraries(kf_discovery_benchmark_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_discovery_benchmark COMMAND kf_discovery_benchmark_tests)
 
 # ---------------------------------------------------------------
 # kf_settings_tests：D01 设置页与备份/恢复界面（校验 / 预览 / 恢复到新文件）

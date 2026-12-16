@@ -1,19 +1,47 @@
 #include "Presentation/pages/AcquisitionPage.h"
 
 #include <QComboBox>
+#include <QFrame>
+#include <QGroupBox>
+#include <QHash>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QListWidgetItem>
+#include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShowEvent>
 #include <QSpinBox>
+#include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
+#include <utility>
+
 #include "Application/AcquisitionService.h"
+#include "Application/CoverageService.h"
+#include "Application/DiscoveryRuntime.h"
+#include "Application/KnowledgeCandidateExtractor.h"
+#include "Application/KnowledgeDiscoveryEngine.h"
+#include "Application/KnowledgeDiscoveryJob.h"
+#include "Application/KnowledgeService.h"
 #include "Application/SubjectService.h"
+#include "Application/TopicUnderstandingService.h"
 #include "Domain/AppError.h"
+#include "Domain/Knowledge.h"
+#include "Domain/Relation.h"
 #include "Domain/Subject.h"
+#include "Infrastructure/Database.h"
+#include "Infrastructure/DiscoveryRepository.h"
+#include "Infrastructure/DomainProfileStore.h"
+#include "Infrastructure/KnowledgeRepository.h"
+#include "Infrastructure/RelationRepository.h"
+#include "Infrastructure/SubjectRepository.h"
 #include "Presentation/Theme.h"
 
 namespace kf
@@ -24,12 +52,34 @@ namespace presentation
 AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
                                  application::SubjectService *subjects,
                                  QWidget *parent)
+    : AcquisitionPage(acquisition, subjects, nullptr, application::DiscoverySourceCallbacks(),
+                      parent)
+{
+}
+
+AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
+                                 application::SubjectService *subjects,
+                                 infra::Database *database,
+                                 application::DiscoverySourceCallbacks discoveryCallbacks,
+                                 QWidget *parent)
     : QWidget(parent)
     , m_acquisition(acquisition)
     , m_subjects(subjects)
+    , m_database(database)
+    , m_discoveryCallbacks(std::move(discoveryCallbacks))
 {
     setObjectName(QStringLiteral("acquisitionPage"));
-    auto *outer = new QVBoxLayout(this);
+    auto *rootLayout = new QVBoxLayout(this);
+    rootLayout->setContentsMargins(0, 0, 0, 0);
+    rootLayout->setSpacing(0);
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("acquisitionScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *content = new QWidget(scroll);
+    scroll->setWidget(content);
+    rootLayout->addWidget(scroll);
+    auto *outer = new QVBoxLayout(content);
     outer->setContentsMargins(24, 20, 24, 20);
     outer->setSpacing(10);
 
@@ -187,6 +237,8 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     m_statusLabel->setWordWrap(true);
     m_statusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     outer->addWidget(m_statusLabel);
+
+    buildDiscoverySection(outer);
 
     connect(m_subjectCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         clearResults();
@@ -777,6 +829,1173 @@ void AcquisitionPage::onCollectClicked()
 void AcquisitionPage::onUrlClicked()
 {
     collectUrl(m_urlEdit ? m_urlEdit->text() : QString());
+}
+
+// ============================================================================
+// E11-J 知识发现：五区升级（配置 / 关键词计划 / 进度 / 知识树预览 / 覆盖度）
+// ============================================================================
+
+namespace
+{
+
+QString discoveryStageLabel(const QString &stage)
+{
+    if (stage == QStringLiteral("understanding"))
+        return QStringLiteral("理解主题");
+    if (stage == QStringLiteral("searching"))
+        return QStringLiteral("搜索来源");
+    if (stage == QStringLiteral("fetching"))
+        return QStringLiteral("抓取页面");
+    if (stage == QStringLiteral("extracting"))
+        return QStringLiteral("提取候选");
+    if (stage == QStringLiteral("failed"))
+        return QStringLiteral("失败");
+    if (stage == QStringLiteral("cancelled"))
+        return QStringLiteral("已取消");
+    if (stage == QStringLiteral("done"))
+        return QStringLiteral("完成");
+    return stage;
+}
+
+} // namespace
+
+void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
+{
+    m_discSection = new QGroupBox(QStringLiteral("知识发现（主题理解 → 关键词计划 → 后台发现 → 知识树预览）"));
+    m_discSection->setObjectName(QStringLiteral("discSection"));
+    auto *sectionLayout = new QVBoxLayout(m_discSection);
+    sectionLayout->setSpacing(8);
+
+    if (!m_database)
+    {
+        m_discUnavailable = new QLabel(
+            QStringLiteral("知识发现服务不可用：数据库不可用，无法创建任务或预览知识树。"), m_discSection);
+        m_discUnavailable->setObjectName(QStringLiteral("discUnavailable"));
+        m_discUnavailable->setWordWrap(true);
+        m_discUnavailable->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
+        sectionLayout->addWidget(m_discUnavailable);
+        outer->addWidget(m_discSection);
+        return;
+    }
+
+    // ---- 1. 主题配置 ----
+    auto *configRow = new QWidget(m_discSection);
+    auto *configLayout = new QHBoxLayout(configRow);
+    configLayout->setContentsMargins(0, 0, 0, 0);
+    configLayout->setSpacing(8);
+    m_discTopicEdit = new QLineEdit(configRow);
+    m_discTopicEdit->setObjectName(QStringLiteral("discTopicEdit"));
+    m_discTopicEdit->setPlaceholderText(QStringLiteral("根主题，例如：C++ / 数据结构"));
+    m_discTopicEdit->setClearButtonEnabled(true);
+    configLayout->addWidget(m_discTopicEdit, 1);
+    m_discAnalyzeButton = new QPushButton(QStringLiteral("分析主题与关键词"), configRow);
+    m_discAnalyzeButton->setObjectName(QStringLiteral("discAnalyzeButton"));
+    configLayout->addWidget(m_discAnalyzeButton);
+    m_discDepthSpin = new QSpinBox(configRow);
+    m_discDepthSpin->setObjectName(QStringLiteral("discDepthSpin"));
+    m_discDepthSpin->setRange(0, 6);
+    m_discDepthSpin->setValue(4);
+    m_discDepthSpin->setPrefix(QStringLiteral("深度 "));
+    configLayout->addWidget(m_discDepthSpin);
+    m_discMaxNodesSpin = new QSpinBox(configRow);
+    m_discMaxNodesSpin->setObjectName(QStringLiteral("discMaxNodesSpin"));
+    m_discMaxNodesSpin->setRange(1, 500);
+    m_discMaxNodesSpin->setValue(40);
+    m_discMaxNodesSpin->setPrefix(QStringLiteral("节点 "));
+    configLayout->addWidget(m_discMaxNodesSpin);
+    m_discMaxPagesSpin = new QSpinBox(configRow);
+    m_discMaxPagesSpin->setObjectName(QStringLiteral("discMaxPagesSpin"));
+    m_discMaxPagesSpin->setRange(0, 200);
+    m_discMaxPagesSpin->setValue(30);
+    m_discMaxPagesSpin->setPrefix(QStringLiteral("页面 "));
+    configLayout->addWidget(m_discMaxPagesSpin);
+    sectionLayout->addWidget(configRow);
+
+    m_discDomainLabel = new QLabel(QStringLiteral("领域识别：尚未分析主题"), m_discSection);
+    m_discDomainLabel->setObjectName(QStringLiteral("discDomainLabel"));
+    m_discDomainLabel->setWordWrap(true);
+    sectionLayout->addWidget(m_discDomainLabel);
+
+    auto *sourceRow = new QWidget(m_discSection);
+    auto *sourceLayout = new QHBoxLayout(sourceRow);
+    sourceLayout->setContentsMargins(0, 0, 0, 0);
+    sourceLayout->setSpacing(8);
+    auto *sourceHint = new QLabel(QStringLiteral("发现来源（勾选参与搜索的来源）："), sourceRow);
+    sourceHint->setFont(Theme::fontSecondary());
+    sourceLayout->addWidget(sourceHint);
+    m_discSourceList = new QListWidget(sourceRow);
+    m_discSourceList->setObjectName(QStringLiteral("discSourceList"));
+    m_discSourceList->setFlow(QListView::LeftToRight);
+    m_discSourceList->setWrapping(true);
+    m_discSourceList->setMaximumHeight(64);
+    if (m_acquisition)
+    {
+        const auto infos = m_acquisition->providerRegistry().infos();
+        for (const domain::ProviderInfo &info : infos)
+        {
+            const auto provider = m_acquisition->providerRegistry().find(info.id);
+            const bool supportsKeyword =
+                provider && provider->capabilities().keywordSearch;
+            auto *item = new QListWidgetItem(info.displayName.isEmpty() ? info.id : info.displayName,
+                                             m_discSourceList);
+            item->setData(Qt::UserRole, info.id);
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState(supportsKeyword ? Qt::Checked : Qt::Unchecked);
+        }
+    }
+    if (m_discSourceList->count() == 0)
+    {
+        auto *item = new QListWidgetItem(QStringLiteral("离线（仅本地/已采集内容）"), m_discSourceList);
+        item->setData(Qt::UserRole, QStringLiteral("offline"));
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(Qt::Unchecked);
+    }
+    sourceLayout->addWidget(m_discSourceList, 1);
+    sectionLayout->addWidget(sourceRow);
+
+    auto *controlRow = new QWidget(m_discSection);
+    auto *controlLayout = new QHBoxLayout(controlRow);
+    controlLayout->setContentsMargins(0, 0, 0, 0);
+    controlLayout->setSpacing(8);
+    m_discStartButton = new QPushButton(QStringLiteral("开始发现"), controlRow);
+    m_discStartButton->setObjectName(QStringLiteral("discStartButton"));
+    controlLayout->addWidget(m_discStartButton);
+    m_discPauseButton = new QPushButton(QStringLiteral("暂停"), controlRow);
+    m_discPauseButton->setObjectName(QStringLiteral("discPauseButton"));
+    controlLayout->addWidget(m_discPauseButton);
+    m_discResumeButton = new QPushButton(QStringLiteral("继续"), controlRow);
+    m_discResumeButton->setObjectName(QStringLiteral("discResumeButton"));
+    controlLayout->addWidget(m_discResumeButton);
+    m_discCancelButton = new QPushButton(QStringLiteral("取消"), controlRow);
+    m_discCancelButton->setObjectName(QStringLiteral("discCancelButton"));
+    controlLayout->addWidget(m_discCancelButton);
+    controlLayout->addStretch(1);
+    sectionLayout->addWidget(controlRow);
+
+    m_discStatusLabel = new QLabel(
+        QStringLiteral("输入根主题后先分析关键词，或直接开始发现（任务在后台线程执行，候选不自动确认）。"),
+        m_discSection);
+    m_discStatusLabel->setObjectName(QStringLiteral("discStatusLabel"));
+    m_discStatusLabel->setWordWrap(true);
+    m_discStatusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    sectionLayout->addWidget(m_discStatusLabel);
+
+    // ---- 2. 关键词计划 ----
+    auto *keywordGroup = new QGroupBox(QStringLiteral("关键词计划（可勾选、手动增删改；点击条目查看原因与推荐查询）"),
+                                       m_discSection);
+    keywordGroup->setObjectName(QStringLiteral("discKeywordGroup"));
+    auto *keywordLayout = new QVBoxLayout(keywordGroup);
+    keywordLayout->setSpacing(6);
+    m_discKeywordList = new QListWidget(keywordGroup);
+    m_discKeywordList->setObjectName(QStringLiteral("discKeywordList"));
+    m_discKeywordList->setWordWrap(true);
+    m_discKeywordList->setMaximumHeight(160);
+    keywordLayout->addWidget(m_discKeywordList);
+    auto *keywordEditRow = new QWidget(keywordGroup);
+    auto *keywordEditLayout = new QHBoxLayout(keywordEditRow);
+    keywordEditLayout->setContentsMargins(0, 0, 0, 0);
+    keywordEditLayout->setSpacing(8);
+    m_discKeywordEdit = new QLineEdit(keywordEditRow);
+    m_discKeywordEdit->setObjectName(QStringLiteral("discKeywordEdit"));
+    m_discKeywordEdit->setPlaceholderText(QStringLiteral("手动添加关键词"));
+    keywordEditLayout->addWidget(m_discKeywordEdit, 1);
+    m_discAddKeywordButton = new QPushButton(QStringLiteral("添加"), keywordEditRow);
+    m_discAddKeywordButton->setObjectName(QStringLiteral("discAddKeywordButton"));
+    keywordEditLayout->addWidget(m_discAddKeywordButton);
+    m_discRemoveKeywordButton = new QPushButton(QStringLiteral("删除选中"), keywordEditRow);
+    m_discRemoveKeywordButton->setObjectName(QStringLiteral("discRemoveKeywordButton"));
+    keywordEditLayout->addWidget(m_discRemoveKeywordButton);
+    keywordLayout->addWidget(keywordEditRow);
+    m_discKeywordDetailLabel = new QLabel(QStringLiteral("关键词详情：未选择"), keywordGroup);
+    m_discKeywordDetailLabel->setObjectName(QStringLiteral("discKeywordDetailLabel"));
+    m_discKeywordDetailLabel->setWordWrap(true);
+    keywordLayout->addWidget(m_discKeywordDetailLabel);
+    sectionLayout->addWidget(keywordGroup);
+
+    // ---- 3. 采集与发现进度 ----
+    auto *progressGroup = new QGroupBox(QStringLiteral("发现进度"), m_discSection);
+    progressGroup->setObjectName(QStringLiteral("discProgressGroup"));
+    auto *progressLayout = new QVBoxLayout(progressGroup);
+    progressLayout->setSpacing(4);
+    m_discProgressLabel = new QLabel(QStringLiteral("当前阶段：空闲"), progressGroup);
+    m_discProgressLabel->setObjectName(QStringLiteral("discProgressLabel"));
+    m_discProgressLabel->setWordWrap(true);
+    progressLayout->addWidget(m_discProgressLabel);
+    m_discCountersLabel = new QLabel(
+        QStringLiteral("层级 - · 已发现 0 · 待扩展 0 · 已完成 0 · 当前节点 - · 新增 0 · 重复 0 · 抓取 0（失败 0）· 查询 0"),
+        progressGroup);
+    m_discCountersLabel->setObjectName(QStringLiteral("discCountersLabel"));
+    m_discCountersLabel->setWordWrap(true);
+    progressLayout->addWidget(m_discCountersLabel);
+    m_discProgressBar = new QProgressBar(progressGroup);
+    m_discProgressBar->setObjectName(QStringLiteral("discProgressBar"));
+    m_discProgressBar->setRange(0, 100);
+    m_discProgressBar->setValue(0);
+    progressLayout->addWidget(m_discProgressBar);
+    sectionLayout->addWidget(progressGroup);
+
+    // ---- 4. 知识树预览 ----
+    auto *treeGroup = new QGroupBox(QStringLiteral("知识树预览（增量刷新；候选需到「知识体系」页人工确认）"),
+                                    m_discSection);
+    treeGroup->setObjectName(QStringLiteral("discTreeGroup"));
+    auto *treeLayout = new QVBoxLayout(treeGroup);
+    treeLayout->setSpacing(6);
+    m_discTree = new QTreeWidget(treeGroup);
+    m_discTree->setObjectName(QStringLiteral("discTreePreview"));
+    m_discTree->setColumnCount(3);
+    m_discTree->setHeaderLabels({QStringLiteral("知识点"), QStringLiteral("状态"),
+                                 QStringLiteral("父级")});
+    m_discTree->setMaximumHeight(220);
+    treeLayout->addWidget(m_discTree);
+    m_discNodeDetailLabel = new QLabel(QStringLiteral("节点详情：未选择"), treeGroup);
+    m_discNodeDetailLabel->setObjectName(QStringLiteral("discNodeDetailLabel"));
+    m_discNodeDetailLabel->setWordWrap(true);
+    m_discNodeDetailLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    treeLayout->addWidget(m_discNodeDetailLabel);
+    auto *interveneRow = new QWidget(treeGroup);
+    auto *interveneLayout = new QHBoxLayout(interveneRow);
+    interveneLayout->setContentsMargins(0, 0, 0, 0);
+    interveneLayout->setSpacing(6);
+    m_discReexpandButton = new QPushButton(QStringLiteral("重新扩展所选"), interveneRow);
+    m_discReexpandButton->setObjectName(QStringLiteral("discReexpandButton"));
+    interveneLayout->addWidget(m_discReexpandButton);
+    m_discMergeCombo = new QComboBox(interveneRow);
+    m_discMergeCombo->setObjectName(QStringLiteral("discMergeCombo"));
+    interveneLayout->addWidget(m_discMergeCombo);
+    m_discMergeButton = new QPushButton(QStringLiteral("合并到"), interveneRow);
+    m_discMergeButton->setObjectName(QStringLiteral("discMergeButton"));
+    interveneLayout->addWidget(m_discMergeButton);
+    m_discParentCombo = new QComboBox(interveneRow);
+    m_discParentCombo->setObjectName(QStringLiteral("discParentCombo"));
+    interveneLayout->addWidget(m_discParentCombo);
+    m_discReparentButton = new QPushButton(QStringLiteral("改层级到"), interveneRow);
+    m_discReparentButton->setObjectName(QStringLiteral("discReparentButton"));
+    interveneLayout->addWidget(m_discReparentButton);
+    treeLayout->addWidget(interveneRow);
+    sectionLayout->addWidget(treeGroup);
+
+    // ---- 5. 估计覆盖度 ----
+    auto *coverageRow = new QWidget(m_discSection);
+    auto *coverageLayout = new QHBoxLayout(coverageRow);
+    coverageLayout->setContentsMargins(0, 0, 0, 0);
+    coverageLayout->setSpacing(8);
+    m_discCoverageButton = new QPushButton(QStringLiteral("估计覆盖度"), coverageRow);
+    m_discCoverageButton->setObjectName(QStringLiteral("discCoverageButton"));
+    coverageLayout->addWidget(m_discCoverageButton);
+    m_discCoverageLabel = new QLabel(QStringLiteral("估计覆盖度：尚未评估"), coverageRow);
+    m_discCoverageLabel->setObjectName(QStringLiteral("discCoverageLabel"));
+    m_discCoverageLabel->setWordWrap(true);
+    coverageLayout->addWidget(m_discCoverageLabel, 1);
+    sectionLayout->addWidget(coverageRow);
+
+    outer->addWidget(m_discSection);
+
+    connect(m_discAnalyzeButton, &QPushButton::clicked, this,
+            &AcquisitionPage::onDiscoveryAnalyzeClicked);
+    connect(m_discStartButton, &QPushButton::clicked, this,
+            &AcquisitionPage::onDiscoveryStartClicked);
+    connect(m_discPauseButton, &QPushButton::clicked, this,
+            [this]() { pauseDiscovery(); });
+    connect(m_discResumeButton, &QPushButton::clicked, this,
+            [this]() { resumeDiscovery(); });
+    connect(m_discCancelButton, &QPushButton::clicked, this,
+            [this]() { cancelDiscovery(); });
+    connect(m_discAddKeywordButton, &QPushButton::clicked, this, [this]() {
+        addDiscoveryKeyword(m_discKeywordEdit->text());
+        m_discKeywordEdit->clear();
+    });
+    connect(m_discKeywordEdit, &QLineEdit::returnPressed, this, [this]() {
+        addDiscoveryKeyword(m_discKeywordEdit->text());
+        m_discKeywordEdit->clear();
+    });
+    connect(m_discRemoveKeywordButton, &QPushButton::clicked, this, [this]() {
+        const int row = m_discKeywordList->currentRow();
+        if (row >= 0)
+            removeDiscoveryKeyword(row);
+    });
+    connect(m_discKeywordList, &QListWidget::currentRowChanged, this,
+            [this](int) { showDiscoveryKeywordDetail(); });
+    connect(m_discKeywordList, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
+        if (item && item == m_discKeywordList->currentItem())
+            showDiscoveryKeywordDetail();
+    });
+    connect(m_discTree, &QTreeWidget::itemSelectionChanged, this,
+            &AcquisitionPage::onDiscoveryTreeSelectionChanged);
+    connect(m_discReexpandButton, &QPushButton::clicked, this,
+            [this]() { reexpandSelectedDiscoveryNode(); });
+    connect(m_discMergeButton, &QPushButton::clicked, this, [this]() {
+        mergeSelectedDiscoveryNodeInto(m_discMergeCombo->currentData().toLongLong());
+    });
+    connect(m_discReparentButton, &QPushButton::clicked, this, [this]() {
+        reparentSelectedDiscoveryNode(m_discParentCombo->currentData().toLongLong());
+    });
+    connect(m_discCoverageButton, &QPushButton::clicked, this,
+            [this]() { assessDiscoveryCoverage(); });
+    updateDiscoveryButtons();
+}
+
+bool AcquisitionPage::analyzeDiscoveryTopic(const QString &topic)
+{
+    if (!m_database || !m_discKeywordList)
+    {
+        setDiscoveryStatus(QStringLiteral("分析主题失败：知识发现服务不可用。"), true);
+        return false;
+    }
+    const QString trimmed = topic.trimmed();
+    if (trimmed.isEmpty())
+    {
+        setDiscoveryStatus(QStringLiteral("请先输入根主题，例如「C++」。"), true);
+        return false;
+    }
+    infra::DomainProfileStore store;
+    application::TopicUnderstandingService service(store);
+    domain::TopicUnderstandingRequest request;
+    request.topic = trimmed;
+    request.language = QStringLiteral("zh");
+    request.llmEnhanced = false;
+    domain::TopicUnderstandingResult result;
+    const domain::AppError err = service.analyze(request, &result);
+    if (!err.isOk())
+    {
+        setDiscoveryStatus(QStringLiteral("分析主题失败：%1").arg(err.message()), true);
+        return false;
+    }
+
+    QString domainText = result.profile.primaryDomain;
+    if (!result.profile.direction.isEmpty())
+        domainText += QStringLiteral(" / ") + result.profile.direction;
+    if (!result.profile.specificField.isEmpty())
+        domainText += QStringLiteral(" / ") + result.profile.specificField;
+    if (domainText.isEmpty())
+        domainText = QStringLiteral("通用");
+    m_discDomainLabel->setText(
+        QStringLiteral("领域识别：%1（规则/领域包，置信度 %2）")
+            .arg(domainText)
+            .arg(result.profile.confidence, 0, 'f', 2));
+
+    m_discKeywordList->blockSignals(true);
+    m_discKeywordList->clear();
+    for (const domain::ExpandedKeyword &kw : result.keywords)
+    {
+        if (kw.keyword.trimmed().isEmpty())
+            continue;
+        auto *item = new QListWidgetItem(kw.keyword, m_discKeywordList);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable
+                       | Qt::ItemIsSelectable);
+        item->setCheckState(kw.priority >= 0.5 ? Qt::Checked : Qt::Unchecked);
+        item->setData(Qt::UserRole, kw.dimension);
+        item->setData(Qt::UserRole + 1, kw.recommendedQuery.isEmpty() ? kw.keyword
+                                                                      : kw.recommendedQuery);
+        item->setData(Qt::UserRole + 2, kw.reason);
+        item->setData(Qt::UserRole + 3, kw.knowledgeType);
+        item->setToolTip(QStringLiteral("维度：%1\n原因：%2\n推荐查询：%3")
+                             .arg(kw.dimension, kw.reason, kw.recommendedQuery));
+    }
+    m_discKeywordList->blockSignals(false);
+    if (m_discKeywordList->count() > 0)
+        m_discKeywordList->setCurrentRow(0);
+    showDiscoveryKeywordDetail();
+    setDiscoveryStatus(QStringLiteral("已分析主题「%1」：生成 %2 个关键词候选（勾选后开始发现）。")
+                           .arg(trimmed)
+                           .arg(m_discKeywordList->count()),
+                       false);
+    return true;
+}
+
+int AcquisitionPage::discoveryKeywordCount() const
+{
+    return m_discKeywordList ? m_discKeywordList->count() : 0;
+}
+
+QString AcquisitionPage::discoveryKeywordText(int index) const
+{
+    if (!m_discKeywordList || index < 0 || index >= m_discKeywordList->count())
+        return QString();
+    return m_discKeywordList->item(index)->text();
+}
+
+bool AcquisitionPage::addDiscoveryKeyword(const QString &keyword, const QString &reason,
+                                         const QString &query)
+{
+    if (!m_discKeywordList)
+        return false;
+    const QString trimmed = keyword.trimmed();
+    if (trimmed.isEmpty())
+    {
+        setDiscoveryStatus(QStringLiteral("关键词不能为空。"), true);
+        return false;
+    }
+    for (int i = 0; i < m_discKeywordList->count(); ++i)
+    {
+        if (m_discKeywordList->item(i)->text().trimmed().compare(trimmed, Qt::CaseInsensitive) == 0)
+        {
+            m_discKeywordList->setCurrentRow(i);
+            return false; // 去重：不重复添加
+        }
+    }
+    m_discKeywordList->blockSignals(true);
+    auto *item = new QListWidgetItem(trimmed, m_discKeywordList);
+    item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable
+                   | Qt::ItemIsSelectable);
+    item->setCheckState(Qt::Checked);
+    item->setData(Qt::UserRole, QStringLiteral("user"));
+    item->setData(Qt::UserRole + 1, query.isEmpty() ? trimmed : query);
+    item->setData(Qt::UserRole + 2, reason.isEmpty() ? QStringLiteral("用户手动添加") : reason);
+    item->setData(Qt::UserRole + 3, QStringLiteral("用户自定义"));
+    item->setToolTip(QStringLiteral("原因：%1\n推荐查询：%2").arg(item->data(Qt::UserRole + 2).toString(),
+                                                           item->data(Qt::UserRole + 1).toString()));
+    m_discKeywordList->blockSignals(false);
+    m_discKeywordList->setCurrentRow(m_discKeywordList->count() - 1);
+    showDiscoveryKeywordDetail();
+    return true;
+}
+
+bool AcquisitionPage::removeDiscoveryKeyword(int index)
+{
+    if (!m_discKeywordList || index < 0 || index >= m_discKeywordList->count())
+        return false;
+    delete m_discKeywordList->takeItem(index);
+    showDiscoveryKeywordDetail();
+    return true;
+}
+
+bool AcquisitionPage::editDiscoveryKeyword(int index, const QString &newKeyword)
+{
+    if (!m_discKeywordList || index < 0 || index >= m_discKeywordList->count())
+        return false;
+    const QString trimmed = newKeyword.trimmed();
+    if (trimmed.isEmpty())
+        return false;
+    m_discKeywordList->item(index)->setText(trimmed);
+    showDiscoveryKeywordDetail();
+    return true;
+}
+
+bool AcquisitionPage::setDiscoveryKeywordChecked(int index, bool checked)
+{
+    if (!m_discKeywordList || index < 0 || index >= m_discKeywordList->count())
+        return false;
+    m_discKeywordList->item(index)->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
+    return true;
+}
+
+QString AcquisitionPage::discoveryDomainText() const
+{
+    return m_discDomainLabel ? m_discDomainLabel->text() : QString();
+}
+
+void AcquisitionPage::showDiscoveryKeywordDetail()
+{
+    if (!m_discKeywordDetailLabel || !m_discKeywordList)
+        return;
+    QListWidgetItem *item = m_discKeywordList->currentItem();
+    if (!item)
+    {
+        m_discKeywordDetailLabel->setText(QStringLiteral("关键词详情：未选择"));
+        return;
+    }
+    m_discKeywordDetailLabel->setText(
+        QStringLiteral("关键词详情：%1 ｜ 维度：%2 ｜ 类型：%3 ｜ 原因：%4 ｜ 推荐查询：%5")
+            .arg(item->text(), item->data(Qt::UserRole).toString(),
+                 item->data(Qt::UserRole + 3).toString(),
+                 item->data(Qt::UserRole + 2).toString(),
+                 item->data(Qt::UserRole + 1).toString()));
+}
+
+void AcquisitionPage::onDiscoveryAnalyzeClicked()
+{
+    analyzeDiscoveryTopic(m_discTopicEdit ? m_discTopicEdit->text() : QString());
+}
+
+bool AcquisitionPage::startDiscovery(const QString &topic)
+{
+    if (!m_database || !m_discTopicEdit)
+    {
+        setDiscoveryStatus(QStringLiteral("启动发现失败：知识发现服务不可用。"), true);
+        return false;
+    }
+    if (discoveryRunning())
+    {
+        setDiscoveryStatus(QStringLiteral("已有发现任务在运行，请等待完成或取消。"), true);
+        return false;
+    }
+    const qint64 subjectId = selectedSubjectId();
+    if (subjectId <= 0)
+    {
+        setDiscoveryStatus(QStringLiteral("启动发现失败：请先选择学习主题。"), true);
+        return false;
+    }
+    const QString rootTopic = topic.trimmed();
+    if (rootTopic.isEmpty())
+    {
+        setDiscoveryStatus(QStringLiteral("启动发现失败：请先输入根主题。"), true);
+        return false;
+    }
+    infra::SubjectRepository subjects(*m_database);
+    domain::Subject subject;
+    const domain::AppError subjErr = subjects.findById(subjectId, &subject);
+    if (!subjErr.isOk())
+    {
+        setDiscoveryStatus(QStringLiteral("启动发现失败：%1").arg(subjErr.message()), true);
+        return false;
+    }
+    if (subject.status != domain::SubjectStatus::Active)
+    {
+        setDiscoveryStatus(QStringLiteral("启动发现失败：归档/暂停主题只读，不能创建发现任务。"), true);
+        return false;
+    }
+
+    QStringList selectedProviders;
+    if (m_discSourceList)
+    {
+        for (int i = 0; i < m_discSourceList->count(); ++i)
+        {
+            QListWidgetItem *item = m_discSourceList->item(i);
+            if (item->checkState() == Qt::Checked)
+                selectedProviders.append(item->data(Qt::UserRole).toString());
+        }
+    }
+    QJsonObject config;
+    config.insert(QStringLiteral("language"), QStringLiteral("zh"));
+    config.insert(QStringLiteral("maxDepth"), m_discDepthSpin ? m_discDepthSpin->value() : 2);
+    config.insert(QStringLiteral("maxNodes"), m_discMaxNodesSpin ? m_discMaxNodesSpin->value() : 40);
+    config.insert(QStringLiteral("maxPages"), m_discMaxPagesSpin ? m_discMaxPagesSpin->value() : 30);
+    config.insert(QStringLiteral("maxTotalQueries"),
+                  qMax(1, m_discMaxNodesSpin ? m_discMaxNodesSpin->value() * 2 : 80));
+    config.insert(QStringLiteral("maxQueriesPerNode"), 4);
+    config.insert(QStringLiteral("maxResultsPerQuery"), 5);
+    config.insert(QStringLiteral("staleRoundsToStop"), 3);
+    config.insert(QStringLiteral("providers"), QJsonArray::fromStringList(selectedProviders));
+
+    infra::DiscoveryRepository repo(*m_database);
+    domain::DiscoveryTaskRecord task;
+    task.subjectId = subjectId;
+    task.rootTopic = rootTopic;
+    task.language = QStringLiteral("zh");
+    task.configJson = QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
+    qint64 taskId = 0;
+    const domain::AppError taskErr = repo.createTask(task, &taskId);
+    if (!taskErr.isOk())
+    {
+        setDiscoveryStatus(QStringLiteral("创建发现任务失败：%1").arg(taskErr.message()), true);
+        return false;
+    }
+
+    // 根节点 + 用户勾选的关键词计划节点（depth=1，挂在根下）；引擎只扩展 pending 节点。
+    domain::DiscoveryNodeRecord root;
+    root.taskId = taskId;
+    root.subjectId = subjectId;
+    root.keyword = rootTopic;
+    root.normalizedKeyword = application::KnowledgeCandidateExtractor::normalizeKeyword(rootTopic);
+    root.depth = 0;
+    root.priority = 1.0;
+    root.status = domain::DiscoveryNodeStatus::Pending;
+    root.sourceOrigin = QStringLiteral("root");
+    root.reason = QStringLiteral("根主题");
+    qint64 rootId = 0;
+    bool inserted = false;
+    const domain::AppError rootErr = repo.addNode(root, &rootId, &inserted);
+    if (!rootErr.isOk())
+    {
+        repo.deleteTask(taskId);
+        setDiscoveryStatus(QStringLiteral("创建根节点失败：%1").arg(rootErr.message()), true);
+        return false;
+    }
+    if (m_discKeywordList)
+    {
+        for (int i = 0; i < m_discKeywordList->count(); ++i)
+        {
+            QListWidgetItem *item = m_discKeywordList->item(i);
+            if (item->checkState() != Qt::Checked)
+                continue;
+            const QString keyword = item->text().trimmed();
+            const QString normalized =
+                application::KnowledgeCandidateExtractor::normalizeKeyword(keyword);
+            if (normalized.isEmpty()
+                || normalized
+                       == application::KnowledgeCandidateExtractor::normalizeKeyword(rootTopic))
+                continue;
+            domain::DiscoveryNodeRecord node;
+            node.taskId = taskId;
+            node.subjectId = subjectId;
+            node.parentNodeId = rootId;
+            node.keyword = keyword;
+            node.normalizedKeyword = normalized;
+            node.depth = 1;
+            node.priority = 0.7;
+            node.status = domain::DiscoveryNodeStatus::Pending;
+            node.sourceOrigin = QStringLiteral("user_plan");
+            node.reason = item->data(Qt::UserRole + 2).toString();
+            qint64 nodeId = 0;
+            bool nodeInserted = false;
+            repo.addNode(node, &nodeId, &nodeInserted); // 重复关键词幂等忽略
+        }
+    }
+
+    m_currentTaskId = taskId;
+    m_currentSubjectId = subjectId;
+    m_lastTreeNodes = -1;
+    m_lastTreeDiscovered = -1;
+
+    if (m_discoveryJob)
+        m_discoveryJob->deleteLater();
+    application::DiscoverySourceCallbacks callbacks = m_discoveryCallbacks;
+    if (!callbacks.search && !callbacks.fetch && m_acquisition)
+        callbacks = application::makeDiscoverySourceCallbacks(m_acquisition->providerRegistry());
+    m_discoveryJob = new application::KnowledgeDiscoveryJob(*m_database, callbacks, this);
+    connect(m_discoveryJob, &application::KnowledgeDiscoveryJob::progress, this,
+            &AcquisitionPage::onDiscoveryProgress);
+    connect(m_discoveryJob, &application::KnowledgeDiscoveryJob::paused, this, [this]() {
+        setDiscoveryStatus(QStringLiteral("发现任务已暂停（当前安全点生效后不再发起新查询/抓取）。"),
+                           false);
+        updateDiscoveryButtons();
+    });
+    connect(m_discoveryJob, &application::KnowledgeDiscoveryJob::resumed, this, [this]() {
+        setDiscoveryStatus(QStringLiteral("发现任务已继续。"), false);
+        updateDiscoveryButtons();
+    });
+    connect(m_discoveryJob, &application::KnowledgeDiscoveryJob::finished, this,
+            &AcquisitionPage::onDiscoveryFinished);
+
+    m_discProgressBar->setValue(0);
+    m_discProgressLabel->setText(QStringLiteral("当前阶段：准备中"));
+    setDiscoveryStatus(QStringLiteral("已创建发现任务 #%1（主题：%2），后台执行中…")
+                           .arg(taskId)
+                           .arg(rootTopic),
+                       false);
+    m_discoveryJob->start(taskId);
+    updateDiscoveryButtons();
+    return true;
+}
+
+void AcquisitionPage::pauseDiscovery()
+{
+    if (m_discoveryJob && m_discoveryJob->isRunning())
+    {
+        m_discoveryJob->pause();
+        setDiscoveryStatus(QStringLiteral("已请求暂停：安全点生效后不再发起新查询/抓取。"), false);
+    }
+    updateDiscoveryButtons();
+}
+
+void AcquisitionPage::resumeDiscovery()
+{
+    if (m_discoveryJob && m_discoveryJob->isRunning() && m_discoveryJob->isPaused())
+    {
+        m_discoveryJob->resume();
+        setDiscoveryStatus(QStringLiteral("已继续发现任务。"), false);
+    }
+    updateDiscoveryButtons();
+}
+
+void AcquisitionPage::cancelDiscovery()
+{
+    if (m_discoveryJob && m_discoveryJob->isRunning())
+    {
+        m_discoveryJob->cancel();
+        setDiscoveryStatus(QStringLiteral("已请求取消：已采集结果与待扩展节点保留，可续跑。"), false);
+    }
+    updateDiscoveryButtons();
+}
+
+bool AcquisitionPage::discoveryRunning() const
+{
+    return m_discoveryJob && m_discoveryJob->isRunning();
+}
+
+bool AcquisitionPage::discoveryPaused() const
+{
+    return m_discoveryJob && m_discoveryJob->isPaused();
+}
+
+QString AcquisitionPage::discoveryStatusText() const
+{
+    return m_discStatusLabel ? m_discStatusLabel->text() : QString();
+}
+
+void AcquisitionPage::setDiscoveryStatus(const QString &text, bool error)
+{
+    if (!m_discStatusLabel)
+        return;
+    m_discStatusLabel->setText(text);
+    m_discStatusLabel->setStyleSheet(
+        QStringLiteral("color: %1;")
+            .arg(error ? Theme::error().name() : Theme::textPrimary().name()));
+}
+
+void AcquisitionPage::updateDiscoveryButtons()
+{
+    const bool running = discoveryRunning();
+    if (m_discStartButton)
+        m_discStartButton->setEnabled(!running);
+    if (m_discPauseButton)
+        m_discPauseButton->setEnabled(running && !discoveryPaused());
+    if (m_discResumeButton)
+        m_discResumeButton->setEnabled(running && discoveryPaused());
+    if (m_discCancelButton)
+        m_discCancelButton->setEnabled(running);
+}
+
+void AcquisitionPage::onDiscoveryProgress(qint64 taskId, const QString &stage,
+                                          const QString &currentKeyword, int depth,
+                                          int nodesTotal, int nodesExpanded, int nodesPending,
+                                          int nodesDiscovered, int nodesDuplicate,
+                                          int pagesFetched, int pagesFailed, int queriesExecuted)
+{
+    Q_UNUSED(taskId);
+    if (m_discProgressLabel)
+    {
+        m_discProgressLabel->setText(
+            QStringLiteral("当前阶段：%1 ｜ 当前关键词：%2（层级 %3）")
+                .arg(discoveryStageLabel(stage), currentKeyword.isEmpty() ? QStringLiteral("-")
+                                                                         : currentKeyword)
+                .arg(depth));
+    }
+    if (m_discCountersLabel)
+    {
+        m_discCountersLabel->setText(
+            QStringLiteral("层级 %1 · 已发现 %2 · 待扩展 %3 · 已完成 %4 · 当前节点 %5 · 新增 %6 · 重复 %7 · 抓取 %8（失败 %9）· 查询 %10")
+                .arg(depth)
+                .arg(nodesTotal)
+                .arg(nodesPending)
+                .arg(nodesExpanded)
+                .arg(currentKeyword.isEmpty() ? QStringLiteral("-") : currentKeyword)
+                .arg(nodesDiscovered)
+                .arg(nodesDuplicate)
+                .arg(pagesFetched)
+                .arg(pagesFailed)
+                .arg(queriesExecuted));
+    }
+    if (m_discProgressBar)
+    {
+        const int pct = nodesTotal > 0 ? qBound(0, nodesExpanded * 100 / nodesTotal, 100) : 0;
+        m_discProgressBar->setValue(pct);
+    }
+    if (nodesTotal != m_lastTreeNodes || nodesDiscovered != m_lastTreeDiscovered)
+    {
+        m_lastTreeNodes = nodesTotal;
+        m_lastTreeDiscovered = nodesDiscovered;
+        refreshDiscoveryTree();
+    }
+    updateDiscoveryButtons();
+}
+
+void AcquisitionPage::onDiscoveryFinished(int errorCode, const QString &errorMessage,
+                                          const QString &stopReason, int nodesAdded,
+                                          int nodesDuplicate, int pagesFetched, int pagesFailed,
+                                          int queriesExecuted, int candidatesCreated)
+{
+    QString text = QStringLiteral("发现任务结束：停止原因 %1；新增节点 %2、重复 %3、抓取 %4（失败 %5）、查询 %6、生成候选 %7。")
+                       .arg(stopReason.isEmpty() ? QStringLiteral("-") : stopReason)
+                       .arg(nodesAdded)
+                       .arg(nodesDuplicate)
+                       .arg(pagesFetched)
+                       .arg(pagesFailed)
+                       .arg(queriesExecuted)
+                       .arg(candidatesCreated);
+    if (errorCode != 0)
+        text = QStringLiteral("发现任务失败（错误码 %1）：%2\n%3").arg(errorCode).arg(errorMessage, text);
+    else if (stopReason == QStringLiteral("cancelled"))
+        text += QStringLiteral("\n任务已取消：已落库结果与 pending 节点保留，可再次开始发现续跑。");
+    else
+        text += QStringLiteral("\n候选知识点已就绪：请到「知识体系」页人工确认（不会自动确认）。");
+    setDiscoveryStatus(text, errorCode != 0);
+    if (m_discProgressLabel)
+    {
+        m_discProgressLabel->setText(
+            QStringLiteral("当前阶段：%1 ｜ 停止原因：%2")
+                .arg(errorCode != 0 ? QStringLiteral("失败")
+                                    : discoveryStageLabel(QStringLiteral("done")),
+                     stopReason.isEmpty() ? QStringLiteral("-") : stopReason));
+    }
+    m_lastTreeNodes = -1;
+    m_lastTreeDiscovered = -1;
+    refreshDiscoveryTree();
+    updateDiscoveryButtons();
+    if (errorCode == 0 && m_currentSubjectId > 0)
+        emit candidatesReady(m_currentSubjectId);
+}
+
+void AcquisitionPage::refreshDiscoveryTree()
+{
+    if (!m_database || !m_discTree)
+        return;
+    const qint64 subjectId = m_currentSubjectId > 0 ? m_currentSubjectId : selectedSubjectId();
+    if (subjectId <= 0)
+        return;
+    infra::KnowledgeRepository repo(*m_database);
+    QList<domain::KnowledgeNode> nodes;
+    if (!repo.listNodes(subjectId, &nodes).isOk())
+        return;
+    QHash<qint64, domain::KnowledgeNode> byId;
+    for (const domain::KnowledgeNode &node : nodes)
+        byId.insert(node.id, node);
+    QHash<qint64, QList<qint64>> children;
+    QStringList rootIds;
+    for (const domain::KnowledgeNode &node : nodes)
+    {
+        if (node.parentId > 0 && byId.contains(node.parentId))
+            children[node.parentId].append(node.id);
+        else
+            rootIds.append(QString::number(node.id));
+    }
+    const qint64 selectedId = m_discTree->currentItem()
+                                  ? m_discTree->currentItem()->data(0, Qt::UserRole).toLongLong()
+                                  : 0;
+
+    struct Builder
+    {
+        const QHash<qint64, domain::KnowledgeNode> &byId;
+        const QHash<qint64, QList<qint64>> &children;
+        QTreeWidget *tree;
+
+        QTreeWidgetItem *build(qint64 id)
+        {
+            const domain::KnowledgeNode &node = byId[id];
+            auto *item = new QTreeWidgetItem(tree);
+            item->setText(0, node.name);
+            item->setText(1, domain::knowledgeReviewStatusLabel(node.reviewStatus));
+            const qint64 parentId = node.parentId;
+            item->setText(2, parentId > 0 && byId.contains(parentId) ? byId.value(parentId).name
+                                                                     : QStringLiteral("-"));
+            item->setData(0, Qt::UserRole, node.id);
+            for (qint64 childId : children.value(id))
+            {
+                if (!byId.contains(childId))
+                    continue;
+                QTreeWidgetItem *child = build(childId);
+                item->addChild(child);
+            }
+            return item;
+        }
+    };
+
+    m_discTree->blockSignals(true);
+    m_discTree->clear();
+    Builder builder{byId, children, m_discTree};
+    for (const QString &rootIdText : rootIds)
+    {
+        const qint64 rootId = rootIdText.toLongLong();
+        if (byId.contains(rootId))
+            builder.build(rootId);
+    }
+    m_discTree->expandAll();
+    if (selectedId > 0)
+    {
+        QTreeWidgetItemIterator it(m_discTree);
+        while (*it)
+        {
+            if ((*it)->data(0, Qt::UserRole).toLongLong() == selectedId)
+            {
+                m_discTree->setCurrentItem(*it);
+                break;
+            }
+            ++it;
+        }
+    }
+    m_discTree->blockSignals(false);
+    populateDiscoveryInterventionCombos();
+    onDiscoveryTreeSelectionChanged();
+}
+
+int AcquisitionPage::discoveryTreeItemCount() const
+{
+    if (!m_discTree)
+        return 0;
+    int count = 0;
+    QTreeWidgetItemIterator it(m_discTree);
+    while (*it)
+    {
+        ++count;
+        ++it;
+    }
+    return count;
+}
+
+void AcquisitionPage::populateDiscoveryInterventionCombos()
+{
+    if (!m_database || !m_discMergeCombo || !m_discParentCombo)
+        return;
+    const qint64 subjectId = m_currentSubjectId > 0 ? m_currentSubjectId : selectedSubjectId();
+    if (subjectId <= 0)
+        return;
+    infra::KnowledgeRepository repo(*m_database);
+    QList<domain::KnowledgeNode> nodes;
+    if (!repo.listNodes(subjectId, &nodes).isOk())
+        return;
+    const qint64 mergeBefore = m_discMergeCombo->currentData().toLongLong();
+    const qint64 parentBefore = m_discParentCombo->currentData().toLongLong();
+    m_discMergeCombo->clear();
+    m_discParentCombo->clear();
+    for (const domain::KnowledgeNode &node : nodes)
+    {
+        if (node.reviewStatus == domain::KnowledgeReviewStatus::Merged
+            || node.reviewStatus == domain::KnowledgeReviewStatus::Archived)
+            continue;
+        m_discMergeCombo->addItem(node.name, node.id);
+        m_discParentCombo->addItem(node.name, node.id);
+    }
+    m_discParentCombo->insertItem(0, QStringLiteral("（根节点）"), 0);
+    if (mergeBefore > 0)
+    {
+        const int idx = m_discMergeCombo->findData(mergeBefore);
+        if (idx >= 0)
+            m_discMergeCombo->setCurrentIndex(idx);
+    }
+    if (parentBefore >= 0)
+    {
+        const int idx = m_discParentCombo->findData(parentBefore);
+        if (idx >= 0)
+            m_discParentCombo->setCurrentIndex(idx);
+    }
+}
+
+bool AcquisitionPage::selectDiscoveryTreeNode(const QString &name)
+{
+    if (!m_discTree)
+        return false;
+    QTreeWidgetItemIterator it(m_discTree);
+    while (*it)
+    {
+        if ((*it)->text(0) == name)
+        {
+            m_discTree->setCurrentItem(*it);
+            onDiscoveryTreeSelectionChanged();
+            return true;
+        }
+        ++it;
+    }
+    return false;
+}
+
+void AcquisitionPage::onDiscoveryTreeSelectionChanged()
+{
+    if (!m_discNodeDetailLabel)
+        return;
+    QTreeWidgetItem *item = m_discTree ? m_discTree->currentItem() : nullptr;
+    if (!item)
+    {
+        m_discNodeDetailLabel->setText(QStringLiteral("节点详情：未选择"));
+        return;
+    }
+    const qint64 nodeId = item->data(0, Qt::UserRole).toLongLong();
+    if (!m_database || nodeId <= 0)
+        return;
+    const qint64 subjectId = m_currentSubjectId > 0 ? m_currentSubjectId : selectedSubjectId();
+    infra::KnowledgeRepository repo(*m_database);
+    domain::KnowledgeNode node;
+    if (!repo.findNode(nodeId, &node).isOk())
+    {
+        m_discNodeDetailLabel->setText(QStringLiteral("节点详情：读取失败"));
+        return;
+    }
+    QString parentName = QStringLiteral("-");
+    if (node.parentId > 0)
+    {
+        domain::KnowledgeNode parent;
+        if (repo.findNode(node.parentId, &parent).isOk())
+            parentName = parent.name;
+    }
+    QList<domain::KnowledgeEvidence> evidence;
+    repo.listEvidence(nodeId, &evidence);
+    QStringList evidenceLines;
+    for (const domain::KnowledgeEvidence &ev : evidence)
+    {
+        const QString source = ev.resourceTitle.isEmpty() ? ev.resourceUrl : ev.resourceTitle;
+        evidenceLines << QStringLiteral("%1（%2）：%3")
+                             .arg(source.isEmpty() ? QStringLiteral("来源") : source,
+                                  ev.resourceUrl.isEmpty() ? QStringLiteral("无URL") : ev.resourceUrl,
+                                  ev.evidenceText.left(120));
+    }
+    QStringList relationLines;
+    infra::RelationRepository relations(*m_database);
+    QList<domain::KnowledgeRelation> list;
+    if (relations.list(subjectId, -1, &list).isOk())
+    {
+        for (const domain::KnowledgeRelation &rel : list)
+        {
+            if (rel.sourceId != nodeId && rel.targetId != nodeId)
+                continue;
+            relationLines << QStringLiteral("%1（%2%3）")
+                                 .arg(domain::relationTypeLabel(rel.type),
+                                      rel.sourceId == nodeId ? QStringLiteral("→ ")
+                                                             : QStringLiteral("← "),
+                                      rel.sourceId == nodeId ? rel.targetName : rel.sourceName);
+        }
+    }
+    const QString contentText = !node.content.trimmed().isEmpty()
+                                    ? node.content.left(160)
+                                    : (node.description.trimmed().isEmpty()
+                                           ? QStringLiteral("（暂无内容）")
+                                           : node.description.left(160));
+    m_discNodeDetailLabel->setText(
+        QStringLiteral("节点详情：%1 ｜ 状态：%2 ｜ 父级：%3 ｜ 内容：%4\n来源与证据（%5）：%6\n前置/关系（%7）：%8")
+            .arg(node.name, domain::knowledgeReviewStatusLabel(node.reviewStatus), parentName,
+                 contentText)
+            .arg(evidenceLines.size())
+            .arg(evidenceLines.isEmpty() ? QStringLiteral("无") : evidenceLines.join(QStringLiteral("；")))
+            .arg(relationLines.size())
+            .arg(relationLines.isEmpty() ? QStringLiteral("无") : relationLines.join(QStringLiteral("；"))));
+}
+
+QString AcquisitionPage::discoveryNodeDetailText() const
+{
+    return m_discNodeDetailLabel ? m_discNodeDetailLabel->text() : QString();
+}
+
+bool AcquisitionPage::reexpandSelectedDiscoveryNode()
+{
+    if (!m_database || !m_discTree)
+        return false;
+    QTreeWidgetItem *item = m_discTree->currentItem();
+    if (!item || m_currentTaskId <= 0)
+    {
+        setDiscoveryStatus(QStringLiteral("重新扩展失败：请先选择发现任务生成的知识点节点。"), true);
+        return false;
+    }
+    const qint64 knowledgeId = item->data(0, Qt::UserRole).toLongLong();
+    const QString nodeName = item->text(0);
+    infra::DiscoveryRepository repo(*m_database);
+    QList<domain::DiscoveryNodeRecord> nodes;
+    if (!repo.listNodes(m_currentTaskId, -1, 1000, &nodes).isOk())
+        return false;
+    qint64 discoveryNodeId = 0;
+    for (const domain::DiscoveryNodeRecord &node : nodes)
+    {
+        if (node.knowledgeId == knowledgeId)
+        {
+            discoveryNodeId = node.id;
+            break;
+        }
+    }
+    if (discoveryNodeId <= 0)
+    {
+        setDiscoveryStatus(QStringLiteral("重新扩展失败：该知识点没有对应的发现节点。"), true);
+        return false;
+    }
+    application::DiscoverySourceCallbacks callbacks = m_discoveryCallbacks;
+    if (!callbacks.search && !callbacks.fetch && m_acquisition)
+        callbacks = application::makeDiscoverySourceCallbacks(m_acquisition->providerRegistry());
+    application::KnowledgeDiscoveryEngine engine(*m_database, callbacks);
+    domain::DiscoveryRunSummary summary;
+    const domain::AppError err = engine.expandSingleNode(
+        m_currentTaskId, discoveryNodeId, std::make_shared<DiscoveryControl>(), nullptr,
+        &summary);
+    if (!err.isOk())
+    {
+        setDiscoveryStatus(QStringLiteral("重新扩展失败：%1").arg(err.message()), true);
+        return false;
+    }
+    refreshDiscoveryTree();
+    setDiscoveryStatus(QStringLiteral("已重新扩展「%1」：新增 %2、抓取 %3、查询 %4。")
+                           .arg(nodeName)
+                           .arg(summary.nodesAdded)
+                           .arg(summary.pagesFetched)
+                           .arg(summary.queriesExecuted),
+                       false);
+    return true;
+}
+
+bool AcquisitionPage::mergeSelectedDiscoveryNodeInto(qint64 targetKnowledgeId)
+{
+    if (!m_database || !m_discTree)
+        return false;
+    QTreeWidgetItem *item = m_discTree->currentItem();
+    if (!item)
+    {
+        setDiscoveryStatus(QStringLiteral("合并失败：请先选择要合并的知识点。"), true);
+        return false;
+    }
+    const qint64 sourceId = item->data(0, Qt::UserRole).toLongLong();
+    if (sourceId <= 0 || targetKnowledgeId <= 0 || sourceId == targetKnowledgeId)
+    {
+        setDiscoveryStatus(QStringLiteral("合并失败：请选择不同的目标知识点。"), true);
+        return false;
+    }
+    application::KnowledgeService service(*m_database);
+    const domain::AppError err = service.merge(sourceId, targetKnowledgeId);
+    if (!err.isOk())
+    {
+        setDiscoveryStatus(QStringLiteral("合并失败：%1").arg(err.message()), true);
+        return false;
+    }
+    refreshDiscoveryTree();
+    setDiscoveryStatus(QStringLiteral("已合并知识点 #%1 → #%2（来源证据保留）。").arg(sourceId).arg(targetKnowledgeId),
+                       false);
+    return true;
+}
+
+bool AcquisitionPage::reparentSelectedDiscoveryNode(qint64 parentKnowledgeId)
+{
+    if (!m_database || !m_discTree)
+        return false;
+    QTreeWidgetItem *item = m_discTree->currentItem();
+    if (!item)
+    {
+        setDiscoveryStatus(QStringLiteral("改层级失败：请先选择知识点。"), true);
+        return false;
+    }
+    const qint64 nodeId = item->data(0, Qt::UserRole).toLongLong();
+    const QString nodeName = item->text(0);
+    if (nodeId <= 0)
+        return false;
+    application::KnowledgeService service(*m_database);
+    const domain::AppError err = service.setParent(nodeId, parentKnowledgeId);
+    if (!err.isOk())
+    {
+        setDiscoveryStatus(QStringLiteral("改层级失败：%1").arg(err.message()), true);
+        return false;
+    }
+    refreshDiscoveryTree();
+    setDiscoveryStatus(QStringLiteral("已将知识点「%1」改挂到新父级。").arg(nodeName), false);
+    return true;
+}
+
+bool AcquisitionPage::assessDiscoveryCoverage()
+{
+    if (!m_database || !m_discCoverageLabel)
+        return false;
+    const qint64 subjectId = m_currentSubjectId > 0 ? m_currentSubjectId : selectedSubjectId();
+    if (subjectId <= 0)
+    {
+        setDiscoveryStatus(QStringLiteral("估计覆盖度失败：请先选择学习主题。"), true);
+        return false;
+    }
+    domain::CoverageRequest request;
+    request.subjectId = subjectId;
+    request.topic = m_discTopicEdit ? m_discTopicEdit->text().trimmed() : QString();
+    if (request.topic.isEmpty())
+        request.topic = QStringLiteral("当前主题");
+    application::CoverageService service(*m_database);
+    domain::CoverageAssessment assessment;
+    const domain::AppError err = service.assess(request, &assessment);
+    if (!err.isOk())
+    {
+        setDiscoveryStatus(QStringLiteral("估计覆盖度失败：%1").arg(err.message()), true);
+        return false;
+    }
+    m_discCoverageLabel->setText(
+        QStringLiteral("估计覆盖度：%1 / 100 ｜ 缺口 %2 项 ｜ %3")
+            .arg(assessment.overallScore, 0, 'f', 2)
+            .arg(assessment.gaps.size())
+            .arg(application::CoverageService::disclaimer()));
+    setDiscoveryStatus(QStringLiteral("已完成估计覆盖度评估（基于当前已采集内容与规则估算）。"), false);
+    return true;
+}
+
+QString AcquisitionPage::discoveryCoverageText() const
+{
+    return m_discCoverageLabel ? m_discCoverageLabel->text() : QString();
+}
+
+void AcquisitionPage::onDiscoveryStartClicked()
+{
+    QString topic = m_discTopicEdit ? m_discTopicEdit->text().trimmed() : QString();
+    if (topic.isEmpty() && m_keywordEdit)
+        topic = m_keywordEdit->text().trimmed();
+    if (topic.isEmpty())
+        topic = m_discTopicEdit ? m_discTopicEdit->text().trimmed() : QString();
+    startDiscovery(topic);
 }
 
 } // namespace presentation

@@ -9,6 +9,7 @@
 - **本地资料导入**：TXT / Markdown / HTML / PDF / DOCX / EPUB；章节与页码定位、来源追溯、失败原因落库。
 - **网络采集**：输入简单关键词 → 点「细化关键词」取回更详细的候选词（维基百科 opensearch 建议，无 LLM）→ 勾选确认后用所选词正式搜索（也可点「搜索」直接用原词）；只预览不落库。**点「展开知识点」按维基条目结构（章节大纲 + 相关条目）列出该关键词下的知识点，勾选后抓取生成「根条目 → 章节 / 相关条目」候选知识点树**（不接 LLM，只读公开结构；展开只一层）。或直接粘贴 http/https 网页地址 → 抓取清洗 → 解析 → 提取候选知识点。**搜索/展开来源不可达时（如 `network error 2` / `fetch timeout`）用页面下方「直接粘贴网址」即可，同一链路照常生成候选**；抓取后切到「知识体系」会自动定位到刚采集的主题并显示候选；候选仍需人工确认，抓取/解析/候选主线程同步执行。
 - **知识体系**：候选提取 → 人工确认 → 知识树；去重、自动分类、关系抽取、依赖图与环检测。
+- **智能知识发现（E11，v0.0.5 起提供）**：在「网络采集」页输入根主题 → 规则/领域包识别领域并生成带元数据的关键词计划 → 后台递归检索多来源（维基百科 + StackExchange / arXiv / Crossref / GitHub / 官方文档目录；Brave 仅环境变量启用）→ 融合去重 → 抓取与候选提取 → 知识树预览与人工干预（改父级/合并/重新扩展）→ **估计覆盖度**与缺口；支持暂停/继续/取消与断点续跑；LLM 增强可选、默认关闭，无 Key 也可用；最终候选仍需到「知识体系」页人工确认。
 - **学习路径与计划**：目标导向补齐前置、跳过已掌握、拓扑序快照；自适应排课与学习状态调量。
 - **测试与复习**：组卷测试、限时考试（开考 / 交卷 / 超时 / 成绩分桶 / 历史）、错题本、SM-2 复习、掌握度与学习统计。
 - **报告与数据**：日/周/月学习报告预览与 CSV / PDF 导出、整库备份校验与恢复（手动 + 应用运行期间自动备份）、多主题严格隔离。
@@ -58,12 +59,15 @@ Windows：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<Qt/msvc>` 后 `cmak
 |---|---|
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | 使用说明与常见问题 |
 | [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) | 已知限制完整清单 |
-| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（43 套件 / 616 项用例） |
+| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（53 套件 / 752 项用例） |
 | [`docs/E04_ONLINE_ACQUISITION.md`](docs/E04_ONLINE_ACQUISITION.md) | E04 联网获取知识链路（网络采集页）与限制 |
 | [`docs/E06_FUNCTION_FLOW_TEST_CASES.md`](docs/E06_FUNCTION_FLOW_TEST_CASES.md) | E06 功能流程测试用例与实测报告（搜索→采集→解析→候选→知识体系，含失败与重复采集） |
 | [`docs/E08_KEYWORD_REFINEMENT.md`](docs/E08_KEYWORD_REFINEMENT.md) | E08 关键词细化流程（输入简单词→opensearch 候选→用户确认→正式搜索）与限制 |
 | [`docs/E10_KNOWLEDGE_EXPANSION.md`](docs/E10_KNOWLEDGE_EXPANSION.md) | E10 知识点展开（维基条目章节大纲 + 内链相关条目→候选知识点树）与限制 |
 | [`docs/E08_RELEASE_V0_0_4.md`](docs/E08_RELEASE_V0_0_4.md) | v0.0.4 发布说明（含 E08 关键词细化 + E10 知识点展开 + 下载验证） |
+| [`docs/E11_J_INTEGRATION.md`](docs/E11_J_INTEGRATION.md) | E11-J 知识发现界面、统一入口与离线基准验收记录 |
+| [`docs/E11_KNOWLEDGE_DISCOVERY.md`](docs/E11_KNOWLEDGE_DISCOVERY.md) | E11 智能知识发现引擎（架构 / 迁移 / 使用 / 限制） |
+| [`docs/E11_BENCHMARK_RESULTS.md`](docs/E11_BENCHMARK_RESULTS.md) | E11 离线基准实测结果（8 主题指标与阈值判定） |
 | [`PROJECT_PLAN.md`](PROJECT_PLAN.md) | 批次计划、验收记录与决策 |
 | [`README_FIRST.md`](README_FIRST.md) | 给 AI 开发者的仓库说明 |
 

@@ -96,14 +96,18 @@ jobs:
               [ -z "$line" ] && continue
               echo "::error::${tag}: ${line}"
               n=$((n + 1))
-              [ "$n" -ge "$limit" ] && break
+              if [ "$n" -ge "$limit" ]; then
+                break
+              fi
             done
+            return 0
           }
           if [ -s build/test-results/warnings.txt ]; then
             emit "WARN" 8 < build/test-results/warnings.txt
           fi
           if [ -f build/test-results/ctest.log ]; then
-            emit "CTEST" 15 < <(grep -aE 'FAIL!|\*\*\*Failed|tests failed|Failed +[0-9]+' build/test-results/ctest.log || true)
+            emit "CTEST" 12 < <(grep -aE 'FAIL!|QFATAL|QWARN|Aborted|Exception|\*\*\*Failed|tests failed|Failed +[0-9]+' build/test-results/ctest.log || true)
+            emit "CTEST-TAIL" 15 < <(tail -n 15 build/test-results/ctest.log || true)
           fi
           if [ -f build/test-results/build.log ]; then
             emit "BUILD" 5 < <(grep -aiE 'error:' build/test-results/build.log || true)

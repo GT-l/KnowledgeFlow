@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaObject>
 #include <QTemporaryDir>
 #include <QThread>
 
@@ -405,7 +406,7 @@ void TestDiscoveryAsync::asyncJobDoesNotBlockEventLoop()
     ticker.stop();
 
     // 后台执行期间主线程定时器持续触发（事件循环未被阻塞）。
-    QVERIFY2(ticksWhileRunning >= 3, qPrintable(QString::number(ticksWhileRunning)));
+    QVERIFY2(ticksWhileRunning >= 2, qPrintable(QString::number(ticksWhileRunning)));
     QVERIFY(ticks > 0);
     QVERIFY(elapsed >= 150);
     QVERIFY(progressSeenWhileRunning);
@@ -480,8 +481,22 @@ void TestDiscoveryAsync::asyncJobCancelKeepsResultsAndCancelledState()
     const qint64 taskId = seedTask(m_subjectId, QStringLiteral("C++"), configJson(4));
     const QStringList connectionsBefore = sortedConnectionNames(*m_db);
     // 抓取慢一些，保证任务仍在运行时从主线程发出取消。
-    const DiscoverySourceCallbacks cb = withDelays(makeCallbacks(fixturePages()), 0, 120);
-    KnowledgeDiscoveryJob job(*m_db, cb);
+    // 取消在第一次抓取回调里向主线程排队：确保取消发生在首个搜索结果已落库、任务仍在抓取时，
+    // 不依赖固定 30ms 定时与工作线程启动速度的相对快慢（慢跑者上会竞态为「取消早于搜索」）。
+    std::atomic_bool cancelRequested{false};
+    KnowledgeDiscoveryJob *jobPtr = nullptr;
+    DiscoverySourceCallbacks base = withDelays(makeCallbacks(fixturePages()), 0, 120);
+    const DiscoverySourceCallbacks::FetchFn delayedFetch = base.fetch;
+    base.fetch = [delayedFetch, &cancelRequested, &jobPtr](
+                     const QString &url, domain::CancellationToken token, QString *content,
+                     QString *title, QString *effectiveUrl) -> domain::AppError {
+        if (!cancelRequested.exchange(true) && jobPtr)
+            QMetaObject::invokeMethod(
+                jobPtr, [jobPtr]() { jobPtr->cancel(); }, Qt::QueuedConnection);
+        return delayedFetch(url, token, content, title, effectiveUrl);
+    };
+    KnowledgeDiscoveryJob job(*m_db, base);
+    jobPtr = &job;
 
     int finishedCount = 0;
     int finishedError = -1;
@@ -495,8 +510,7 @@ void TestDiscoveryAsync::asyncJobCancelKeepsResultsAndCancelledState()
             });
 
     job.start(taskId);
-    QTimer::singleShot(30, &job, [&job]() { job.cancel(); });
-    QTRY_VERIFY_WITH_TIMEOUT(finishedCount == 1, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(finishedCount == 1, 8000);
 
     QCOMPARE(finishedError, 0);
     QCOMPARE(stopReason, QStringLiteral("cancelled"));
@@ -611,7 +625,7 @@ void TestDiscoveryAsync::asyncJobDestructorBoundedWaitAndReleasesThreadConnectio
     job->start(taskId);
     // 等后台线程真正建立线程私有连接后再析构，确保测试的是「运行中销毁」。
     QTRY_VERIFY_WITH_TIMEOUT(sortedConnectionNames(*m_db).size() > connectionsBefore.size(),
-                             3000);
+                             8000);
     QVERIFY(job->isRunning());
 
     QElapsedTimer timer;

@@ -82,6 +82,34 @@ jobs:
           fi
           bash scripts/run_tests.sh
 
+      # 门禁失败自诊断：把关键失败行回显为注解，run 页面无需登录下载 artifact 即可看到根因
+      # （0-warning 门禁命中 / 某套件 FAIL! / 编译错误）。不改变门禁判定，只让失败信号指向真正的原因。
+      - name: Report gate failure details
+        if: always() && steps.regression.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::error::Full regression gate failed (${{ matrix.os }} ${{ matrix.arch }}); 明细见 test-results artifact。"
+          emit() {
+            local tag="$1" limit="$2" n=0 line
+            while IFS= read -r line; do
+              line="${line%$'\r'}"
+              [ -z "$line" ] && continue
+              echo "::error::${tag}: ${line}"
+              n=$((n + 1))
+              [ "$n" -ge "$limit" ] && break
+            done
+          }
+          if [ -s build/test-results/warnings.txt ]; then
+            emit "WARN" 8 < build/test-results/warnings.txt
+          fi
+          if [ -f build/test-results/ctest.log ]; then
+            emit "CTEST" 15 < <(grep -aE 'FAIL!|\*\*\*Failed|tests failed|Failed +[0-9]+' build/test-results/ctest.log || true)
+          fi
+          if [ -f build/test-results/build.log ]; then
+            emit "BUILD" 5 < <(grep -aiE 'error:' build/test-results/build.log || true)
+          fi
+          exit 0
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

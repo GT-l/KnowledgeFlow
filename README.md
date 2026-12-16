@@ -2,7 +2,7 @@
 
 **不依赖生成式 AI 的本地知识学习软件。** 输入学习主题，用传统 NLP、规则引擎与可解释算法整理知识体系，生成学习路径、学习计划与测试，并按表现安排复习。全部判定可追溯、可离线复现；生成式模型仅作**默认关闭**的可选增强。
 
-**v0.0.4** · C++17 / Qt 6 Widgets / CMake / SQLite · macOS（arm64 / x64）+ Windows x64
+**v0.0.5** · C++17 / Qt 6 Widgets / CMake / SQLite · macOS（arm64 / x64）+ Windows x64
 
 ## 主要能力
 
@@ -17,10 +17,10 @@
 
 ## 下载与运行
 
-到 [Releases · v0.0.4](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.4) 下载（版本号自 2026-12-15 起从 v0.0.1 起版；**v0.0.4 新增「展开知识点」（E10，按维基条目结构生成候选知识点树）与「细化关键词」两步流程（E08）**，并含 v0.0.3 的 E06 修复（采集后知识体系空白 + 搜索不可达兜底）；v0.0.2 起含「网络采集」页（E04），以及阶段四界面整合 D01–D05、阶段五 E01 自动备份；无 schema 变更（仍 v19）；16 个导航页均为真实页面；仅提供 macOS DMG 与 Windows 便携 zip）：
+到 [Releases · v0.0.5](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.5) 下载（**v0.0.5 新增 E11 智能知识发现与知识体系构建引擎**：主题理解与关键词计划、多来源检索、结果融合、递归发现、分类/关系推理与树构建、估计覆盖度与缺口、可选 LLM 增强（默认关闭）、知识发现界面与离线基准；schema 自动迁移 v19 → v22；沿用 16 个导航页；仅提供 macOS DMG 与 Windows 便携 zip。版本号自 2026-12-15 起从 v0.0.1 起版，v0.0.4 含 E08 关键词细化 + E10 知识点展开，v0.0.3 含 E06 修复，v0.0.2 起含「网络采集」页）：
 
-- **macOS**：打开 `KnowledgeFlow-0.0.4-macOS-{arm64,x64}.dmg` → 拖入「应用程序」→ 从启动台运行（不要直接从 DMG 运行）。未签名 / 未公证，首次打开请**右键 → 打开**。
-- **Windows x64**：解压 `KnowledgeFlow-0.0.4-Windows-x64.zip` 到可写目录，解压后进入文件夹运行 `KnowledgeFlow.exe`（便携版，免安装；请保留同目录的 Qt 插件目录 `platforms/`、`sqldrivers/` 等，勿单独拷贝 exe）。
+- **macOS**：打开 `KnowledgeFlow-0.0.5-macOS-{arm64,x64}.dmg` → 拖入「应用程序」→ 从启动台运行（不要直接从 DMG 运行）。未签名 / 未公证，首次打开请**右键 → 打开**。
+- **Windows x64**：解压 `KnowledgeFlow-0.0.5-Windows-x64.zip` 到可写目录，解压后进入文件夹运行 `KnowledgeFlow.exe`（便携版，免安装；请保留同目录的 Qt 插件目录 `platforms/`、`sqldrivers/` 等，勿单独拷贝 exe）。
 
 ## 可用界面
 
@@ -36,6 +36,7 @@
 - 路径、报告、统计都有固定口径（快照 / 固定窗口 / UTC 日期），文档逐项写明；限时考试不是后台强制计时。
 - 备份为整库明文快照，自动备份仅在应用运行期间触发；导入、采集与备份在主线程执行；同步无服务端。
 - 网络采集只访问中文维基百科公开 API 或用户粘贴的单个 http/https 页面：不爬站、不执行 JS、只接受 UTF-8、无进度条/取消按钮、候选质量未评估。 维基百科 API 在部分网络环境不可达（本机实测 TLS 握手失败）；此时关键词搜索/展开会如实报错，请改用「直接粘贴网址」抓取任意可访问的 http/https 页面。知识点展开只展开一层（根条目 → 章节 / 相关条目），章节是维基条目大纲级而非完整课程大纲。
+- 知识发现（E11）：界面位于「网络采集」页内；真实发现质量受来源可用性/限流/robots/页面结构影响，离线基准不代表真实网页质量；LLM 默认关闭；估计覆盖度仅为规则估算。
 - Windows 包未做真机验收；macOS 包未签名未公证。
 
 ## 从源码构建
@@ -68,6 +69,7 @@ Windows：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<Qt/msvc>` 后 `cmak
 | [`docs/E11_J_INTEGRATION.md`](docs/E11_J_INTEGRATION.md) | E11-J 知识发现界面、统一入口与离线基准验收记录 |
 | [`docs/E11_KNOWLEDGE_DISCOVERY.md`](docs/E11_KNOWLEDGE_DISCOVERY.md) | E11 智能知识发现引擎（架构 / 迁移 / 使用 / 限制） |
 | [`docs/E11_BENCHMARK_RESULTS.md`](docs/E11_BENCHMARK_RESULTS.md) | E11 离线基准实测结果（8 主题指标与阈值判定） |
+| [`docs/E11_RELEASE_V0_0_5.md`](docs/E11_RELEASE_V0_0_5.md) | v0.0.5 发布说明（E11 全部批次 + 下载验证） |
 | [`PROJECT_PLAN.md`](PROJECT_PLAN.md) | 批次计划、验收记录与决策 |
 | [`README_FIRST.md`](README_FIRST.md) | 给 AI 开发者的仓库说明 |
 

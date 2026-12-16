@@ -770,6 +770,25 @@ const char *const kMigrationV21[] = {
     R"(ALTER TABLE knowledge_points ADD COLUMN content_origin TEXT NOT NULL DEFAULT '')",
 };
 
+// ---- v22 迁移（E11-G）：估计覆盖度评估记录 ----
+// 纯建表 + 索引，不修改旧数据；task_id 可空（任务删除时 SET NULL）。
+const char *const kMigrationV22[] = {
+    R"(CREATE TABLE IF NOT EXISTS coverage_assessments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        task_id INTEGER REFERENCES discovery_tasks(id) ON DELETE SET NULL,
+        topic TEXT NOT NULL,
+        overall_score REAL NOT NULL DEFAULT 0,
+        weights_json TEXT NOT NULL DEFAULT '{}',
+        scores_json TEXT NOT NULL DEFAULT '{}',
+        gaps_json TEXT NOT NULL DEFAULT '[]',
+        algorithm TEXT NOT NULL DEFAULT '',
+        algorithm_version TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL))",
+    R"(CREATE INDEX IF NOT EXISTS idx_cov_subject ON coverage_assessments(subject_id, created_at))",
+    R"(CREATE INDEX IF NOT EXISTS idx_cov_task    ON coverage_assessments(task_id))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1289,6 +1308,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 21;
+    }
+    if (current < 22)
+    {
+        const AppError err = runMigration(db, 22, kMigrationV22,
+                                          sizeof(kMigrationV22) / sizeof(kMigrationV22[0]));
+        if (!err.isOk())
+            return err;
+        current = 22;
     }
     return AppError::ok();
 }

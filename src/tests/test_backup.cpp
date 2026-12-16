@@ -297,14 +297,14 @@ void TestBackup::discoveryTablesAreCoveredByBackupRoundTrip()
     infra::Database db(QStringLiteral("kf-backup-test-10"));
     QVERIFY(db.open(path).isOk());
 
-    // 核心表清单包含 5 张发现表（14 → 19）。
+    // 核心表清单包含 5 张发现表 + 覆盖度评估表（14 → 20）。
     const QStringList core = application::BackupService::coreTables();
     for (const char *t : {"discovery_tasks", "discovery_nodes", "discovery_queries",
                           "discovery_results", "discovery_runs"})
     {
         QVERIFY2(core.contains(QString::fromLatin1(t)), t);
     }
-    QCOMPARE(core.size(), 19);
+    QCOMPARE(core.size(), 20);
 
     infra::SubjectRepository subjects(db);
     qint64 subjectId = 0;

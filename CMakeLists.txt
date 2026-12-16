@@ -87,6 +87,10 @@ add_library(kf_core STATIC
     src/Application/KnowledgeTreeBuilder.cpp
     src/Application/DiscoveryRelationInferrer.h
     src/Application/DiscoveryRelationInferrer.cpp
+    src/Application/CoverageService.h
+    src/Application/CoverageService.cpp
+    src/Infrastructure/CoverageRepository.h
+    src/Infrastructure/CoverageRepository.cpp
     src/Application/ParseResourcesUseCase.h
     src/Application/ParseResourcesUseCase.cpp
     src/Application/BuildKnowledgeCandidatesUseCase.h
@@ -484,6 +488,16 @@ add_executable(kf_discovery_relations_tests
 target_link_libraries(kf_discovery_relations_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_discovery_relations COMMAND kf_discovery_relations_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_coverage_tests：E11-G 估计覆盖度评估与知识缺口（v22）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_coverage_tests
+    src/tests/test_discovery_coverage.cpp
+)
+target_link_libraries(kf_discovery_coverage_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_discovery_coverage COMMAND kf_discovery_coverage_tests)
 
 # ---------------------------------------------------------------
 # kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）

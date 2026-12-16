@@ -129,7 +129,8 @@ QStringList BackupService::coreTables()
                        QStringLiteral("discovery_nodes"),
                        QStringLiteral("discovery_queries"),
                        QStringLiteral("discovery_results"),
-                       QStringLiteral("discovery_runs")};
+                       QStringLiteral("discovery_runs"),
+                       QStringLiteral("coverage_assessments")};
 }
 
 domain::AppError BackupService::writeSidecar(const domain::BackupMeta &meta,

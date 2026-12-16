@@ -25,6 +25,10 @@ public:
                                          "https://en.wikipedia.org/wiki"));
 
     QString name() const override;
+
+    /// E11：来源元数据与能力声明（纯数据，不发起任何网络请求）。
+    domain::ProviderInfo providerInfo() const override;
+    domain::ProviderCapabilities capabilities() const override;
     domain::AppError search(const domain::SearchRequest &request,
                             domain::CancellationToken token,
                             QList<domain::SearchResultItem> *out) const override;

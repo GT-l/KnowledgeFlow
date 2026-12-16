@@ -60,6 +60,34 @@ QString WikipediaSearchProvider::name() const
     return QStringLiteral("Wikipedia");
 }
 
+domain::ProviderInfo WikipediaSearchProvider::providerInfo() const
+{
+    domain::ProviderInfo info;
+    info.id = QStringLiteral("wikipedia");
+    info.displayName = QStringLiteral("维基百科");
+    info.sourceType = QStringLiteral("encyclopedia");
+    info.baseUrl = m_wikiBaseUrl;
+    info.termsUrl = QStringLiteral("https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use");
+    info.credibility = 0.7;
+    return info;
+}
+
+domain::ProviderCapabilities WikipediaSearchProvider::capabilities() const
+{
+    domain::ProviderCapabilities caps;
+    caps.keywordSearch = true;
+    caps.suggest = true;
+    caps.outline = true;
+    caps.fullText = true;
+    caps.requiresKey = false;
+    const QString host = QUrl(m_endpoint).host().toLower();
+    if (host.startsWith(QStringLiteral("zh.")))
+        caps.languages = QStringList{QStringLiteral("zh")};
+    else if (host.startsWith(QStringLiteral("en.")))
+        caps.languages = QStringList{QStringLiteral("en")};
+    return caps;
+}
+
 domain::AppError WikipediaSearchProvider::search(const domain::SearchRequest &request,
                                                  domain::CancellationToken token,
                                                  QList<domain::SearchResultItem> *out) const

@@ -129,6 +129,28 @@ struct ResourceRecord
     QString errorMessage;
 };
 
+/// E11：搜索来源元数据（各 Provider 以数据值声明，不在业务层写死具体来源）。
+struct ProviderInfo
+{
+    QString id;              ///< 稳定标识，如 "wikipedia"
+    QString displayName;     ///< 界面展示名
+    QString sourceType;      ///< encyclopedia / community / official_docs / academic / general_web / code_host / other
+    QString baseUrl;         ///< 来源基址（文档/展示用）
+    QString termsUrl;        ///< 使用条款 / API 说明地址
+    double credibility = 0.5;///< 经验可信度权重（仅用于排序/估计，不是客观真值）
+};
+
+/// E11：来源能力声明（供查询规划与注册表筛选；不靠 if/else 猜来源能力）。
+struct ProviderCapabilities
+{
+    bool keywordSearch = false; ///< 支持关键词搜索
+    bool suggest = false;       ///< 支持关键词细化建议
+    bool outline = false;       ///< 支持条目/目录结构展开
+    bool fullText = false;      ///< 可抓取页面全文（走统一抓取→解析链路）
+    bool requiresKey = false;   ///< 需要 API Key（Key 仅环境变量）
+    QStringList languages;      ///< 支持的语言代码，如 {"zh"} / {"en"} / {"zh","en"}
+};
+
 /**
  * @brief 可插拔搜索来源接口（ARCHITECTURE §4/§8）。
  *
@@ -143,6 +165,23 @@ public:
     virtual AppError search(const SearchRequest &request,
                             CancellationToken token,
                             QList<SearchResultItem> *out) const = 0;
+
+    /// E11：以下三个虚函数均带默认实现，旧 Provider/Fake 无需修改即可编译与运行。
+    virtual ProviderInfo providerInfo() const
+    {
+        return ProviderInfo{name(), name(), QStringLiteral("other"), QString(), QString(), 0.5};
+    }
+
+    virtual ProviderCapabilities capabilities() const { return ProviderCapabilities(); }
+
+    /// 默认未实现健康检查：返回 NotFound，避免被误判为「健康」。具体来源在 E11-C 覆盖。
+    virtual AppError healthCheck(CancellationToken, QString *detail) const
+    {
+        if (detail)
+            detail->clear();
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("此搜索来源未提供健康检查"));
+    }
 
     /// E08：按输入词给出更详细的关键词候选（默认不支持，具体来源覆盖）。
     /// 只做建议、不落库；调用方须让用户确认后才用候选词正式搜索。

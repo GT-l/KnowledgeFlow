@@ -69,7 +69,7 @@ void TestEffort::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-effort-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/effort-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 19);
+    QCOMPARE(m_db->schemaVersion(), 20);
     m_service = std::make_unique<application::EffortService>(*m_db);
 }
 

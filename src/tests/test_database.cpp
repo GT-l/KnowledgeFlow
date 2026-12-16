@@ -60,13 +60,15 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 19);
+    QCOMPARE(db.schemaVersion(), 20);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
         "knowledge_sources", "knowledge_relations", "study_plans", "daily_tasks",
         "questions", "question_records", "study_records", "review_records",
-        "user_settings", "knowledge_duplicates"
+        "user_settings", "knowledge_duplicates",
+        "discovery_tasks", "discovery_nodes", "discovery_queries",
+        "discovery_results", "discovery_runs"
     };
     QSqlQuery q(db.connection());
     for (const char *t : tables)
@@ -429,7 +431,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 19);
+    QCOMPARE(upgraded.schemaVersion(), 20);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -442,6 +444,14 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
         "AND name='knowledge_duplicates'")));
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toInt(), 1);
+
+    // E11-A：v20 发现基础设施表必须随升级链创建。
+    QVERIFY(q.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' "
+        "AND name IN ('discovery_tasks','discovery_nodes','discovery_queries',"
+        "'discovery_results','discovery_runs')")));
+    QVERIFY(q.next());
+    QCOMPARE(q.value(0).toInt(), 5);
 
     // B02：v7 迁移必须建出分类建议表（从 v1 旧库逐级升级的路径）。
     QVERIFY(q.exec(QStringLiteral(
@@ -588,7 +598,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 19);
+    QCOMPARE(upgraded.schemaVersion(), 20);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留
@@ -646,6 +656,18 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     QCOMPARE(seg.value(0).toInt(), 1);
     QVERIFY(seg.exec(QStringLiteral(
         "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='idx_exam_subject'")));
+    QVERIFY(seg.next());
+    QCOMPARE(seg.value(0).toInt(), 1);
+
+    // E11-A：v20 发现基础设施表与索引必须存在。
+    QVERIFY(seg.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' "
+        "AND name IN ('discovery_tasks','discovery_nodes','discovery_queries',"
+        "'discovery_results','discovery_runs')")));
+    QVERIFY(seg.next());
+    QCOMPARE(seg.value(0).toInt(), 5);
+    QVERIFY(seg.exec(QStringLiteral(
+        "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='idx_dtask_status'")));
     QVERIFY(seg.next());
     QCOMPARE(seg.value(0).toInt(), 1);
 }

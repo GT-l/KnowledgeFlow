@@ -211,7 +211,7 @@ void TestImportFormats::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-import-formats-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/formats.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 19);
+    QCOMPARE(m_db->schemaVersion(), 20);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_import = std::make_unique<application::ImportService>(*m_db);
 }

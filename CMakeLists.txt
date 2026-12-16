@@ -31,6 +31,7 @@ add_library(kf_core STATIC
     src/Domain/AppPaths.cpp
     src/Domain/CancellationToken.h
     src/Domain/Acquisition.h
+    src/Domain/Discovery.h
     src/Domain/Parsing.h
     src/Domain/Nlp.h
     src/Domain/Knowledge.h
@@ -237,6 +238,8 @@ add_library(kf_core STATIC
     src/Infrastructure/HybridTermExtractor.cpp
     src/Infrastructure/KnowledgeRepository.h
     src/Infrastructure/KnowledgeRepository.cpp
+    src/Infrastructure/DiscoveryRepository.h
+    src/Infrastructure/DiscoveryRepository.cpp
     src/Infrastructure/PlanRepository.h
     src/Infrastructure/PlanRepository.cpp
     src/Infrastructure/StudyRecordRepository.h
@@ -387,6 +390,16 @@ add_executable(kf_acquisition_service_tests
 target_link_libraries(kf_acquisition_service_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Sql)
 
 add_test(NAME kf_acquisition_service COMMAND kf_acquisition_service_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_repo_tests：E11-A 知识发现基础设施（schema v20 + DiscoveryRepository）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_repo_tests
+    src/tests/test_discovery_repo.cpp
+)
+target_link_libraries(kf_discovery_repo_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_discovery_repo COMMAND kf_discovery_repo_tests)
 
 # ---------------------------------------------------------------
 # kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）

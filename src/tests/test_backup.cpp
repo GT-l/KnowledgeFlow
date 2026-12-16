@@ -11,6 +11,8 @@
 #include "Domain/AppPaths.h"
 #include "Domain/Backup.h"
 #include "Infrastructure/Database.h"
+#include "Infrastructure/DiscoveryRepository.h"
+#include "Infrastructure/SubjectRepository.h"
 
 using namespace kf;
 
@@ -38,6 +40,9 @@ private slots:
     void restoreRefusesExistingTarget();
     void restoreTamperedBackupIsRejectedAndRolledBack();
     void emptyDatabaseCanBeBackedUp();
+
+    // ---- E11-A：发现基础设施表纳入备份核心表 ----
+    void discoveryTablesAreCoveredByBackupRoundTrip();
 
 private:
     QString makeData(); ///< 建一个有真实数据的库，返回路径
@@ -283,6 +288,77 @@ void TestBackup::emptyDatabaseCanBeBackedUp()
     QVERIFY(result.bytes > 0); // 空库备份仍是真实文件，不是空文件冒充
     domain::BackupMeta meta;
     QVERIFY(service.verify(result.filePath, &meta, nullptr).isOk());
+    db.close();
+}
+
+void TestBackup::discoveryTablesAreCoveredByBackupRoundTrip()
+{
+    const QString path = m_dir.filePath(QStringLiteral("discovery-source.db"));
+    infra::Database db(QStringLiteral("kf-backup-test-10"));
+    QVERIFY(db.open(path).isOk());
+
+    // 核心表清单包含 5 张发现表（14 → 19）。
+    const QStringList core = application::BackupService::coreTables();
+    for (const char *t : {"discovery_tasks", "discovery_nodes", "discovery_queries",
+                          "discovery_results", "discovery_runs"})
+    {
+        QVERIFY2(core.contains(QString::fromLatin1(t)), t);
+    }
+    QCOMPARE(core.size(), 19);
+
+    infra::SubjectRepository subjects(db);
+    qint64 subjectId = 0;
+    QVERIFY(subjects.create(QStringLiteral("发现备份主题"), QString(), QString(), &subjectId).isOk());
+
+    infra::DiscoveryRepository repo(db);
+    domain::DiscoveryTaskRecord task;
+    task.subjectId = subjectId;
+    task.rootTopic = QStringLiteral("C++");
+    qint64 taskId = 0;
+    QVERIFY(repo.createTask(task, &taskId).isOk());
+
+    domain::DiscoveryNodeRecord node;
+    node.taskId = taskId;
+    node.subjectId = subjectId;
+    node.keyword = QStringLiteral("内存管理");
+    node.normalizedKeyword = QStringLiteral("内存管理");
+    node.depth = 1;
+    node.priority = 1.0;
+    qint64 nodeId = 0;
+    QVERIFY(repo.addNode(node, &nodeId, nullptr).isOk());
+
+    application::BackupService service(db);
+    domain::BackupResult result;
+    QVERIFY(service.backup(m_dir.filePath(QStringLiteral("backups10")),
+                           domain::BackupKind::Manual, &result).isOk());
+    QCOMPARE(result.tableRows.value(QStringLiteral("discovery_tasks")), 1);
+    QCOMPARE(result.tableRows.value(QStringLiteral("discovery_nodes")), 1);
+    QCOMPARE(result.tableRows.value(QStringLiteral("discovery_runs")), 0);
+
+    domain::BackupMeta meta;
+    domain::BackupStatus status = domain::BackupStatus::Missing;
+    QVERIFY(service.verify(result.filePath, &meta, &status).isOk());
+    QCOMPARE(status, domain::BackupStatus::Valid);
+    QCOMPARE(meta.tableRows.value(QStringLiteral("discovery_tasks")), 1);
+    QCOMPARE(meta.tableRows.value(QStringLiteral("discovery_nodes")), 1);
+
+    const QString target = m_dir.filePath(QStringLiteral("restored-discovery.db"));
+    domain::RestoreResult restore;
+    QVERIFY(service.restore(result.filePath, target, &restore).isOk());
+    QVERIFY(restore.dataMatches);
+
+    // 真实打开恢复库，读回发现任务与节点。
+    infra::Database restored(QStringLiteral("kf-restored-discovery-check"));
+    QVERIFY(restored.open(target).isOk());
+    infra::DiscoveryRepository restoredRepo(restored);
+    domain::DiscoveryTaskRecord loaded;
+    QVERIFY(restoredRepo.findTask(taskId, &loaded).isOk());
+    QCOMPARE(loaded.rootTopic, QStringLiteral("C++"));
+    QList<domain::DiscoveryNodeRecord> nodes;
+    QVERIFY(restoredRepo.listNodes(taskId, -1, 0, &nodes).isOk());
+    QCOMPARE(nodes.size(), 1);
+    QCOMPARE(nodes.first().keyword, QStringLiteral("内存管理"));
+    restored.close();
     db.close();
 }
 

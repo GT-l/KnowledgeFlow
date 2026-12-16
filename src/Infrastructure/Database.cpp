@@ -654,6 +654,115 @@ const char *const kMigrationV19[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_exam_status ON exams(status))",
 };
 
+// ---- v20 迁移（E11-A）：智能知识发现基础设施 ----
+// 仅新建 5 张发现表 + 索引，不 ALTER / 不 DROP 任何既有表列；v0.0.4 数据目录直接沿用。
+// 枚举字符串与 Domain/Discovery.h 逐字一致；外键全部显式 ON DELETE，删除主题/任务
+// 级联清理，知识/资料引用 SET NULL 不误删证据链。
+const char *const kMigrationV20[] = {
+    R"(CREATE TABLE IF NOT EXISTS discovery_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        root_topic TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT '',
+        profile_json TEXT NOT NULL DEFAULT '{}',
+        config_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'queued'
+            CHECK (status IN ('queued','running','paused','completed','failed','cancelled')),
+        stage TEXT NOT NULL DEFAULT 'understanding',
+        stop_reason TEXT NOT NULL DEFAULT '',
+        total_nodes INTEGER NOT NULL DEFAULT 0,
+        expanded_nodes INTEGER NOT NULL DEFAULT 0,
+        discovered_nodes INTEGER NOT NULL DEFAULT 0,
+        duplicate_nodes INTEGER NOT NULL DEFAULT 0,
+        pages_fetched INTEGER NOT NULL DEFAULT 0,
+        pages_failed INTEGER NOT NULL DEFAULT 0,
+        error_message TEXT NOT NULL DEFAULT '',
+        started_at TEXT, finished_at TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dtask_subject ON discovery_tasks(subject_id, created_at))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dtask_status ON discovery_tasks(status))",
+    R"(CREATE TABLE IF NOT EXISTS discovery_nodes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL REFERENCES discovery_tasks(id) ON DELETE CASCADE,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        parent_node_id INTEGER REFERENCES discovery_nodes(id) ON DELETE CASCADE,
+        parent_knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+        keyword TEXT NOT NULL,
+        normalized_keyword TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 0 CHECK (depth >= 0),
+        priority REAL NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending','expanding','expanded','skipped','failed')),
+        expand_count INTEGER NOT NULL DEFAULT 0,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        source_origin TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL DEFAULT '',
+        last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE(task_id, normalized_keyword)))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dnode_task_status ON discovery_nodes(task_id, status, depth, priority))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dnode_knowledge ON discovery_nodes(knowledge_id))",
+    R"(CREATE TABLE IF NOT EXISTS discovery_queries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL REFERENCES discovery_tasks(id) ON DELETE CASCADE,
+        node_id INTEGER REFERENCES discovery_nodes(id) ON DELETE SET NULL,
+        provider TEXT NOT NULL,
+        query_text TEXT NOT NULL,
+        language TEXT NOT NULL DEFAULT '',
+        dimension TEXT NOT NULL DEFAULT '',
+        intent TEXT NOT NULL DEFAULT '',
+        priority REAL NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending','done','failed','skipped')),
+        result_count INTEGER NOT NULL DEFAULT 0,
+        fetched_count INTEGER NOT NULL DEFAULT 0,
+        error_message TEXT NOT NULL DEFAULT '',
+        executed_at TEXT, created_at TEXT NOT NULL))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dquery_task_node ON discovery_queries(task_id, node_id))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dquery_provider ON discovery_queries(provider, status))",
+    R"(CREATE TABLE IF NOT EXISTS discovery_results (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL REFERENCES discovery_tasks(id) ON DELETE CASCADE,
+        node_id INTEGER REFERENCES discovery_nodes(id) ON DELETE SET NULL,
+        query_id INTEGER REFERENCES discovery_queries(id) ON DELETE SET NULL,
+        provider TEXT NOT NULL,
+        source_name TEXT NOT NULL DEFAULT '',
+        source_type TEXT NOT NULL DEFAULT 'other',
+        credibility REAL NOT NULL DEFAULT 0,
+        title TEXT NOT NULL DEFAULT '',
+        normalized_title TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL,
+        normalized_url TEXT NOT NULL,
+        snippet TEXT NOT NULL DEFAULT '',
+        language TEXT NOT NULL DEFAULT '',
+        published_at TEXT,
+        content_hash TEXT NOT NULL DEFAULT '',
+        collection_status TEXT NOT NULL DEFAULT 'new',
+        error_message TEXT NOT NULL DEFAULT '',
+        dedup_group_key TEXT NOT NULL DEFAULT '',
+        resource_id INTEGER REFERENCES resources(id) ON DELETE SET NULL,
+        fetched_at TEXT, created_at TEXT NOT NULL))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dres_task_url ON discovery_results(task_id, normalized_url))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dres_task_hash ON discovery_results(task_id, content_hash))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dres_resource ON discovery_results(resource_id))",
+    R"(CREATE TABLE IF NOT EXISTS discovery_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL REFERENCES discovery_tasks(id) ON DELETE CASCADE,
+        run_index INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'running'
+            CHECK (status IN ('running','paused','completed','failed','cancelled')),
+        stop_reason TEXT NOT NULL DEFAULT '',
+        nodes_added INTEGER NOT NULL DEFAULT 0,
+        nodes_duplicate INTEGER NOT NULL DEFAULT 0,
+        pages_fetched INTEGER NOT NULL DEFAULT 0,
+        pages_failed INTEGER NOT NULL DEFAULT 0,
+        queries_executed INTEGER NOT NULL DEFAULT 0,
+        error_message TEXT NOT NULL DEFAULT '',
+        started_at TEXT NOT NULL, finished_at TEXT))",
+    R"(CREATE INDEX IF NOT EXISTS idx_drun_task ON discovery_runs(task_id, run_index))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1157,6 +1266,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 19;
+    }
+    if (current < 20)
+    {
+        const AppError err = runMigration(db, 20, kMigrationV20,
+                                          sizeof(kMigrationV20) / sizeof(kMigrationV20[0]));
+        if (!err.isOk())
+            return err;
+        current = 20;
     }
     return AppError::ok();
 }

@@ -124,7 +124,12 @@ QStringList BackupService::coreTables()
                        QStringLiteral("review_records"),
                        QStringLiteral("import_jobs"),
                        QStringLiteral("learning_paths"),
-                       QStringLiteral("exams")};
+                       QStringLiteral("exams"),
+                       QStringLiteral("discovery_tasks"),
+                       QStringLiteral("discovery_nodes"),
+                       QStringLiteral("discovery_queries"),
+                       QStringLiteral("discovery_results"),
+                       QStringLiteral("discovery_runs")};
 }
 
 domain::AppError BackupService::writeSidecar(const domain::BackupMeta &meta,

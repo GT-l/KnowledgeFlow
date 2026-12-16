@@ -19,6 +19,7 @@
 #include "Infrastructure/Database.h"
 #include "Infrastructure/KnowledgeRepository.h"
 #include "Infrastructure/ResourceRepository.h"
+#include "Infrastructure/WikipediaSearchProvider.h"
 
 using namespace kf;
 
@@ -186,6 +187,9 @@ private slots:
     void parseFailureIsReportedNotHidden();
     void archivedSubjectCannotSearchOrCollect();
     void invalidInputsAreRejected();
+
+    // ---- E11-A：Provider 元数据 / 能力 / 默认健康检查 ----
+    void providerMetadataDeclaresSourceAndCapabilities();
 
 private:
     qint64 newSubject(const QString &name);
@@ -847,6 +851,69 @@ void TestAcquisitionService::invalidInputsAreRejected()
              domain::ErrorCode::InvalidArgument);
     QCOMPARE(service->collectSelected(subjectId, {}, domain::CancellationToken(), nullptr).code(),
              domain::ErrorCode::InvalidArgument);
+}
+
+void TestAcquisitionService::providerMetadataDeclaresSourceAndCapabilities()
+{
+    // 默认接口：旧 Provider / Fake 无需修改即可获得安全默认值，且不误报健康。
+    class MinimalProvider : public domain::ISearchProvider
+    {
+    public:
+        QString name() const override { return QStringLiteral("Minimal"); }
+        domain::AppError search(const domain::SearchRequest &, domain::CancellationToken,
+                                 QList<domain::SearchResultItem> *) const override
+        {
+            return domain::AppError::ok();
+        }
+    };
+    MinimalProvider minimal;
+    const domain::ProviderInfo info = minimal.providerInfo();
+    QCOMPARE(info.id, QStringLiteral("Minimal"));
+    QCOMPARE(info.displayName, QStringLiteral("Minimal"));
+    QCOMPARE(info.sourceType, QStringLiteral("other"));
+    QCOMPARE(info.credibility, 0.5);
+    QVERIFY(info.baseUrl.isEmpty());
+    QVERIFY(info.termsUrl.isEmpty());
+    const domain::ProviderCapabilities caps = minimal.capabilities();
+    QVERIFY(!caps.keywordSearch);
+    QVERIFY(!caps.suggest);
+    QVERIFY(!caps.outline);
+    QVERIFY(!caps.fullText);
+    QVERIFY(!caps.requiresKey);
+    QVERIFY(caps.languages.isEmpty());
+    QString detail = QStringLiteral("stale");
+    const domain::AppError health = minimal.healthCheck(domain::CancellationToken(), &detail);
+    QCOMPARE(health.code(), domain::ErrorCode::NotFound);
+    QVERIFY(detail.isEmpty());
+
+    // 维基元数据：纯数据，不发起任何网络请求；语言按端点主机推断。
+    infra::WikipediaSearchProvider zh({}, QStringLiteral("https://zh.wikipedia.org/w/api.php"),
+                                      QStringLiteral("https://zh.wikipedia.org/wiki"));
+    const domain::ProviderInfo zhInfo = zh.providerInfo();
+    QCOMPARE(zhInfo.id, QStringLiteral("wikipedia"));
+    QCOMPARE(zhInfo.displayName, QStringLiteral("维基百科"));
+    QCOMPARE(zhInfo.sourceType, QStringLiteral("encyclopedia"));
+    QCOMPARE(zhInfo.baseUrl, QStringLiteral("https://zh.wikipedia.org/wiki"));
+    QVERIFY(zhInfo.termsUrl.contains(QStringLiteral("Terms_of_Use")));
+    QCOMPARE(zhInfo.credibility, 0.7);
+    const domain::ProviderCapabilities zhCaps = zh.capabilities();
+    QVERIFY(zhCaps.keywordSearch);
+    QVERIFY(zhCaps.suggest);
+    QVERIFY(zhCaps.outline);
+    QVERIFY(zhCaps.fullText);
+    QVERIFY(!zhCaps.requiresKey);
+    QCOMPARE(zhCaps.languages, QStringList{QStringLiteral("zh")});
+    QCOMPARE(zh.name(), QStringLiteral("Wikipedia"));
+
+    infra::WikipediaSearchProvider en({}, QStringLiteral("https://en.wikipedia.org/w/api.php"),
+                                      QStringLiteral("https://en.wikipedia.org/wiki"));
+    QCOMPARE(en.capabilities().languages, QStringList{QStringLiteral("en")});
+
+    // 本地 fixture / 非语言主机：语言列表为空 = 未声明（不瞎猜）。
+    infra::WikipediaSearchProvider local({}, QStringLiteral("http://127.0.0.1:18080/w/api.php"),
+                                         QStringLiteral("http://127.0.0.1:18080/wiki"));
+    QVERIFY(local.capabilities().languages.isEmpty());
+    QCOMPARE(local.providerInfo().id, QStringLiteral("wikipedia"));
 }
 
 QTEST_GUILESS_MAIN(TestAcquisitionService)

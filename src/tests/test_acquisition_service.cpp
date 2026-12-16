@@ -74,13 +74,27 @@ protected:
 
             const QList<QByteArray> parts = requestLine.trimmed().split(' ');
             QString path = QStringLiteral("/");
+            QString action;
             if (parts.size() >= 2)
             {
-                path = QUrl::fromPercentEncoding(parts.at(1));
-                path = path.section(QLatin1Char('?'), 0, 0);
+                const QByteArray target = parts.at(1);
+                const int qpos = target.indexOf('?');
+                const QByteArray rawPath = qpos < 0 ? target : target.left(qpos);
+                const QByteArray query = qpos < 0 ? QByteArray() : target.mid(qpos + 1);
+                path = QUrl::fromPercentEncoding(rawPath);
+                for (const QByteArray &pair : query.split('&'))
+                {
+                    const int epos = pair.indexOf('=');
+                    const QByteArray key = epos < 0 ? pair : pair.left(epos);
+                    if (key == "action")
+                        action = QUrl::fromPercentEncoding(epos < 0 ? QByteArray() : pair.mid(epos + 1));
+                }
             }
-            Response response = m_routes.value(path);
-            if (!m_routes.contains(path))
+            // E10：优先按 path|action 精确匹配（search/suggest/expand 同为 /w/api.php），回退到 path。
+            const QString actionKey = path + QStringLiteral("|") + action;
+            QString key = m_routes.contains(actionKey) ? actionKey : path;
+            Response response = m_routes.value(key);
+            if (!m_routes.contains(key))
             {
                 response.status = 404;
                 response.body = QByteArray("not found");
@@ -119,6 +133,30 @@ const char *kSemaphoreHtml =
     "<p>二进制信号量类似互斥锁，计数信号量用于管理资源池。</p>"
     "</body></html>";
 
+/// E10：维基 action=parse&prop=sections|links 的 fixture 响应（含层级章节 + ns=14 噪声 + 自身 + 重复）。
+const char *kExpandJson =
+    "{\"parse\":{\"title\":\"互斥锁\",\"pageid\":1,"
+    "\"sections\":["
+    "{\"toclevel\":1,\"level\":\"2\",\"line\":\"概述\",\"number\":\"1\",\"index\":\"1\"},"
+    "{\"toclevel\":2,\"level\":\"3\",\"line\":\"类型\",\"number\":\"1.1\",\"index\":\"2\"},"
+    "{\"toclevel\":1,\"level\":\"2\",\"line\":\"实现\",\"number\":\"2\",\"index\":\"3\"}],"
+    "\"links\":["
+    "{\"*\":\"信号量\",\"ns\":0,\"exists\":\"\"},"
+    "{\"*\":\"自旋锁\",\"ns\":0,\"exists\":\"\"},"
+    "{\"*\":\"分类:同步\",\"ns\":14,\"exists\":\"\"},"
+    "{\"*\":\"互斥锁\",\"ns\":0,\"exists\":\"\"},"
+    "{\"*\":\"信号量\",\"ns\":0,\"exists\":\"\"}]}}";
+
+const char *kMutexOutlineHtml =
+    "<html><head><title>互斥锁 - 测试百科</title></head><body>"
+    "<h1>互斥锁</h1>"
+    "<p>互斥锁是线程同步机制，保护共享数据避免数据竞争。</p>"
+    "<h2>概述</h2>"
+    "<p>互斥锁让同一时刻只有一个线程进入临界区。</p>"
+    "<h2>实现</h2>"
+    "<p>互斥锁通常由操作系统内核或原子指令实现。</p>"
+    "</body></html>";
+
 } // namespace
 
 /**
@@ -138,6 +176,10 @@ private slots:
     void suggestKeywordsReturnsRefinedWordsFromOpensearch();
     void suggestKeywordsRejectsInvalidAndArchived();
     void suggestKeywordsReportsFailureHonestly();
+    void expandReturnsSectionsAndLinksFromArticle();
+    void expandRejectsInvalidAndArchived();
+    void expandReportsSourceFailureHonestly();
+    void collectExpandedBuildsKnowledgeTree();
     void collectSelectedSavesParsesAndBuildsCandidates();
     void recollectSkipsDuplicatesAndProtectsConfirmed();
     void partialFailureIsReportedAndPersisted();
@@ -350,6 +392,219 @@ void TestAcquisitionService::suggestKeywordsReportsFailureHonestly()
     QCOMPARE(err.code(), domain::ErrorCode::ParseError);
     QVERIFY(err.message().contains(QStringLiteral("did not return JSON")));
     QVERIFY(out.isEmpty());
+}
+
+void TestAcquisitionService::expandReturnsSectionsAndLinksFromArticle()
+{
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    server.setRoute(QStringLiteral("/w/api.php|parse"), 200, QByteArray(kExpandJson),
+                    "application/json; charset=utf-8");
+
+    const qint64 subjectId = newSubject(QStringLiteral("E10 展开主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto service = newService(server);
+
+    domain::KnowledgeExpansion expansion;
+    const domain::AppError err =
+        service->expandKnowledgePoints(subjectId, QStringLiteral("互斥锁"), &expansion);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QCOMPARE(expansion.entryTitle, QStringLiteral("互斥锁"));
+    QVERIFY(expansion.entryUrl.isValid());
+    QCOMPARE(expansion.entryUrl.scheme(), QStringLiteral("http"));
+    QVERIFY2(expansion.entryUrl.toString().contains(QStringLiteral("/wiki/")),
+             qPrintable(expansion.entryUrl.toString()));
+
+    // 3 个章节 + 2 个相关条目（分类 ns=14、条目自身、重复链接都被过滤）。
+    QCOMPARE(expansion.points.size(), 5);
+    QCOMPARE(expansion.points.at(0).title, QStringLiteral("概述"));
+    QCOMPARE(expansion.points.at(0).kind, QStringLiteral("section"));
+    QCOMPARE(expansion.points.at(0).level, 1);
+    QVERIFY(expansion.points.at(0).parentTitle.isEmpty());
+    QCOMPARE(expansion.points.at(1).title, QStringLiteral("类型"));
+    QCOMPARE(expansion.points.at(1).level, 2);
+    QCOMPARE(expansion.points.at(1).parentTitle, QStringLiteral("概述"));
+    QCOMPARE(expansion.points.at(2).title, QStringLiteral("实现"));
+    QCOMPARE(expansion.points.at(2).level, 1);
+    QVERIFY(expansion.points.at(2).parentTitle.isEmpty());
+    QCOMPARE(expansion.points.at(3).title, QStringLiteral("信号量"));
+    QCOMPARE(expansion.points.at(3).kind, QStringLiteral("link"));
+    QVERIFY(expansion.points.at(3).parentTitle.isEmpty());
+    QCOMPARE(expansion.points.at(4).title, QStringLiteral("自旋锁"));
+    QCOMPARE(expansion.points.at(4).kind, QStringLiteral("link"));
+
+    // 展开只读来源结构，不落资料、不生成候选。
+    QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
+    QCOMPARE(countResources(subjectId, QStringLiteral("cleaned")), 0);
+    QList<domain::KnowledgeCandidate> candidates;
+    QVERIFY(m_knowledgeRepo->listCandidates(subjectId, &candidates).isOk());
+    QVERIFY(candidates.isEmpty());
+}
+
+void TestAcquisitionService::expandRejectsInvalidAndArchived()
+{
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    server.setRoute(QStringLiteral("/w/api.php|parse"), 200, QByteArray(kExpandJson),
+                    "application/json; charset=utf-8");
+    const qint64 subjectId = newSubject(QStringLiteral("E10 展开校验主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto service = newService(server);
+
+    domain::KnowledgeExpansion out;
+    QVERIFY(service->expandKnowledgePoints(0, QStringLiteral("互斥锁"), &out).code()
+            == domain::ErrorCode::InvalidArgument);
+    QVERIFY(service->expandKnowledgePoints(subjectId, QStringLiteral("  "), &out).code()
+            == domain::ErrorCode::InvalidArgument);
+    QVERIFY(service->expandKnowledgePoints(subjectId, QStringLiteral("互斥锁"), nullptr).code()
+            == domain::ErrorCode::InvalidArgument);
+
+    QVERIFY(m_subjects->archive(subjectId).isOk());
+    QCOMPARE(service->expandKnowledgePoints(subjectId, QStringLiteral("互斥锁"), &out).code(),
+             domain::ErrorCode::PermissionDenied);
+}
+
+void TestAcquisitionService::expandReportsSourceFailureHonestly()
+{
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    // MediaWiki 页面不存在时返回 HTTP 200 + {"error":{code,info}}，必须如实暴露，不能当空成功。
+    server.setRoute(
+        QStringLiteral("/w/api.php|parse"), 200,
+        QByteArray("{\"error\":{\"code\":\"missingtitle\","
+                   "\"info\":\"The page you specified doesn't exist.\"}}"),
+        "application/json; charset=utf-8");
+    const qint64 subjectId = newSubject(QStringLiteral("E10 展开失败主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto service = newService(server);
+
+    domain::KnowledgeExpansion out;
+    const domain::AppError missing =
+        service->expandKnowledgePoints(subjectId, QStringLiteral("不存在条目"), &out);
+    QCOMPARE(missing.code(), domain::ErrorCode::NotFound);
+    QVERIFY2(missing.message().contains(QStringLiteral("missingtitle")),
+             qPrintable(missing.message()));
+    QVERIFY2(missing.message().contains(QStringLiteral("doesn't exist")),
+             qPrintable(missing.message()));
+    QVERIFY(out.points.isEmpty());
+
+    // 非 JSON 内容类型如实报解析错误。
+    server.setRoute(QStringLiteral("/w/api.php|parse"), 200,
+                    QByteArray("<html>not json</html>"), "text/html; charset=utf-8");
+    const domain::AppError badJson =
+        service->expandKnowledgePoints(subjectId, QStringLiteral("互斥锁"), &out);
+    QCOMPARE(badJson.code(), domain::ErrorCode::ParseError);
+    QVERIFY2(badJson.message().contains(QStringLiteral("did not return JSON")),
+             qPrintable(badJson.message()));
+    QVERIFY(out.points.isEmpty());
+}
+
+void TestAcquisitionService::collectExpandedBuildsKnowledgeTree()
+{
+    FixtureServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    server.setRoute(QStringLiteral("/w/api.php|parse"), 200, QByteArray(kExpandJson),
+                    "application/json; charset=utf-8");
+    server.setRoute(QStringLiteral("/wiki/互斥锁"), 200, QByteArray(kMutexOutlineHtml));
+    server.setRoute(QStringLiteral("/wiki/信号量"), 200, QByteArray(kSemaphoreHtml));
+
+    const qint64 subjectId = newSubject(QStringLiteral("E10 树主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto service = newService(server);
+
+    domain::KnowledgeExpansion expansion;
+    QVERIFY2(service->expandKnowledgePoints(subjectId, QStringLiteral("互斥锁"), &expansion).isOk(),
+             "expand must succeed on fixture");
+    QCOMPARE(expansion.points.size(), 5);
+
+    // 勾选 2 个章节 + 1 个相关条目（「类型」「自旋锁」未选）。
+    const QStringList selected{QStringLiteral("概述"), QStringLiteral("实现"),
+                               QStringLiteral("信号量")};
+    application::AcquisitionService::Result result;
+    const domain::AppError err = service->collectExpanded(
+        subjectId, expansion, selected, domain::CancellationToken(), &result);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QVERIFY2(result.errors.isEmpty(), qPrintable(result.errors.join(QStringLiteral("; "))));
+    QCOMPARE(result.selected, 2); // 根条目 + 信号量（章节不另抓页面）
+    QCOMPARE(result.saved, 2);
+    QCOMPARE(result.skipped, 0);
+    QCOMPARE(result.failed, 0);
+    QCOMPARE(result.parsed, 2);
+    QCOMPARE(result.parseFailed, 0);
+    QCOMPARE(result.candidatesCreated, 4); // 根条目 + 概述 + 实现 + 信号量
+    QCOMPARE(result.candidatesUpdated, 0);
+    QCOMPARE(result.candidatesFailed, 0);
+    QCOMPARE(countResources(subjectId, QStringLiteral("cleaned")), 2);
+
+    // 候选知识点树：根条目 parent=0，章节/相关条目挂在根下，且都是「候选」不自动确认。
+    QList<domain::KnowledgeNode> nodes;
+    QVERIFY(m_knowledgeRepo->listNodes(subjectId, &nodes).isOk());
+    QCOMPARE(nodes.size(), 4);
+    auto findNode = [&nodes](const QString &name) -> domain::KnowledgeNode {
+        for (const domain::KnowledgeNode &node : nodes)
+            if (node.name == name)
+                return node;
+        return domain::KnowledgeNode();
+    };
+    const domain::KnowledgeNode root = findNode(QStringLiteral("互斥锁"));
+    const domain::KnowledgeNode overview = findNode(QStringLiteral("概述"));
+    const domain::KnowledgeNode impl = findNode(QStringLiteral("实现"));
+    const domain::KnowledgeNode semaphore = findNode(QStringLiteral("信号量"));
+    QVERIFY(root.id > 0 && overview.id > 0 && impl.id > 0 && semaphore.id > 0);
+    QCOMPARE(root.parentId, 0);
+    QCOMPARE(overview.parentId, root.id);
+    QCOMPARE(impl.parentId, root.id);
+    QCOMPARE(semaphore.parentId, root.id);
+    QCOMPARE(root.reviewStatus, domain::KnowledgeReviewStatus::Candidate);
+    QCOMPARE(overview.reviewStatus, domain::KnowledgeReviewStatus::Candidate);
+    QVERIFY(!root.description.isEmpty());
+    QVERIFY(overview.description.contains(QStringLiteral("临界区")));
+
+    // 证据回指来源：章节节点指向根条目资料的标题段/正文段，相关条目指向其页面资料。
+    QSqlQuery ev(m_db->connection());
+    ev.prepare(QStringLiteral("SELECT COUNT(*) FROM knowledge_sources WHERE knowledge_id=:k"));
+    ev.bindValue(QStringLiteral(":k"), overview.id);
+    QVERIFY(ev.exec() && ev.next());
+    QVERIFY2(ev.value(0).toInt() >= 2, "章节候选必须带标题段 + 正文段证据");
+
+    // 验证章节证据确实来自根条目（非相关条目页面）。
+    QSqlQuery evResource(m_db->connection());
+    evResource.prepare(QStringLiteral(
+        "SELECT COUNT(*) FROM knowledge_sources WHERE knowledge_id=:k AND resource_id=:r "
+        "AND evidence_text=:t"));
+    qint64 mutexResourceId = 0;
+    domain::ResourceRecord mutexRecord;
+    infra::ResourceRepository resources(*m_db);
+    QVERIFY(resources.findByUrl(subjectId,
+                                QStringLiteral("http://127.0.0.1:%1/wiki/互斥锁")
+                                    .arg(server.serverPort()),
+                                &mutexRecord)
+                .isOk());
+    mutexResourceId = mutexRecord.id;
+    QVERIFY(mutexResourceId > 0);
+    evResource.bindValue(QStringLiteral(":k"), overview.id);
+    evResource.bindValue(QStringLiteral(":r"), mutexResourceId);
+    evResource.bindValue(QStringLiteral(":t"), QStringLiteral("概述"));
+    QVERIFY(evResource.exec() && evResource.next());
+    QVERIFY2(evResource.value(0).toInt() == 1, "章节证据应来自根条目同名标题段");
+
+    // 重复执行幂等：不新增节点、不改变父子关系，只更新已有候选。
+    application::AcquisitionService::Result again;
+    const domain::AppError againErr = service->collectExpanded(
+        subjectId, expansion, selected, domain::CancellationToken(), &again);
+    QVERIFY2(againErr.isOk(), qPrintable(againErr.message()));
+    QCOMPARE(again.saved, 0);
+    QCOMPARE(again.skipped, 2);
+    QCOMPARE(again.candidatesCreated, 0);
+    QCOMPARE(again.candidatesUpdated, 4);
+    QList<domain::KnowledgeNode> nodesAfter;
+    QVERIFY(m_knowledgeRepo->listNodes(subjectId, &nodesAfter).isOk());
+    QCOMPARE(nodesAfter.size(), 4);
+    for (const domain::KnowledgeNode &node : nodesAfter)
+    {
+        if (node.name == QStringLiteral("概述") || node.name == QStringLiteral("信号量"))
+            QCOMPARE(node.parentId, root.id);
+    }
 }
 
 void TestAcquisitionService::collectSelectedSavesParsesAndBuildsCandidates()

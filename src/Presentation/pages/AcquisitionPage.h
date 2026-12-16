@@ -60,6 +60,15 @@ public:
     /// 候选关键词条数（测试用）。
     int suggestionCount() const { return m_suggestions.size(); }
 
+    /// E10：按输入词展开条目的知识点清单（章节大纲 + 相关条目）并填充展开列表。
+    bool expandKnowledgePoints(const QString &keyword);
+
+    /// E10：按展开列表中勾选的知识点抓取并生成知识点树候选（按钮与测试共用入口）。
+    bool collectExpandedPoints();
+
+    /// 展开列表知识点条数（测试用）。
+    int expansionPointCount() const { return m_expansion.points.size(); }
+
     /// 抓取列表中当前选中的搜索结果并跑完解析/候选链路（按钮与测试共用同一入口）。
     bool collectSelected();
 
@@ -81,11 +90,14 @@ private:
     void onSearchClicked();
     void onSuggestClicked();
     void onUseSuggestionsClicked();
+    void onExpandClicked();
+    void onCollectExpandedClicked();
     void onCollectClicked();
     void onUrlClicked();
     bool runCollect(qint64 subjectId, const QList<domain::SearchResultItem> &items);
     void clearResults();
     void clearSuggestions();
+    void clearExpansion();
     void setStatus(const QString &text, bool error);
 
     application::AcquisitionService *m_acquisition = nullptr;
@@ -98,6 +110,9 @@ private:
     QPushButton *m_suggestButton = nullptr;              // E08 细化关键词
     QListWidget *m_suggestionList = nullptr;             // E08 候选关键词（可勾选）
     QPushButton *m_useSuggestionsButton = nullptr;       // E08 用所选词搜索
+    QPushButton *m_expandButton = nullptr;               // E10 展开知识点
+    QListWidget *m_expansionList = nullptr;              // E10 展开的知识点（可勾选）
+    QPushButton *m_collectExpandedButton = nullptr;      // E10 抓取所选知识点
     QLineEdit *m_urlEdit = nullptr;
     QPushButton *m_urlButton = nullptr;
     QListWidget *m_resultList = nullptr;
@@ -106,6 +121,7 @@ private:
     QLabel *m_statusLabel = nullptr;
     QList<domain::SearchResultItem> m_results;
     QList<domain::KeywordSuggestion> m_suggestions;
+    domain::KnowledgeExpansion m_expansion;
 };
 
 } // namespace presentation

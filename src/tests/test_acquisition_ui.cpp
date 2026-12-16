@@ -139,6 +139,28 @@ const char *kSemaphoreHtml =
     "<p>二进制信号量类似互斥锁，计数信号量用于管理资源池。</p>"
     "</body></html>";
 
+/// E10：维基 action=parse 的 fixture 响应与带章节标题的条目页。
+const char *kExpandJson =
+    "{\"parse\":{\"title\":\"互斥锁\",\"pageid\":1,"
+    "\"sections\":["
+    "{\"toclevel\":1,\"level\":\"2\",\"line\":\"概述\",\"number\":\"1\",\"index\":\"1\"},"
+    "{\"toclevel\":2,\"level\":\"3\",\"line\":\"类型\",\"number\":\"1.1\",\"index\":\"2\"},"
+    "{\"toclevel\":1,\"level\":\"2\",\"line\":\"实现\",\"number\":\"2\",\"index\":\"3\"}],"
+    "\"links\":["
+    "{\"*\":\"信号量\",\"ns\":0,\"exists\":\"\"},"
+    "{\"*\":\"自旋锁\",\"ns\":0,\"exists\":\"\"},"
+    "{\"*\":\"分类:同步\",\"ns\":14,\"exists\":\"\"}]}}";
+
+const char *kMutexOutlineHtml =
+    "<html><head><title>互斥锁 - 测试百科</title></head><body>"
+    "<h1>互斥锁</h1>"
+    "<p>互斥锁是线程同步机制，保护共享数据避免数据竞争。</p>"
+    "<h2>概述</h2>"
+    "<p>互斥锁让同一时刻只有一个线程进入临界区。</p>"
+    "<h2>实现</h2>"
+    "<p>互斥锁通常由操作系统内核或原子指令实现。</p>"
+    "</body></html>";
+
 int countTreeCandidates(QTreeWidgetItem *item)
 {
     int count = 0;
@@ -189,6 +211,11 @@ private slots:
     void directSearchStillWorksWithoutRefine();
     void suggestFailureShowsFallback();
     void suggestUncheckedShowsPrompt();
+
+    // ---- E10：知识点展开（条目结构 → 候选知识点树） ----
+    void expandShowsCheckableKnowledgePoints();
+    void collectExpandedBuildsTreeAndFocusesKnowledgePage();
+    void expandFailureShowsReasonAndFallback();
 
 private:
     qint64 newSubject(const QString &name);
@@ -299,6 +326,9 @@ void TestAcquisitionUi::acquisitionPageIsWiredAndNavigable()
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSuggestButton")) != nullptr);
     QVERIFY(win.findChild<QListWidget *>(QStringLiteral("acqSuggestionList")) != nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqUseSuggestionsButton")) != nullptr);
+    QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqExpandButton")) != nullptr);
+    QVERIFY(win.findChild<QListWidget *>(QStringLiteral("acqExpansionList")) != nullptr);
+    QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqCollectExpandedButton")) != nullptr);
     QVERIFY(win.findChild<QListWidget *>(QStringLiteral("acqResultList")) != nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSelectAllButton")) != nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqCollectButton")) != nullptr);
@@ -323,6 +353,9 @@ void TestAcquisitionUi::acquisitionPageStatesUnavailable()
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSearchButton")) == nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqSuggestButton")) == nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqUseSuggestionsButton")) == nullptr);
+    QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqExpandButton")) == nullptr);
+    QVERIFY(win.findChild<QListWidget *>(QStringLiteral("acqExpansionList")) == nullptr);
+    QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqCollectExpandedButton")) == nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("acqCollectButton")) == nullptr);
 }
 
@@ -946,6 +979,162 @@ void TestAcquisitionUi::searchNetworkFailureShowsDirectUrlFallback()
     QVERIFY2(text.contains(QStringLiteral("直接粘贴网址")), qPrintable(text));
     QVERIFY2(text.contains(QStringLiteral("同样会生成候选知识点")), qPrintable(text));
     QVERIFY2(urlEdit != nullptr, "兜底入口必须真实存在");
+}
+
+void TestAcquisitionUi::expandShowsCheckableKnowledgePoints()
+{
+    // E10：输入关键词 → 展开知识点 → 列出条目章节大纲与相关条目（章节默认勾选、链接默认不勾选）。
+    const qint64 subjectId = newSubject(QStringLiteral("展开界面主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = standardServer();
+    QVERIFY(server != nullptr);
+    server->setRoute(QStringLiteral("/w/api.php|parse"), 200, QByteArray(kExpandJson),
+                     "application/json; charset=utf-8");
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *expandBtn = win.findChild<QPushButton *>(QStringLiteral("acqExpandButton"));
+    auto *expansionList = win.findChild<QListWidget *>(QStringLiteral("acqExpansionList"));
+    auto *collectExpandedBtn =
+        win.findChild<QPushButton *>(QStringLiteral("acqCollectExpandedButton"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("acqStatus"));
+    auto *page = win.findChild<presentation::AcquisitionPage *>();
+    QVERIFY(combo && keyword && expandBtn && expansionList && collectExpandedBtn && status && page);
+    combo->setCurrentIndex(combo->findData(subjectId));
+    keyword->setText(QStringLiteral("互斥锁"));
+    QTest::mouseClick(expandBtn, Qt::LeftButton);
+
+    QCOMPARE(page->expansionPointCount(), 5);
+    QCOMPARE(expansionList->count(), 5);
+    QVERIFY2(expansionList->item(0)->text().contains(QStringLiteral("章节：概述")),
+             qPrintable(expansionList->item(0)->text()));
+    QVERIFY2(expansionList->item(3)->text().contains(QStringLiteral("相关条目：信号量")),
+             qPrintable(expansionList->item(3)->text()));
+    QCOMPARE(expansionList->item(0)->checkState(), Qt::Checked);   // 章节默认勾选
+    QCOMPARE(expansionList->item(1)->checkState(), Qt::Checked);   // 子章节默认勾选
+    QCOMPARE(expansionList->item(2)->checkState(), Qt::Checked);
+    QCOMPARE(expansionList->item(3)->checkState(), Qt::Unchecked); // 相关条目需额外抓取
+    QCOMPARE(expansionList->item(4)->checkState(), Qt::Unchecked);
+    QVERIFY2(status->text().contains(QStringLiteral("候选知识点")), qPrintable(status->text()));
+    QVERIFY2(status->text().contains(QStringLiteral("互斥锁")), qPrintable(status->text()));
+
+    // 展开只读来源结构，不落资料。
+    QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
+    QCOMPARE(countResources(subjectId, QStringLiteral("cleaned")), 0);
+
+    // 全不勾选点抓取：提示先勾选、不发请求、不落库。
+    for (int i = 0; i < expansionList->count(); ++i)
+        expansionList->item(i)->setCheckState(Qt::Unchecked);
+    QTest::mouseClick(collectExpandedBtn, Qt::LeftButton);
+    QVERIFY2(status->text().contains(QStringLiteral("请至少勾选一个知识点")),
+             qPrintable(status->text()));
+    QCOMPARE(countResources(subjectId, QStringLiteral("cleaned")), 0);
+}
+
+void TestAcquisitionUi::collectExpandedBuildsTreeAndFocusesKnowledgePage()
+{
+    // E10：展开 → 勾选章节 + 相关条目 → 抓取 → 知识体系页出现「根条目 → 章节/相关条目」候选树。
+    const qint64 subjectId = newSubject(QStringLiteral("展开树主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = standardServer();
+    QVERIFY(server != nullptr);
+    server->setRoute(QStringLiteral("/w/api.php|parse"), 200, QByteArray(kExpandJson),
+                     "application/json; charset=utf-8");
+    server->setRoute(QStringLiteral("/wiki/互斥锁"), 200, QByteArray(kMutexOutlineHtml));
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *expandBtn = win.findChild<QPushButton *>(QStringLiteral("acqExpandButton"));
+    auto *expansionList = win.findChild<QListWidget *>(QStringLiteral("acqExpansionList"));
+    auto *collectExpandedBtn =
+        win.findChild<QPushButton *>(QStringLiteral("acqCollectExpandedButton"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("acqStatus"));
+    QVERIFY(combo && keyword && expandBtn && expansionList && collectExpandedBtn && status);
+    combo->setCurrentIndex(combo->findData(subjectId));
+    keyword->setText(QStringLiteral("互斥锁"));
+    QTest::mouseClick(expandBtn, Qt::LeftButton);
+    QCOMPARE(expansionList->count(), 5);
+
+    // 章节「概述」「实现」默认勾选；再手动勾上相关条目「信号量」（index 3）。
+    expansionList->item(1)->setCheckState(Qt::Unchecked); // 子章节「类型」不选
+    expansionList->item(3)->setCheckState(Qt::Checked);
+    QTest::mouseClick(collectExpandedBtn, Qt::LeftButton);
+
+    const QString statusText = status->text();
+    QVERIFY2(statusText.contains(QStringLiteral("候选知识点树")), qPrintable(statusText));
+    QVERIFY2(statusText.contains(QStringLiteral("新建 4 个")), qPrintable(statusText));
+    QCOMPARE(countResources(subjectId, QStringLiteral("cleaned")), 2);
+
+    // 知识体系页：根条目「互斥锁」下挂章节/相关条目候选（树形层级）。
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+    auto *tree = win.findChild<QTreeWidget *>(QStringLiteral("knowledgeTree"));
+    QVERIFY(tree != nullptr);
+    QTreeWidgetItem *rootItem = nullptr;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+    {
+        if (tree->topLevelItem(i)->text(0) == QStringLiteral("互斥锁"))
+            rootItem = tree->topLevelItem(i);
+    }
+    QVERIFY2(rootItem != nullptr, "知识体系页必须出现根条目节点");
+    QVERIFY2(rootItem->childCount() >= 3, "根条目下必须挂章节/相关条目候选节点");
+    QCOMPARE(rootItem->text(1), QStringLiteral("候选"));
+    QVERIFY2(countTreeCandidates(rootItem) >= 3, "候选树节点必须标「候选」，不自动确认");
+}
+
+void TestAcquisitionUi::expandFailureShowsReasonAndFallback()
+{
+    // E10：条目结构来源 HTTP 500 时必须如实报错，并给出「直接粘贴网址」兜底。
+    const qint64 subjectId = newSubject(QStringLiteral("展开失败主题 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    auto server = std::make_unique<FixtureServer>();
+    QVERIFY(server->listen(QHostAddress::LocalHost, 0));
+    server->setRoute(QStringLiteral("/w/api.php|parse"), 500, QByteArray("backend down"));
+    auto acquisition = newService(*server);
+
+    presentation::AppServices svc;
+    svc.subjects = m_subjects.get();
+    svc.knowledge = m_knowledge.get();
+    svc.acquisition = acquisition.get();
+    presentation::MainWindow win(svc);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageAcquisition);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
+    auto *keyword = win.findChild<QLineEdit *>(QStringLiteral("acqKeywordEdit"));
+    auto *expandBtn = win.findChild<QPushButton *>(QStringLiteral("acqExpandButton"));
+    auto *expansionList = win.findChild<QListWidget *>(QStringLiteral("acqExpansionList"));
+    auto *status = win.findChild<QLabel *>(QStringLiteral("acqStatus"));
+    QVERIFY(combo && keyword && expandBtn && expansionList && status);
+    combo->setCurrentIndex(combo->findData(subjectId));
+    keyword->setText(QStringLiteral("互斥锁"));
+    QTest::mouseClick(expandBtn, Qt::LeftButton);
+
+    const QString text = status->text();
+    QVERIFY2(text.contains(QStringLiteral("展开知识点失败")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("500")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("直接粘贴网址")), qPrintable(text));
+    QCOMPARE(expansionList->count(), 0);
 }
 
 QTEST_MAIN(TestAcquisitionUi)

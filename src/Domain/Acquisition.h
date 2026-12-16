@@ -55,6 +55,25 @@ struct KeywordSuggestion
     QString description;///< 可选描述（来源提供时填充，可能为空）
 };
 
+/// E10：按关键词命中的条目结构展开出的知识点候选（章节大纲 / 相关条目链接）。
+struct KnowledgePointNode
+{
+    QString title;        ///< 知识点名称（章节标题或相关条目名）
+    QString kind;         ///< "section"（条目章节大纲） / "link"（条目内链的相关条目）
+    int level = 1;        ///< 章节层级（toclevel，1 起）；link 固定为 1
+    QString parentTitle;  ///< 上级知识点标题（章节按层级归属；顶层章节与链接为空 = 挂在条目根下）
+    QUrl url;             ///< 可抓取页面地址（章节为条目页地址，链接为对应条目页地址）
+    QString description;  ///< 可选说明（如「章节」「相关条目」）
+};
+
+/// E10：关键词展开结果——根条目 + 待用户勾选确认的知识点清单（只读来源结构，不落库）。
+struct KnowledgeExpansion
+{
+    QString entryTitle;               ///< 关键词命中的条目名（知识点树的根）
+    QUrl entryUrl;                    ///< 根条目页面地址
+    QList<KnowledgePointNode> points; ///< 章节大纲 + 相关链接（扁平，带层级与父标题）
+};
+
 struct AcquisitionProgress
 {
     QString taskId;
@@ -135,6 +154,18 @@ public:
             out->clear();
         return AppError(ErrorCode::NotFound,
                         QStringLiteral("此搜索来源不支持关键词细化建议"));
+    }
+
+    /// E10：按关键词命中的条目结构展开知识点候选（默认不支持，具体来源覆盖）。
+    /// 章节大纲 + 相关条目链接，只读来源结构、不落库；调用方须让用户勾选确认后才抓取。
+    virtual AppError expand(const SearchRequest &,
+                            CancellationToken,
+                            KnowledgeExpansion *out) const
+    {
+        if (out)
+            *out = KnowledgeExpansion();
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("此搜索来源不支持条目结构展开知识点"));
     }
 };
 

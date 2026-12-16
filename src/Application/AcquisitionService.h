@@ -81,6 +81,20 @@ public:
                                      domain::CancellationToken token,
                                      Result *out);
 
+    /// E10：按关键词命中的维基条目结构展开知识点候选（章节大纲 + 相关条目链接）。
+    /// 只读来源结构、不落库；调用方须让用户勾选确认后才抓取。
+    domain::AppError expandKnowledgePoints(qint64 subjectId, const QString &keyword,
+                                           domain::KnowledgeExpansion *out);
+
+    /// E10：按展开结果里用户勾选的知识点抓取（根条目 + 所选相关条目）→ 清洗解析 →
+    /// 生成父子结构的候选知识点树（根条目 → 章节 / 相关条目），证据回指条目与页面片段。
+    /// 与 collectSelected 的差别：走「条目结构候选」，不跑扁平词频候选，避免污染知识树。
+    domain::AppError collectExpanded(qint64 subjectId,
+                                     const domain::KnowledgeExpansion &expansion,
+                                     const QStringList &selectedTitles,
+                                     domain::CancellationToken token,
+                                     Result *out);
+
 private:
     infra::Database &m_db;
     domain::AcquisitionOptions m_options;

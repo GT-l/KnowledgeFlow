@@ -34,6 +34,12 @@ public:
                              domain::CancellationToken token,
                              QList<domain::KeywordSuggestion> *out) const override;
 
+    /// E10：调维基 `action=parse&prop=sections|links` 取条目章节大纲与内链条目；
+    /// 只读来源结构、不落库；页面不存在/非 JSON 如实报错。
+    domain::AppError expand(const domain::SearchRequest &request,
+                            domain::CancellationToken token,
+                            domain::KnowledgeExpansion *out) const override;
+
 private:
     domain::AcquisitionOptions m_options;
     QString m_endpoint;

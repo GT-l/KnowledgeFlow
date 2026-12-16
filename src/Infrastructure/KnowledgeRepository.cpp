@@ -268,9 +268,19 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
                             QStringLiteral("upsert candidate BEGIN failed: %1").arg(tx.errorText()));
         }
         QSqlQuery q(db);
-        if (!q.prepare(QStringLiteral(
-                "UPDATE knowledge_points SET description=:d, keywords=:kw, algorithm=:alg, "
-                "algorithm_version=:av, score=:sc, confidence=:cf, updated_at=:ts WHERE id=:id")))
+        // E10：带父节点的候选（条目结构展开的知识点树）只在当前无父节点时补挂，
+        // 不覆盖用户通过界面手工调整过的层级。
+        const bool bindParent = candidate.parentId > 0;
+        const QString updateSql =
+            bindParent
+                ? QStringLiteral(
+                      "UPDATE knowledge_points SET description=:d, keywords=:kw, algorithm=:alg, "
+                      "algorithm_version=:av, score=:sc, confidence=:cf, "
+                      "parent_id=COALESCE(parent_id,:p), updated_at=:ts WHERE id=:id")
+                : QStringLiteral(
+                      "UPDATE knowledge_points SET description=:d, keywords=:kw, algorithm=:alg, "
+                      "algorithm_version=:av, score=:sc, confidence=:cf, updated_at=:ts WHERE id=:id");
+        if (!q.prepare(updateSql))
         {
             return sqlError(QStringLiteral("prepare update candidate"), q.lastError());
         }
@@ -282,6 +292,9 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
         q.bindValue(QStringLiteral(":cf"), candidate.confidence);
         q.bindValue(QStringLiteral(":ts"), now);
         q.bindValue(QStringLiteral(":id"), existingId);
+        if (bindParent)
+            q.bindValue(QStringLiteral(":p"),
+                        candidate.parentId > 0 ? QVariant(candidate.parentId) : QVariant());
         if (!q.exec())
             return sqlError(QStringLiteral("update candidate"), q.lastError());
 
@@ -313,11 +326,13 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
             "(subject_id,parent_id,name,description,content,difficulty,estimated_minutes,"
             "importance,review_status,keywords,algorithm,algorithm_version,score,confidence,"
             "source_type,created_at,updated_at) "
-            "VALUES (:s,NULL,:n,:d,'',2,20,2,'candidate',:kw,:alg,:av,:sc,:cf,'auto',:ts,:ts)")))
+            "VALUES (:s,:p,:n,:d,'',2,20,2,'candidate',:kw,:alg,:av,:sc,:cf,'auto',:ts,:ts)")))
     {
         return sqlError(QStringLiteral("prepare insert candidate"), q.lastError());
     }
     q.bindValue(QStringLiteral(":s"), subjectId);
+    q.bindValue(QStringLiteral(":p"),
+                candidate.parentId > 0 ? QVariant(candidate.parentId) : QVariant());
     q.bindValue(QStringLiteral(":n"), nonNullText(candidate.name));
     q.bindValue(QStringLiteral(":d"), nonNullText(candidate.summary));
     q.bindValue(QStringLiteral(":kw"), nonNullText(candidate.keywords.join(QLatin1Char(','))));

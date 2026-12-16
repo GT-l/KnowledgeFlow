@@ -38,14 +38,16 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     outer->addWidget(title);
 
     auto *hint = new QLabel(
-        QStringLiteral("输入简单关键词后，建议先点「细化关键词」：从维基百科公开 API 取回更详细的"
-                       "候选词，勾选你需要的词再点「用所选词搜索」，搜索结果与关键词更贴合；"
-                       "也可点「搜索」直接用原词搜索。勾选条目后抓取。"
+        QStringLiteral("输入简单关键词后：①「细化关键词」取回更详细的候选词，勾选后点「用所选词搜索」；"
+                       "②「展开知识点」按维基条目结构（章节大纲 + 相关条目）列出该关键词下的知识点，"
+                       "勾选后点「抓取所选知识点」生成以该条目为根的知识点树；"
+                       "③ 也可点「搜索」直接用原词搜索。勾选搜索结果后抓取。"
                        "还可以直接粘贴一个 http/https 网页地址抓取（不依赖维基百科是否可访问）。"
-                       "抓取的页面会复用现有解析管线清洗正文并提取候选知识点。"
+                       "抓取的页面会复用现有解析管线清洗正文；普通抓取提取术语候选，"
+                       "展开抓取按条目结构生成父子候选知识点。"
                        "候选只是算法建议，需到「知识体系」页人工确认后才成为正式知识点；"
                        "只接受 UTF-8 文本页面（非 UTF-8 / 非文本直接失败并给出原因）。"
-                       "关键词细化、搜索与抓取都在主线程同步执行，网络较慢时界面会等待。"),
+                       "细化、展开、搜索与抓取都在主线程同步执行，网络较慢时界面会等待。"),
         this);
     hint->setFont(Theme::fontSecondary());
     hint->setWordWrap(true);
@@ -94,6 +96,11 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     m_suggestButton->setObjectName(QStringLiteral("acqSuggestButton"));
     m_suggestButton->setToolTip(QStringLiteral("根据输入词取回更详细的候选关键词，勾选后确认再搜索"));
     controlLayout->addWidget(m_suggestButton);
+    m_expandButton = new QPushButton(QStringLiteral("展开知识点"), controls);
+    m_expandButton->setObjectName(QStringLiteral("acqExpandButton"));
+    m_expandButton->setToolTip(
+        QStringLiteral("按维基条目结构（章节大纲 + 相关条目）展开该关键词下的知识点，勾选后抓取生成知识点树"));
+    controlLayout->addWidget(m_expandButton);
     outer->addWidget(controls);
 
     // E08：关键词细化区——候选词可勾选，确认后才用于正式搜索。
@@ -117,6 +124,29 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     m_useSuggestionsButton->setObjectName(QStringLiteral("acqUseSuggestionsButton"));
     suggestLayout->addWidget(m_useSuggestionsButton);
     outer->addWidget(suggestRow);
+
+    // E10：知识点展开区——按维基条目结构列出章节大纲与相关条目，勾选后抓取生成知识点树。
+    auto *expandRow = new QWidget(this);
+    auto *expandLayout = new QVBoxLayout(expandRow);
+    expandLayout->setContentsMargins(0, 0, 0, 0);
+    expandLayout->setSpacing(6);
+    auto *expandHint = new QLabel(
+        QStringLiteral("知识点展开（按维基条目结构列出章节大纲与相关条目；章节默认勾选、相关条目需额外抓取页面；"
+                       "勾选后点「抓取所选知识点」生成以该条目为根的知识点树）："),
+        expandRow);
+    expandHint->setFont(Theme::fontSecondary());
+    expandHint->setWordWrap(true);
+    expandLayout->addWidget(expandHint);
+    m_expansionList = new QListWidget(expandRow);
+    m_expansionList->setObjectName(QStringLiteral("acqExpansionList"));
+    m_expansionList->setSelectionMode(QAbstractItemView::NoSelection);
+    m_expansionList->setWordWrap(true);
+    m_expansionList->setMaximumHeight(180);
+    expandLayout->addWidget(m_expansionList);
+    m_collectExpandedButton = new QPushButton(QStringLiteral("抓取所选知识点"), expandRow);
+    m_collectExpandedButton->setObjectName(QStringLiteral("acqCollectExpandedButton"));
+    expandLayout->addWidget(m_collectExpandedButton);
+    outer->addWidget(expandRow);
 
     auto *urlRow = new QWidget(this);
     auto *urlLayout = new QHBoxLayout(urlRow);
@@ -161,13 +191,17 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     connect(m_subjectCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         clearResults();
         clearSuggestions();
-        setStatus(QStringLiteral("已切换学习主题，请重新细化或搜索。"), false);
+        clearExpansion();
+        setStatus(QStringLiteral("已切换学习主题，请重新细化、展开或搜索。"), false);
     });
     connect(m_searchButton, &QPushButton::clicked, this, &AcquisitionPage::onSearchClicked);
     connect(m_keywordEdit, &QLineEdit::returnPressed, this, &AcquisitionPage::onSearchClicked);
     connect(m_suggestButton, &QPushButton::clicked, this, &AcquisitionPage::onSuggestClicked);
     connect(m_useSuggestionsButton, &QPushButton::clicked, this,
             &AcquisitionPage::onUseSuggestionsClicked);
+    connect(m_expandButton, &QPushButton::clicked, this, &AcquisitionPage::onExpandClicked);
+    connect(m_collectExpandedButton, &QPushButton::clicked, this,
+            &AcquisitionPage::onCollectExpandedClicked);
     connect(m_urlButton, &QPushButton::clicked, this, &AcquisitionPage::onUrlClicked);
     connect(m_urlEdit, &QLineEdit::returnPressed, this, &AcquisitionPage::onUrlClicked);
     connect(m_selectAllButton, &QPushButton::clicked, m_resultList, &QListWidget::selectAll);
@@ -228,6 +262,10 @@ void AcquisitionPage::reloadSubjects()
         m_suggestButton->setEnabled(hasSubject);
     if (m_useSuggestionsButton)
         m_useSuggestionsButton->setEnabled(hasSubject);
+    if (m_expandButton)
+        m_expandButton->setEnabled(hasSubject);
+    if (m_collectExpandedButton)
+        m_collectExpandedButton->setEnabled(hasSubject);
     if (m_collectButton)
         m_collectButton->setEnabled(hasSubject);
     if (m_urlButton)
@@ -255,6 +293,13 @@ void AcquisitionPage::clearSuggestions()
     m_suggestions.clear();
     if (m_suggestionList)
         m_suggestionList->clear();
+}
+
+void AcquisitionPage::clearExpansion()
+{
+    m_expansion = domain::KnowledgeExpansion();
+    if (m_expansionList)
+        m_expansionList->clear();
 }
 
 void AcquisitionPage::setStatus(const QString &text, bool error)
@@ -351,6 +396,169 @@ bool AcquisitionPage::searchWithSelectedSuggestions(int maxResults)
     if (m_keywordEdit)
         m_keywordEdit->setText(combined);
     return search(combined, maxResults);
+}
+
+bool AcquisitionPage::expandKnowledgePoints(const QString &keyword)
+{
+    clearExpansion();
+    if (!m_acquisition)
+    {
+        setStatus(QStringLiteral("展开知识点失败：网络采集服务不可用。"), true);
+        return false;
+    }
+    const qint64 subjectId = selectedSubjectId();
+    if (subjectId <= 0)
+    {
+        setStatus(QStringLiteral("展开知识点失败：请先选择学习主题。"), true);
+        return false;
+    }
+    if (keyword.trimmed().isEmpty())
+    {
+        setStatus(QStringLiteral("请先输入关键词，例如「互斥锁」，再点「展开知识点」。"), true);
+        return false;
+    }
+
+    domain::KnowledgeExpansion expansion;
+    const domain::AppError err =
+        m_acquisition->expandKnowledgePoints(subjectId, keyword.trimmed(), &expansion);
+    if (!err.isOk())
+    {
+        QString text = QStringLiteral("展开知识点失败：%1").arg(err.message());
+        if (err.code() == domain::ErrorCode::PermissionDenied)
+            text += QStringLiteral("（归档主题只读，不能联网采集）");
+        if (err.code() == domain::ErrorCode::NetworkError
+            || err.code() == domain::ErrorCode::HttpStatusError)
+        {
+            text += QStringLiteral("\n条目结构来源暂时不可达：仍可在下方「直接粘贴网址」输入任意"
+                                   " http/https 页面抓取。");
+        }
+        setStatus(text, true);
+        return false;
+    }
+
+    m_expansion = expansion;
+    int sectionCount = 0;
+    int linkCount = 0;
+    for (int i = 0; i < m_expansion.points.size(); ++i)
+    {
+        const domain::KnowledgePointNode &point = m_expansion.points.at(i);
+        QString text;
+        if (point.kind == QStringLiteral("section"))
+        {
+            ++sectionCount;
+            const QString indent = QString(qMax(0, point.level - 1) * 2, QLatin1Char(' '));
+            text = QStringLiteral("%1章节：%2").arg(indent, point.title);
+        }
+        else
+        {
+            ++linkCount;
+            text = QStringLiteral("相关条目：%1").arg(point.title);
+        }
+        QListWidgetItem *row = new QListWidgetItem(text, m_expansionList);
+        row->setFlags(row->flags() | Qt::ItemIsUserCheckable);
+        row->setCheckState(point.kind == QStringLiteral("section") ? Qt::Checked
+                                                                   : Qt::Unchecked);
+        row->setData(Qt::UserRole, i);
+        if (!point.url.isEmpty())
+            row->setToolTip(point.url.toString());
+    }
+    setStatus(QStringLiteral("已按条目「%1」展开 %2 个候选知识点（章节 %3 个，默认勾选；相关条目 %4 个，"
+                             "勾选后额外抓取页面）。勾选后点「抓取所选知识点」生成知识点树。")
+                  .arg(m_expansion.entryTitle)
+                  .arg(m_expansion.points.size())
+                  .arg(sectionCount)
+                  .arg(linkCount),
+              false);
+    return true;
+}
+
+bool AcquisitionPage::collectExpandedPoints()
+{
+    if (!m_acquisition || !m_expansionList)
+    {
+        setStatus(QStringLiteral("采集失败：网络采集服务不可用。"), true);
+        return false;
+    }
+    const qint64 subjectId = selectedSubjectId();
+    if (subjectId <= 0)
+    {
+        setStatus(QStringLiteral("采集失败：请先选择学习主题。"), true);
+        return false;
+    }
+    if (m_expansion.points.isEmpty())
+    {
+        setStatus(QStringLiteral("请先点「展开知识点」取得候选知识点清单，再勾选后抓取。"), true);
+        return false;
+    }
+
+    QStringList selectedTitles;
+    for (int i = 0; i < m_expansionList->count(); ++i)
+    {
+        QListWidgetItem *row = m_expansionList->item(i);
+        if (!row || row->checkState() != Qt::Checked)
+            continue;
+        const int index = row->data(Qt::UserRole).toInt();
+        if (index >= 0 && index < m_expansion.points.size())
+        {
+            const QString &title = m_expansion.points.at(index).title;
+            if (!selectedTitles.contains(title))
+                selectedTitles.append(title);
+        }
+    }
+    if (selectedTitles.isEmpty())
+    {
+        setStatus(QStringLiteral("请至少勾选一个知识点（可勾选章节或相关条目），再点「抓取所选知识点」。"),
+                  true);
+        return false;
+    }
+
+    application::AcquisitionService::Result result;
+    const domain::AppError err = m_acquisition->collectExpanded(
+        subjectId, m_expansion, selectedTitles, domain::CancellationToken(), &result);
+    if (!err.isOk())
+    {
+        QString text = QStringLiteral("采集失败：%1").arg(err.message());
+        if (err.code() == domain::ErrorCode::PermissionDenied)
+            text += QStringLiteral("（归档主题只读，不能联网采集）");
+        setStatus(text, true);
+        return false;
+    }
+
+    QStringList lines;
+    lines << QStringLiteral("知识点树采集：提交 %1 页 → 抓取保存 %2 篇、跳过 %3 篇（已采集过或重复）、失败 %4 篇")
+                 .arg(result.selected)
+                 .arg(result.saved)
+                 .arg(result.skipped)
+                 .arg(result.failed);
+    lines << QStringLiteral("解析：成功 %1 篇、跳过 %2 篇（重复正文）、失败 %3 篇")
+                 .arg(result.parsed)
+                 .arg(result.parseSkipped)
+                 .arg(result.parseFailed);
+    lines << QStringLiteral("候选知识点树（根条目 → 章节 / 相关条目）：新建 %1 个、更新 %2 个、跳过 %3 个")
+                 .arg(result.candidatesCreated)
+                 .arg(result.candidatesUpdated)
+                 .arg(result.candidatesSkipped);
+    if (result.candidatesCreated + result.candidatesUpdated > 0)
+    {
+        lines << QStringLiteral("候选已生成：请到「知识体系」页查看知识点树并人工确认"
+                                "（候选不会自动成为正式知识点）。");
+    }
+    if (!result.errors.isEmpty())
+    {
+        lines << QStringLiteral("失败/提示（共 %1 条）：").arg(result.errors.size());
+        const int shown = qMin(5, result.errors.size());
+        for (int i = 0; i < shown; ++i)
+            lines << QStringLiteral("  - %1").arg(result.errors.at(i));
+        if (result.errors.size() > shown)
+            lines << QStringLiteral("  …等共 %1 条").arg(result.errors.size());
+    }
+
+    const bool hasFailure =
+        result.failed > 0 || result.parseFailed > 0 || result.candidatesFailed > 0;
+    setStatus(lines.join(QLatin1Char('\n')), hasFailure);
+    if (result.candidatesCreated + result.candidatesUpdated > 0)
+        emit candidatesReady(subjectId); // 让知识体系页聚焦到刚采集的主题
+    return !hasFailure;
 }
 
 bool AcquisitionPage::search(const QString &keyword, int maxResults)
@@ -549,6 +757,16 @@ void AcquisitionPage::onSuggestClicked()
 void AcquisitionPage::onUseSuggestionsClicked()
 {
     searchWithSelectedSuggestions(m_maxResultsSpin ? m_maxResultsSpin->value() : 10);
+}
+
+void AcquisitionPage::onExpandClicked()
+{
+    expandKnowledgePoints(m_keywordEdit ? m_keywordEdit->text() : QString());
+}
+
+void AcquisitionPage::onCollectExpandedClicked()
+{
+    collectExpandedPoints();
 }
 
 void AcquisitionPage::onCollectClicked()

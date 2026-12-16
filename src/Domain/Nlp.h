@@ -151,6 +151,7 @@ struct KnowledgeCandidate
     QString algorithmVersion;
     QStringList keywords;
     QList<CandidateEvidence> evidence;
+    qint64 parentId = 0;       ///< 父知识点 id（0 = 根节点）；E10 条目结构展开用
 };
 
 /**

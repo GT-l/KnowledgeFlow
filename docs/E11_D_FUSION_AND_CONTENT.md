@@ -4,7 +4,7 @@
 > 代码基线：`85481e0`（E11-C 文档回填后）；版本仍 **0.0.4**（D-E11-7/9：不提前改版本、不打 tag、不发 Release）
 > 依据：`docs/E11_MASTER_PLAN.md`（D-E11-1~9；第 8 节 E11-D 行）
 > 范围：**仅 E11-D**（`SearchFusion` 结果规范化/去重/同义归并/多来源证据合并 + `HtmlLinkExtractor` + `DiscoveryRepository` 结果落库与采集状态机）
-> 状态：**本地验收通过**（46/46 套件、0 warning、686 项用例、`build-e11d`；4/4 变异测试被捕获；CI 待回填）
+> 状态：**本地验收通过**（46/46 套件、0 warning、686 项用例、`build-e11d`；4/4 变异测试被捕获；CI run `49766535326`（head `8220796`，2026-12-16T09:41:12Z ~ 09:50:30Z）三车道全 success、release skipped）
 
 ---
 
@@ -115,9 +115,9 @@
 
 ### CI 记录
 
-- commit：待回填
-- main run：待回填
-- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：待回填
+- commit：`8220796`
+- main run：`49766535326`（head `8220796`，2026-12-16T09:41:12Z ~ 09:50:30Z）
+- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：全 success（`macos-latest (arm64)` 09:41:17Z~09:48:37Z、`macos-15-intel (x64)` 09:41:17Z~09:49:29Z、`windows-latest (x64)` 09:41:15Z~09:50:29Z）；release job skipped
 - release job：skipped（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
 
 ---

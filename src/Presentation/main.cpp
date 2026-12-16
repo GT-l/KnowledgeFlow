@@ -13,6 +13,7 @@
 #include "Application/LearningService.h"
 #include "Application/MasteryService.h"
 #include "Application/PacingService.h"
+#include "Application/ProviderRegistry.h"
 #include "Application/QuizCompositionService.h"
 #include "Application/QuizService.h"
 #include "Application/ReportService.h"
@@ -76,7 +77,27 @@ int main(int argc, char *argv[])
     kf::application::PacingService pacing(db);
     kf::application::BackupService backups(db);
     kf::application::ImportService importer(db);
-    kf::application::AcquisitionService acquisition(db);
+    // E11-C：默认搜索来源由注册表装配；任何密钥/邮箱只从环境变量读取（未配置时如实记录说明）。
+    kf::application::ProviderRegistry providers;
+    kf::application::DefaultProviderOptions providerOptions;
+    providerOptions.braveApiKey = qEnvironmentVariable("KF_BRAVE_API_KEY");
+    providerOptions.githubToken = qEnvironmentVariable("KF_GITHUB_TOKEN");
+    providerOptions.crossrefMailto = qEnvironmentVariable("KF_CROSSREF_MAILTO");
+    const kf::domain::AppError providerError =
+        kf::application::registerDefaultProviders(&providers, providerOptions);
+    if (!providerError.isOk())
+    {
+        kf::infra::Logger::error(QStringLiteral("discovery"),
+            QStringLiteral("register default providers failed: %1").arg(providerError.message()));
+    }
+    else
+    {
+        kf::infra::Logger::info(QStringLiteral("discovery"),
+            QStringLiteral("default providers registered: %1, notes=%2")
+                .arg(providers.infos().size())
+                .arg(providers.notes().join(QStringLiteral(" | "))));
+    }
+    kf::application::AcquisitionService acquisition(db, providers, QStringLiteral("wikipedia"));
     kf::application::LearningPathService learningPaths(db);
     kf::application::ExamService exams(db);
     kf::application::ReportService reports(db);

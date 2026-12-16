@@ -65,7 +65,9 @@ AppError HttpFetcher::fetch(const QUrl &url, CancellationToken token, FetchedCon
     request.setHeader(QNetworkRequest::UserAgentHeader, m_options.userAgent);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setRawHeader("Accept", "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.1");
+    request.setRawHeader("Accept", "text/html,application/xhtml+xml,text/plain,application/json,application/atom+xml,application/xml;q=0.9,*/*;q=0.1");
+    for (auto it = m_options.headers.constBegin(); it != m_options.headers.constEnd(); ++it)
+        request.setRawHeader(it.key().toLatin1(), it.value().toUtf8());
 
     QNetworkReply *reply = manager.get(request);
     QEventLoop loop;

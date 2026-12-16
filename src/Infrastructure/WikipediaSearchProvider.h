@@ -3,6 +3,7 @@
 #include <QString>
 
 #include "Domain/Acquisition.h"
+#include "Infrastructure/ProviderHttp.h"
 
 namespace kf
 {
@@ -29,6 +30,9 @@ public:
     /// E11：来源元数据与能力声明（纯数据，不发起任何网络请求）。
     domain::ProviderInfo providerInfo() const override;
     domain::ProviderCapabilities capabilities() const override;
+
+    /// E11-C：轻量健康检查（请求 API siteinfo，只读、不影响搜索契约）。
+    domain::AppError healthCheck(domain::CancellationToken token, QString *detail) const override;
     domain::AppError search(const domain::SearchRequest &request,
                             domain::CancellationToken token,
                             QList<domain::SearchResultItem> *out) const override;
@@ -48,6 +52,7 @@ private:
     domain::AcquisitionOptions m_options;
     QString m_endpoint;
     QString m_wikiBaseUrl;
+    mutable ProviderHttpClient m_http;
 };
 
 } // namespace infra

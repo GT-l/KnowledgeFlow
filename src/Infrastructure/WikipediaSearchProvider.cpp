@@ -52,6 +52,7 @@ WikipediaSearchProvider::WikipediaSearchProvider(domain::AcquisitionOptions opti
     : m_options(std::move(options))
     , m_endpoint(std::move(endpoint))
     , m_wikiBaseUrl(std::move(wikiBaseUrl))
+    , m_http(m_options)
 {
 }
 
@@ -86,6 +87,45 @@ domain::ProviderCapabilities WikipediaSearchProvider::capabilities() const
     else if (host.startsWith(QStringLiteral("en.")))
         caps.languages = QStringList{QStringLiteral("en")};
     return caps;
+}
+
+domain::AppError WikipediaSearchProvider::healthCheck(domain::CancellationToken token,
+                                                        QString *detail) const
+{
+    if (detail)
+        detail->clear();
+    QUrl url(m_endpoint);
+    if (!url.isValid() || (url.scheme() != QStringLiteral("http") &&
+                           url.scheme() != QStringLiteral("https")))
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("invalid search endpoint: %1").arg(m_endpoint));
+    }
+    QUrlQuery query(url.query());
+    query.addQueryItem(QStringLiteral("action"), QStringLiteral("query"));
+    query.addQueryItem(QStringLiteral("meta"), QStringLiteral("siteinfo"));
+    query.addQueryItem(QStringLiteral("siprop"), QStringLiteral("general"));
+    query.addQueryItem(QStringLiteral("format"), QStringLiteral("json"));
+    url.setQuery(query);
+
+    QJsonDocument doc;
+    const domain::AppError err = m_http.fetchJson(url, token, &doc);
+    if (!err.isOk())
+        return err;
+    const QJsonObject general =
+        doc.object().value(QStringLiteral("query")).toObject().value(QStringLiteral("general")).toObject();
+    if (general.isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::ParseError,
+                                QStringLiteral("wikipedia health check missing query.general"));
+    }
+    if (detail)
+    {
+        const QString site = general.value(QStringLiteral("sitename")).toString().trimmed();
+        *detail = site.isEmpty() ? QStringLiteral("Wikipedia API reachable")
+                                 : QStringLiteral("Wikipedia API reachable (%1)").arg(site);
+    }
+    return domain::AppError::ok();
 }
 
 domain::AppError WikipediaSearchProvider::search(const domain::SearchRequest &request,
@@ -125,7 +165,7 @@ domain::AppError WikipediaSearchProvider::search(const domain::SearchRequest &re
     url.setQuery(query);
 
     FetchedContent fetched;
-    const domain::AppError fetchError = HttpFetcher(m_options.http).fetch(url, token, &fetched);
+    const domain::AppError fetchError = m_http.fetch(url, token, &fetched);
     if (!fetchError.isOk())
         return fetchError;
 
@@ -212,7 +252,7 @@ domain::AppError WikipediaSearchProvider::suggest(const domain::SearchRequest &r
     url.setQuery(query);
 
     FetchedContent fetched;
-    const domain::AppError fetchError = HttpFetcher(m_options.http).fetch(url, token, &fetched);
+    const domain::AppError fetchError = m_http.fetch(url, token, &fetched);
     if (!fetchError.isOk())
         return fetchError;
 
@@ -303,7 +343,7 @@ domain::AppError WikipediaSearchProvider::expand(const domain::SearchRequest &re
     url.setQuery(query);
 
     FetchedContent fetched;
-    const domain::AppError fetchError = HttpFetcher(m_options.http).fetch(url, token, &fetched);
+    const domain::AppError fetchError = m_http.fetch(url, token, &fetched);
     if (!fetchError.isOk())
         return fetchError;
 

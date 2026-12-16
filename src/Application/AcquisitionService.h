@@ -4,6 +4,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <memory>
+
+#include "Application/ProviderRegistry.h"
 #include "Domain/Acquisition.h"
 #include "Domain/AppError.h"
 #include "Domain/CancellationToken.h"
@@ -13,7 +16,6 @@
 #include "Infrastructure/ResourceRepository.h"
 #include "Infrastructure/RuleTokenizer.h"
 #include "Infrastructure/StopWordList.h"
-#include "Infrastructure/WikipediaSearchProvider.h"
 
 namespace kf
 {
@@ -54,6 +56,24 @@ public:
         QStringList errors;        ///< 逐条失败原因（抓取/解析/候选）
     };
 
+    /// E11-C：多来源搜索中单个来源的结果（成功或失败原因，单源失败不影响其他来源）。
+    struct ProviderOutcome
+    {
+        QString providerId;
+        QString displayName;
+        domain::AppError error;
+        int resultCount = 0;
+    };
+
+    /// E11-C：多来源搜索结果汇总（各来源结果按注册/传入顺序拼接；不做跨来源去重，去重归 E11-D）。
+    struct MultiSearchResult
+    {
+        QList<domain::SearchResultItem> items;
+        QList<ProviderOutcome> outcomes;
+        int successProviders = 0;
+        int failedProviders = 0;
+    };
+
     /**
      * @param endpoint     搜索 API 地址（空则默认中文维基百科）
      * @param wikiBaseUrl  条目 URL 基址（空则默认中文维基百科）
@@ -64,6 +84,12 @@ public:
         const QString &endpoint = QString(),
         const QString &wikiBaseUrl = QString(),
         domain::AcquisitionOptions options = {});
+
+    /// E11-C：注入注册表来源集合（保留旧构造兼容）；defaultProviderId 默认 "wikipedia"。
+    AcquisitionService(infra::Database &db,
+                       const ProviderRegistry &registry,
+                       const QString &defaultProviderId = QStringLiteral("wikipedia"),
+                       domain::AcquisitionOptions options = {});
 
     /// E08：按输入的简单关键词生成更详细的关键词候选（只建议，不落库）。
     /// 调用方须让用户勾选确认后，才把确认的词用于 search()。
@@ -86,6 +112,18 @@ public:
     domain::AppError expandKnowledgePoints(qint64 subjectId, const QString &keyword,
                                            domain::KnowledgeExpansion *out);
 
+    /// E11-C：多来源搜索——对注册表中支持关键词搜索的来源（或显式 providerIds）逐个执行，
+    /// 单源失败/超时/限流只记录在 outcomes，不影响其他来源；items 保留来源追溯字段。
+    /// language 非空时自动选择只匹配声明支持该语言或未声明语言的来源；显式 providerIds 不做语言过滤。
+    /// 返回 ok 表示至少一个来源成功（Failed 来源记录在 outcomes）；全部失败返回首个错误。
+    domain::AppError searchMulti(qint64 subjectId, const QString &keyword,
+                                 const QString &language, int maxResultsPerProvider,
+                                 const QStringList &providerIds,
+                                 domain::CancellationToken token, MultiSearchResult *out);
+
+    /// E11-C：只读访问已注册来源（供上层展示来源/能力，不触发网络）。
+    const ProviderRegistry &providerRegistry() const { return m_registry; }
+
     /// E10：按展开结果里用户勾选的知识点抓取（根条目 + 所选相关条目）→ 清洗解析 →
     /// 生成父子结构的候选知识点树（根条目 → 章节 / 相关条目），证据回指条目与页面片段。
     /// 与 collectSelected 的差别：走「条目结构候选」，不跑扁平词频候选，避免污染知识树。
@@ -96,9 +134,12 @@ public:
                                      Result *out);
 
 private:
+    const domain::ISearchProvider *defaultProvider() const;
+
     infra::Database &m_db;
     domain::AcquisitionOptions m_options;
-    infra::WikipediaSearchProvider m_provider;
+    ProviderRegistry m_registry;
+    QString m_defaultProviderId;
     infra::ResourceRepository m_resources;
     infra::KnowledgeRepository m_knowledge;
     infra::StopWordList m_stopWords;

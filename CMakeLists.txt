@@ -74,6 +74,8 @@ add_library(kf_core STATIC
     src/Application/TopicUnderstandingService.cpp
     src/Application/QueryPlanner.h
     src/Application/QueryPlanner.cpp
+    src/Application/ProviderRegistry.h
+    src/Application/ProviderRegistry.cpp
     src/Application/ParseResourcesUseCase.h
     src/Application/ParseResourcesUseCase.cpp
     src/Application/BuildKnowledgeCandidatesUseCase.h
@@ -217,8 +219,24 @@ add_library(kf_core STATIC
     src/Infrastructure/SubjectRepository.cpp
     src/Infrastructure/HttpFetcher.h
     src/Infrastructure/HttpFetcher.cpp
+    src/Infrastructure/ProviderHttp.h
+    src/Infrastructure/ProviderHttp.cpp
+    src/Infrastructure/RobotsTxtCache.h
+    src/Infrastructure/RobotsTxtCache.cpp
     src/Infrastructure/WikipediaSearchProvider.h
     src/Infrastructure/WikipediaSearchProvider.cpp
+    src/Infrastructure/StackExchangeSearchProvider.h
+    src/Infrastructure/StackExchangeSearchProvider.cpp
+    src/Infrastructure/ArxivSearchProvider.h
+    src/Infrastructure/ArxivSearchProvider.cpp
+    src/Infrastructure/CrossrefSearchProvider.h
+    src/Infrastructure/CrossrefSearchProvider.cpp
+    src/Infrastructure/GitHubSearchProvider.h
+    src/Infrastructure/GitHubSearchProvider.cpp
+    src/Infrastructure/OfficialDocsSearchProvider.h
+    src/Infrastructure/OfficialDocsSearchProvider.cpp
+    src/Infrastructure/BraveSearchProvider.h
+    src/Infrastructure/BraveSearchProvider.cpp
     src/Infrastructure/ResourceRepository.h
     src/Infrastructure/ResourceRepository.cpp
     src/Infrastructure/AcquisitionQueue.h
@@ -421,6 +439,17 @@ add_executable(kf_discovery_understanding_tests
 target_link_libraries(kf_discovery_understanding_tests PRIVATE kf_core Qt6::Test)
 
 add_test(NAME kf_discovery_understanding COMMAND kf_discovery_understanding_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_sources_tests：E11-C 多来源 Provider 架构
+# （Provider 本地 fixture 解析/重试/取消/配额 + 注册表 + 多来源隔离 + robots）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_sources_tests
+    src/tests/test_discovery_sources.cpp
+)
+target_link_libraries(kf_discovery_sources_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Sql)
+
+add_test(NAME kf_discovery_sources COMMAND kf_discovery_sources_tests)
 
 # ---------------------------------------------------------------
 # kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）

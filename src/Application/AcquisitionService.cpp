@@ -3,6 +3,8 @@
 #include <QHash>
 #include <QSet>
 
+#include <memory>
+
 #include "Application/BuildKnowledgeCandidatesUseCase.h"
 #include "Application/CollectResourcesUseCase.h"
 #include "Application/ParseResourcesUseCase.h"
@@ -10,6 +12,7 @@
 #include "Infrastructure/HtmlContentParser.h"
 #include "Infrastructure/PlainTextParser.h"
 #include "Infrastructure/SubjectAccess.h"
+#include "Infrastructure/WikipediaSearchProvider.h"
 
 namespace kf
 {
@@ -108,13 +111,38 @@ AcquisitionService::AcquisitionService(infra::Database &db,
                                        domain::AcquisitionOptions options)
     : m_db(db)
     , m_options(std::move(options))
-    , m_provider(m_options, resolveEndpoint(endpoint), resolveWikiBaseUrl(wikiBaseUrl))
     , m_resources(db)
     , m_knowledge(db)
     , m_stopWords()
     , m_tokenizer(m_stopWords)
     , m_extractor()
 {
+    m_defaultProviderId = QStringLiteral("wikipedia");
+    m_registry.addProvider(std::make_shared<infra::WikipediaSearchProvider>(
+        m_options, resolveEndpoint(endpoint), resolveWikiBaseUrl(wikiBaseUrl)));
+}
+
+AcquisitionService::AcquisitionService(infra::Database &db, const ProviderRegistry &registry,
+                                       const QString &defaultProviderId,
+                                       domain::AcquisitionOptions options)
+    : m_db(db)
+    , m_options(std::move(options))
+    , m_registry(registry)
+    , m_defaultProviderId(defaultProviderId.trimmed().isEmpty()
+                              ? QStringLiteral("wikipedia")
+                              : defaultProviderId.trimmed())
+    , m_resources(db)
+    , m_knowledge(db)
+    , m_stopWords()
+    , m_tokenizer(m_stopWords)
+    , m_extractor()
+{
+}
+
+const domain::ISearchProvider *AcquisitionService::defaultProvider() const
+{
+    const std::shared_ptr<domain::ISearchProvider> provider = m_registry.find(m_defaultProviderId);
+    return provider.get();
 }
 
 domain::AppError AcquisitionService::suggestKeywords(qint64 subjectId, const QString &keyword,
@@ -154,9 +182,16 @@ domain::AppError AcquisitionService::suggestKeywords(qint64 subjectId, const QSt
     request.language = QStringLiteral("zh");
     request.maxResults = maxSuggestions;
 
+    const domain::ISearchProvider *provider = defaultProvider();
+    if (!provider)
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("默认搜索来源未注册：%1").arg(m_defaultProviderId));
+    }
+
     QList<domain::KeywordSuggestion> suggestions;
     const domain::AppError suggestError =
-        m_provider.suggest(request, domain::CancellationToken(), &suggestions);
+        provider->suggest(request, domain::CancellationToken(), &suggestions);
     if (!suggestError.isOk())
         return suggestError;
 
@@ -201,9 +236,16 @@ domain::AppError AcquisitionService::search(qint64 subjectId, const QString &key
     request.language = QStringLiteral("zh");
     request.maxResults = maxResults;
 
+    const domain::ISearchProvider *provider = defaultProvider();
+    if (!provider)
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("默认搜索来源未注册：%1").arg(m_defaultProviderId));
+    }
+
     QList<domain::SearchResultItem> hits;
     const domain::AppError searchError =
-        m_provider.search(request, domain::CancellationToken(), &hits);
+        provider->search(request, domain::CancellationToken(), &hits);
     if (!searchError.isOk())
         return searchError;
 
@@ -225,6 +267,200 @@ domain::AppError AcquisitionService::search(qint64 subjectId, const QString &key
                                 QStringLiteral("搜索结果中没有可抓取的 http/https 条目"));
     }
     *out = usable;
+    return domain::AppError::ok();
+}
+
+domain::AppError AcquisitionService::searchMulti(qint64 subjectId, const QString &keyword,
+                                                 const QString &language,
+                                                 int maxResultsPerProvider,
+                                                 const QStringList &providerIds,
+                                                 domain::CancellationToken token,
+                                                 MultiSearchResult *out)
+{
+    if (out)
+        *out = MultiSearchResult();
+    if (!out)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("null multi search result"));
+    }
+    if (subjectId <= 0)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("subjectId must be positive"));
+    }
+    const QString cleanKeyword = keyword.trimmed();
+    if (cleanKeyword.isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("请输入搜索关键词"));
+    }
+    if (maxResultsPerProvider < 1 || maxResultsPerProvider > 50)
+    {
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("maxResultsPerProvider must be between 1 and 50"));
+    }
+
+    const domain::AppError writable = guard::requireWritableSubject(m_db, subjectId);
+    if (!writable.isOk())
+        return writable;
+
+    const QString cleanLanguage = language.trimmed().toLower();
+
+    struct Candidate
+    {
+        std::shared_ptr<domain::ISearchProvider> provider;
+        QString providerId;
+        QString displayName;
+        domain::AppError preError;
+        bool hasPreError = false;
+    };
+    QList<Candidate> candidates;
+    if (!providerIds.isEmpty())
+    {
+        for (const QString &rawId : providerIds)
+        {
+            const QString id = rawId.trimmed();
+            if (id.isEmpty())
+                continue;
+            Candidate candidate;
+            candidate.providerId = id;
+            candidate.displayName = id;
+            std::shared_ptr<domain::ISearchProvider> provider = m_registry.find(id);
+            if (!provider)
+            {
+                candidate.preError = domain::AppError(
+                    domain::ErrorCode::NotFound,
+                    QStringLiteral("未注册的搜索来源：%1").arg(id));
+                candidate.hasPreError = true;
+            }
+            else
+            {
+                const domain::ProviderInfo info = provider->providerInfo();
+                if (info.displayName.trimmed().isEmpty() == false)
+                    candidate.displayName = info.displayName.trimmed();
+                if (!provider->capabilities().keywordSearch)
+                {
+                    candidate.preError = domain::AppError(
+                        domain::ErrorCode::NotFound,
+                        QStringLiteral("搜索来源不支持关键词搜索：%1").arg(id));
+                    candidate.hasPreError = true;
+                }
+                else
+                {
+                    candidate.provider = provider;
+                }
+            }
+            candidates.append(candidate);
+        }
+    }
+    else
+    {
+        const QList<std::shared_ptr<domain::ISearchProvider>> providers =
+            m_registry.keywordSearchProviders(cleanLanguage);
+        for (const auto &provider : providers)
+        {
+            const domain::ProviderInfo info = provider->providerInfo();
+            Candidate candidate;
+            candidate.provider = provider;
+            candidate.providerId = info.id.trimmed().isEmpty() ? provider->name() : info.id.trimmed();
+            candidate.displayName = info.displayName.trimmed().isEmpty()
+                                        ? candidate.providerId
+                                        : info.displayName.trimmed();
+            candidates.append(candidate);
+        }
+    }
+
+    if (candidates.isEmpty())
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("没有可用的多来源搜索来源"));
+    }
+
+    domain::AppError firstError;
+    bool hasFirstError = false;
+    for (const Candidate &candidate : candidates)
+    {
+        if (token.isCancelled())
+        {
+            return domain::AppError(domain::ErrorCode::UserCancelled,
+                                    QStringLiteral("multi-source search cancelled"));
+        }
+        ProviderOutcome outcome;
+        outcome.providerId = candidate.providerId;
+        outcome.displayName = candidate.displayName;
+        if (candidate.hasPreError)
+        {
+            outcome.error = candidate.preError;
+            out->outcomes.append(outcome);
+            ++out->failedProviders;
+            if (!hasFirstError)
+            {
+                firstError = candidate.preError;
+                hasFirstError = true;
+            }
+            continue;
+        }
+
+        const std::shared_ptr<domain::ISearchProvider> &provider = candidate.provider;
+        const domain::ProviderInfo info = provider->providerInfo();
+
+        domain::SearchRequest request;
+        request.subjectId = subjectId;
+        request.keyword = cleanKeyword;
+        request.language = cleanLanguage;
+        request.maxResults = maxResultsPerProvider;
+
+        QList<domain::SearchResultItem> hits;
+        const domain::AppError err = provider->search(request, token, &hits);
+        if (!err.isOk())
+        {
+            outcome.error = err;
+            out->outcomes.append(outcome);
+            ++out->failedProviders;
+            if (err.code() == domain::ErrorCode::UserCancelled)
+                return err;
+            if (!hasFirstError)
+            {
+                firstError = err;
+                hasFirstError = true;
+            }
+            continue;
+        }
+
+        int added = 0;
+        for (const domain::SearchResultItem &hit : hits)
+        {
+            if (added >= maxResultsPerProvider)
+                break;
+            if (!hit.url.isValid() || (hit.url.scheme() != QStringLiteral("http") &&
+                                       hit.url.scheme() != QStringLiteral("https")))
+            {
+                continue;
+            }
+            domain::SearchResultItem item = hit;
+            if (item.providerId.isEmpty())
+                item.providerId = outcome.providerId;
+            if (item.sourceType.isEmpty())
+                item.sourceType = info.sourceType;
+            if (item.sourceName.isEmpty())
+                item.sourceName = outcome.displayName;
+            item.credibility = info.credibility;
+            out->items.append(item);
+            ++added;
+        }
+        outcome.resultCount = added;
+        out->outcomes.append(outcome);
+        ++out->successProviders;
+    }
+
+    if (out->successProviders == 0)
+    {
+        if (hasFirstError)
+            return firstError;
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("多来源搜索没有成功来源"));
+    }
     return domain::AppError::ok();
 }
 
@@ -257,7 +493,14 @@ domain::AppError AcquisitionService::collectSelected(
     out->selected = items.size();
 
     // ---- 1. A05 抓取落库（复用，不重写） ----
-    CollectResourcesUseCase collectUseCase(m_provider, m_resources, m_options);
+    const domain::ISearchProvider *provider = defaultProvider();
+    if (!provider)
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("默认搜索来源未注册：%1").arg(m_defaultProviderId));
+    }
+
+    CollectResourcesUseCase collectUseCase(*provider, m_resources, m_options);
     CollectResourcesUseCase::Result collectResult;
     const domain::AppError collectError =
         collectUseCase.collectItems(subjectId, QString(), items, token, nullptr, &collectResult);
@@ -362,9 +605,16 @@ domain::AppError AcquisitionService::expandKnowledgePoints(qint64 subjectId, con
     request.language = QStringLiteral("zh");
     request.maxResults = 100;
 
+    const domain::ISearchProvider *provider = defaultProvider();
+    if (!provider)
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("默认搜索来源未注册：%1").arg(m_defaultProviderId));
+    }
+
     domain::KnowledgeExpansion expansion;
     const domain::AppError expandError =
-        m_provider.expand(request, domain::CancellationToken(), &expansion);
+        provider->expand(request, domain::CancellationToken(), &expansion);
     if (!expandError.isOk())
         return expandError;
     if (expansion.entryTitle.trimmed().isEmpty() || expansion.points.isEmpty())
@@ -466,7 +716,14 @@ domain::AppError AcquisitionService::collectExpanded(qint64 subjectId,
     }
     out->selected = items.size();
 
-    CollectResourcesUseCase collectUseCase(m_provider, m_resources, m_options);
+    const domain::ISearchProvider *provider = defaultProvider();
+    if (!provider)
+    {
+        return domain::AppError(domain::ErrorCode::NotFound,
+                                QStringLiteral("默认搜索来源未注册：%1").arg(m_defaultProviderId));
+    }
+
+    CollectResourcesUseCase collectUseCase(*provider, m_resources, m_options);
     CollectResourcesUseCase::Result collectResult;
     const domain::AppError collectError =
         collectUseCase.collectItems(subjectId, QString(), items, token, nullptr, &collectResult);

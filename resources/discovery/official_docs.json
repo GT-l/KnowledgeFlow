@@ -1,0 +1,137 @@
+{
+  "schema": "kf.discovery.official-docs",
+  "version": "1",
+  "provider": {
+    "id": "official-docs",
+    "displayName": "官方技术文档",
+    "baseUrl": "https://en.cppreference.com/",
+    "termsUrl": "https://en.cppreference.com/w/Cppreference:Copyright/CC-BY-SA",
+    "credibility": 0.88
+  },
+  "sources": [
+    {
+      "id": "cppreference",
+      "name": "cppreference",
+      "site": "en.cppreference.com",
+      "baseUrl": "https://en.cppreference.com/w/",
+      "termsUrl": "https://en.cppreference.com/w/Cppreference:Copyright/CC-BY-SA",
+      "language": "en",
+      "credibility": 0.9,
+      "entries": [
+        {"title": "std::shared_ptr", "url": "https://en.cppreference.com/w/cpp/memory/shared_ptr", "keywords": ["shared_ptr", "共享所有权智能指针", "智能指针", "shared pointer", "引用计数"], "summary": "C++ 标准库共享所有权智能指针：引用计数归零时释放对象。"},
+        {"title": "std::unique_ptr", "url": "https://en.cppreference.com/w/cpp/memory/unique_ptr", "keywords": ["unique_ptr", "独占所有权智能指针", "智能指针", "RAII", "unique pointer"], "summary": "独占所有权智能指针：不可复制、可移动，析构时自动释放资源。"},
+        {"title": "std::weak_ptr", "url": "https://en.cppreference.com/w/cpp/memory/weak_ptr", "keywords": ["weak_ptr", "弱引用", "循环引用", "智能指针", "weak pointer"], "summary": "弱引用智能指针：不增加引用计数，用于打破 shared_ptr 循环引用。"},
+        {"title": "RAII 与对象生存期", "url": "https://en.cppreference.com/w/cpp/language/raii", "keywords": ["RAII", "资源获取即初始化", "内存管理", "析构函数", "资源管理"], "summary": "资源获取即初始化：用对象生命周期管理内存、锁、文件等资源。"},
+        {"title": "移动构造与 std::move", "url": "https://en.cppreference.com/w/cpp/utility/move", "keywords": ["std::move", "移动语义", "移动构造", "右值引用", "move semantics"], "summary": "通过右值引用与移动构造转移资源所有权，避免不必要的拷贝。"},
+        {"title": "函数模板", "url": "https://en.cppreference.com/w/cpp/language/function_template", "keywords": ["模板", "function template", "泛型编程", "template"], "summary": "C++ 函数模板：按类型参数生成泛型函数。"},
+        {"title": "类模板", "url": "https://en.cppreference.com/w/cpp/language/class_template", "keywords": ["类模板", "class template", "模板特化", "template"], "summary": "C++ 类模板与模板特化：编写类型无关的数据结构与算法。"},
+        {"title": "std::vector", "url": "https://en.cppreference.com/w/cpp/container/vector", "keywords": ["vector", "动态数组", "STL", "容器", "std::vector"], "summary": "STL 动态数组容器：连续存储、随机访问、自动扩容。"},
+        {"title": "std::thread", "url": "https://en.cppreference.com/w/cpp/thread/thread", "keywords": ["std::thread", "线程", "多线程", "并发", "threading"], "summary": "C++ 标准线程类：创建并管理执行线程。"},
+        {"title": "std::mutex", "url": "https://en.cppreference.com/w/cpp/thread/mutex", "keywords": ["std::mutex", "互斥锁", "互斥量", "锁", "线程同步"], "summary": "互斥量：保护共享数据，避免多线程数据竞争。"},
+        {"title": "std::atomic", "url": "https://en.cppreference.com/w/cpp/atomic/atomic", "keywords": ["std::atomic", "原子操作", "原子变量", "无锁", "内存模型"], "summary": "原子类型：提供无数据竞争的原子读写与读改写操作。"}
+      ]
+    },
+    {
+      "id": "qt",
+      "name": "Qt 文档",
+      "site": "doc.qt.io",
+      "baseUrl": "https://doc.qt.io/qt-6/",
+      "termsUrl": "https://www.qt.io/terms-conditions/",
+      "language": "en",
+      "credibility": 0.9,
+      "entries": [
+        {"title": "Signals & Slots", "url": "https://doc.qt.io/qt-6/signalsandslots.html", "keywords": ["signal", "slot", "信号与槽", "信号槽", "Qt 通信", "QObject"], "summary": "Qt 对象间通信机制：信号与槽的声明、连接与线程语义。"},
+        {"title": "QObject", "url": "https://doc.qt.io/qt-6/qobject.html", "keywords": ["QObject", "对象树", "父子关系", "元对象系统", "meta-object"], "summary": "Qt 对象模型基类：对象树、元对象系统与事件过滤。"},
+        {"title": "QWidget", "url": "https://doc.qt.io/qt-6/qwidget.html", "keywords": ["QWidget", "控件", "窗口部件", "Qt Widgets", "界面"], "summary": "Qt Widgets 控件基类：绘制、事件、布局与窗口管理。"},
+        {"title": "Model/View Programming", "url": "https://doc.qt.io/qt-6/model-view-programming.html", "keywords": ["model view", "模型视图", "MVC", "QAbstractItemModel", "列表视图"], "summary": "Qt 模型/视图架构：数据模型与视图分离，支持代理与委托。"},
+        {"title": "QThread", "url": "https://doc.qt.io/qt-6/qthread.html", "keywords": ["QThread", "线程", "多线程", "工作线程", "Qt 并发"], "summary": "Qt 线程类：线程生命周期、事件循环与跨线程信号槽。"},
+        {"title": "QNetworkAccessManager", "url": "https://doc.qt.io/qt-6/qnetworkaccessmanager.html", "keywords": ["QNetworkAccessManager", "网络请求", "HTTP", "QNetworkReply", "下载"], "summary": "Qt 网络访问管理器：发起 HTTP 请求与处理响应。"},
+        {"title": "Qt QML", "url": "https://doc.qt.io/qt-6/qml-documents-topic.html", "keywords": ["QML", "Qt Quick", "声明式界面", "qml 文档"], "summary": "Qt QML 与 Qt Quick：声明式界面描述语言与运行时。"},
+        {"title": "CMake Manual for Qt", "url": "https://doc.qt.io/qt-6/cmake-manual.html", "keywords": ["Qt CMake", "CMake", "qt_add_executable", "find_package Qt6", "构建"], "summary": "使用 CMake 构建 Qt 6 应用的官方指南。"}
+      ]
+    },
+    {
+      "id": "mdn",
+      "name": "MDN Web Docs",
+      "site": "developer.mozilla.org",
+      "baseUrl": "https://developer.mozilla.org/en-US/docs/Web/",
+      "termsUrl": "https://developer.mozilla.org/en-US/docs/MDN/Writing_guidelines/Attrib_copyright_license",
+      "language": "en",
+      "credibility": 0.9,
+      "entries": [
+        {"title": "JavaScript Guide", "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide", "keywords": ["JavaScript", "JS", "脚本语言", "闭包", "原型链"], "summary": "MDN JavaScript 指南：语法、函数、对象、异步与模块。"},
+        {"title": "HTML: HyperText Markup Language", "url": "https://developer.mozilla.org/en-US/docs/Web/HTML", "keywords": ["HTML", "超文本标记语言", "标签", "语义化"], "summary": "MDN HTML 参考：元素、属性、文档结构。"},
+        {"title": "CSS: Cascading Style Sheets", "url": "https://developer.mozilla.org/en-US/docs/Web/CSS", "keywords": ["CSS", "层叠样式表", "样式", "布局", "Flexbox"], "summary": "MDN CSS 参考：选择器、盒模型、布局与动画。"},
+        {"title": "HTTP", "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP", "keywords": ["HTTP", "超文本传输协议", "请求方法", "状态码", "缓存"], "summary": "MDN HTTP 文档：请求/响应、方法、状态码、头部与缓存。"},
+        {"title": "Fetch API", "url": "https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API", "keywords": ["Fetch API", "fetch", "网络请求", "Promise", "AJAX"], "summary": "浏览器 Fetch API：基于 Promise 发起网络请求。"},
+        {"title": "ARIA", "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA", "keywords": ["ARIA", "无障碍", "可访问性", "accessibility", "屏幕阅读器"], "summary": "WAI-ARIA：为辅助技术提供语义的无障碍属性。"}
+      ]
+    },
+    {
+      "id": "cmake",
+      "name": "CMake 文档",
+      "site": "cmake.org",
+      "baseUrl": "https://cmake.org/cmake/help/latest/",
+      "termsUrl": "https://cmake.org/licensing/",
+      "language": "en",
+      "credibility": 0.88,
+      "entries": [
+        {"title": "cmake-language", "url": "https://cmake.org/cmake/help/latest/manual/cmake-language.7.html", "keywords": ["CMake 语法", "CMakeLists", "变量", "列表", "cmake language"], "summary": "CMake 语言手册：变量、列表、控制流与函数调用语法。"},
+        {"title": "add_executable", "url": "https://cmake.org/cmake/help/latest/command/add_executable.html", "keywords": ["add_executable", "可执行目标", "CMake 目标", "构建目标"], "summary": "定义可执行构建目标的 CMake 命令。"},
+        {"title": "target_link_libraries", "url": "https://cmake.org/cmake/help/latest/command/target_link_libraries.html", "keywords": ["target_link_libraries", "链接库", "依赖", "PUBLIC", "PRIVATE"], "summary": "为构建目标指定链接库与依赖传播范围。"},
+        {"title": "find_package", "url": "https://cmake.org/cmake/help/latest/command/find_package.html", "keywords": ["find_package", "查找依赖", "包发现", "Qt6", "Config 模式"], "summary": "查找外部依赖包的 CMake 命令（Module/Config 模式）。"},
+        {"title": "install", "url": "https://cmake.org/cmake/help/latest/command/install.html", "keywords": ["install", "安装规则", "打包", "部署"], "summary": "定义项目安装规则：目标、文件与运行时依赖。"},
+        {"title": "cmake-generators", "url": "https://cmake.org/cmake/help/latest/manual/cmake-generators.7.html", "keywords": ["生成器", "Ninja", "Makefile", "Visual Studio", "CMake 构建系统"], "summary": "CMake 生成器手册：Ninja、Makefile、IDE 工程生成方式。"}
+      ]
+    },
+    {
+      "id": "gcc",
+      "name": "GCC 文档",
+      "site": "gcc.gnu.org",
+      "baseUrl": "https://gcc.gnu.org/onlinedocs/gcc/",
+      "termsUrl": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "language": "en",
+      "credibility": 0.87,
+      "entries": [
+        {"title": "Invoking GCC", "url": "https://gcc.gnu.org/onlinedocs/gcc/Invoking-GCC.html", "keywords": ["gcc", "编译选项", "命令行", "GCC 使用"], "summary": "GCC 调用方式：常用命令行选项与处理流程。"},
+        {"title": "Warning Options", "url": "https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html", "keywords": ["警告选项", "-Wall", "-Wextra", "编译警告", "warning"], "summary": "GCC 警告相关选项：启用与抑制编译警告。"},
+        {"title": "Optimize Options", "url": "https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html", "keywords": ["优化选项", "-O2", "-O3", "编译优化", "optimization"], "summary": "GCC 优化等级与优化选项说明。"},
+        {"title": "C++ Dialect Options", "url": "https://gcc.gnu.org/onlinedocs/gcc/C_002b_002b-Dialect-Options.html", "keywords": ["-std=c++17", "C++ 标准", "语言标准", "方言选项"], "summary": "GCC C++ 语言方言选项：选择 C++ 标准版本与扩展。"},
+        {"title": "Instrumentation Options", "url": "https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html", "keywords": ["Sanitizer", "AddressSanitizer", "插桩", "内存检查", "调试"], "summary": "GCC 插桩选项：启用 AddressSanitizer 等运行时检查。"}
+      ]
+    },
+    {
+      "id": "clang",
+      "name": "Clang 文档",
+      "site": "clang.llvm.org",
+      "baseUrl": "https://clang.llvm.org/docs/",
+      "termsUrl": "https://llvm.org/LICENSE.txt",
+      "language": "en",
+      "credibility": 0.87,
+      "entries": [
+        {"title": "Clang User's Manual", "url": "https://clang.llvm.org/docs/UsersManual.html", "keywords": ["Clang", "编译器", "clang 使用", "诊断"], "summary": "Clang 用户手册：命令行、诊断与语言支持。"},
+        {"title": "clang command line", "url": "https://clang.llvm.org/docs/CommandGuide/clang.html", "keywords": ["clang 命令", "命令行选项", "编译驱动"], "summary": "clang 驱动命令行选项参考。"},
+        {"title": "AddressSanitizer", "url": "https://clang.llvm.org/docs/AddressSanitizer.html", "keywords": ["AddressSanitizer", "ASan", "内存越界", "释放后使用", "内存检查"], "summary": "AddressSanitizer：检测缓冲区溢出、释放后使用等内存错误。"},
+        {"title": "ThreadSanitizer", "url": "https://clang.llvm.org/docs/ThreadSanitizer.html", "keywords": ["ThreadSanitizer", "TSan", "数据竞争", "线程竞争"], "summary": "ThreadSanitizer：检测多线程数据竞争。"},
+        {"title": "UndefinedBehaviorSanitizer", "url": "https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html", "keywords": ["UndefinedBehaviorSanitizer", "UBSan", "未定义行为"], "summary": "UBSan：运行时检测未定义行为。"},
+        {"title": "ClangFormat", "url": "https://clang.llvm.org/docs/ClangFormat.html", "keywords": ["clang-format", "代码格式化", "代码风格", "formatter"], "summary": "ClangFormat：按 .clang-format 规则格式化 C/C++ 代码。"}
+      ]
+    },
+    {
+      "id": "microsoft-learn",
+      "name": "Microsoft Learn",
+      "site": "learn.microsoft.com",
+      "baseUrl": "https://learn.microsoft.com/zh-cn/cpp/",
+      "termsUrl": "https://learn.microsoft.com/zh-cn/legal/termsofuse",
+      "language": "zh",
+      "credibility": 0.86,
+      "entries": [
+        {"title": "C++ 语言参考", "url": "https://learn.microsoft.com/zh-cn/cpp/cpp/cpp-language-reference", "keywords": ["C++ 语言参考", "语法", "语言特性", "Microsoft C++"], "summary": "Microsoft C++ 语言参考：语法、声明、表达式与标准支持。"},
+        {"title": "C++ 标准库参考", "url": "https://learn.microsoft.com/zh-cn/cpp/standard-library/cpp-standard-library-reference", "keywords": ["C++ 标准库", "STL", "标准库", "容器与算法"], "summary": "Microsoft C++ 标准库参考：容器、算法、迭代器与线程支持。"},
+        {"title": "现代 C++ 中的智能指针", "url": "https://learn.microsoft.com/zh-cn/cpp/cpp/smart-pointers-modern-cpp", "keywords": ["智能指针", "shared_ptr", "unique_ptr", "内存管理", "现代 C++"], "summary": "介绍现代 C++ 智能指针：unique_ptr、shared_ptr 与 weak_ptr。"},
+        {"title": "C++ 中的线程", "url": "https://learn.microsoft.com/zh-cn/cpp/threading/threading-in-cpp", "keywords": ["多线程", "并发", "线程", "C++ 并发"], "summary": "Microsoft C++ 并发与多线程编程指南。"},
+        {"title": "预处理器参考", "url": "https://learn.microsoft.com/zh-cn/cpp/preprocessor/preprocessor", "keywords": ["预处理器", "宏", "#define", "条件编译"], "summary": "C/C++ 预处理器：宏、条件编译与包含文件。"}
+      ]
+    }
+  ]
+}

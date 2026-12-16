@@ -148,8 +148,8 @@ void TestDiscoveryRepo::v20SchemaCreatesDiscoveryTablesAndConstraints()
 {
     Database db;
     QVERIFY2(db.open(dbPath()).isOk(), "open v20 database");
-    QCOMPARE(db.schemaVersion(), 20);
-    QCOMPARE(Database::latestSchemaVersion(), 20);
+    QCOMPARE(db.schemaVersion(), 21);
+    QCOMPARE(Database::latestSchemaVersion(), 21);
 
     QSqlQuery q(db.connection());
     static const char *const tables[] = {
@@ -230,7 +230,7 @@ void TestDiscoveryRepo::v19DatabaseUpgradesToV20KeepingExistingData()
     {
         Database db;
         QVERIFY(db.open(path).isOk());
-        QCOMPARE(db.schemaVersion(), 20);
+        QCOMPARE(db.schemaVersion(), 21);
 
         const qint64 subjectId = newSubject(db, QStringLiteral("旧库主题"));
         QVERIFY(subjectId > 0);
@@ -267,6 +267,8 @@ void TestDiscoveryRepo::v19DatabaseUpgradesToV20KeepingExistingData()
             QStringLiteral("DROP TABLE discovery_queries"),
             QStringLiteral("DROP TABLE discovery_nodes"),
             QStringLiteral("DROP TABLE discovery_tasks"),
+            QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN origin_type"),
+            QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN content_origin"),
             QStringLiteral("PRAGMA user_version = 19")}));
         QCOMPARE(rawScalar(path, QStringLiteral("PRAGMA user_version")), 19);
     }
@@ -274,8 +276,8 @@ void TestDiscoveryRepo::v19DatabaseUpgradesToV20KeepingExistingData()
     Database upgraded;
     const AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 20);
-    QCOMPARE(rawScalar(path, QStringLiteral("PRAGMA user_version")), 20);
+    QCOMPARE(upgraded.schemaVersion(), 21);
+    QCOMPARE(rawScalar(path, QStringLiteral("PRAGMA user_version")), 21);
 
     // 旧数据逐表保留。
     QSqlQuery q(upgraded.connection());

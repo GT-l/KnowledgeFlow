@@ -85,6 +85,7 @@ struct KnowledgeNode
     QString updatedAt;
     QString reviewedAt;           ///< 人工审核时间（ISO 8601 UTC）；空 = 未经人工审核
     QString reviewedBy;           ///< 人工审核者标识（如 "user"）；空 = 未经人工审核
+    QString contentOrigin;        ///< E11-F（v21）：内容来源（''/source_quote/system_summary/model_generated/unverified）
 };
 
 /**

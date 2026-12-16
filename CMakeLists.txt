@@ -78,6 +78,15 @@ add_library(kf_core STATIC
     src/Application/ProviderRegistry.cpp
     src/Application/SearchFusion.h
     src/Application/SearchFusion.cpp
+    src/Application/DiscoveryControl.h
+    src/Application/KnowledgeCandidateExtractor.h
+    src/Application/KnowledgeCandidateExtractor.cpp
+    src/Application/KnowledgeDiscoveryEngine.h
+    src/Application/KnowledgeDiscoveryEngine.cpp
+    src/Application/KnowledgeTreeBuilder.h
+    src/Application/KnowledgeTreeBuilder.cpp
+    src/Application/DiscoveryRelationInferrer.h
+    src/Application/DiscoveryRelationInferrer.cpp
     src/Application/ParseResourcesUseCase.h
     src/Application/ParseResourcesUseCase.cpp
     src/Application/BuildKnowledgeCandidatesUseCase.h
@@ -454,6 +463,27 @@ add_executable(kf_discovery_sources_tests
 target_link_libraries(kf_discovery_sources_tests PRIVATE kf_core Qt6::Test Qt6::Network Qt6::Sql)
 
 add_test(NAME kf_discovery_sources COMMAND kf_discovery_sources_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_engine_tests：E11-E 递归式知识发现引擎
+# （BFS/优先级/预算停止/候选提取/断点续跑/取消保留/用户数据保护）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_engine_tests
+    src/tests/test_discovery_engine.cpp
+)
+target_link_libraries(kf_discovery_engine_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_discovery_engine COMMAND kf_discovery_engine_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_relations_tests：E11-F 知识分类、关系推理与树构建（v21）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_relations_tests
+    src/tests/test_discovery_relations.cpp
+)
+target_link_libraries(kf_discovery_relations_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+
+add_test(NAME kf_discovery_relations COMMAND kf_discovery_relations_tests)
 
 # ---------------------------------------------------------------
 # kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）

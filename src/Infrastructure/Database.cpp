@@ -763,6 +763,13 @@ const char *const kMigrationV20[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_drun_task ON discovery_runs(task_id, run_index))",
 };
 
+// ---- v21 迁移（E11-F）：发现来源列与知识点内容来源 ----
+// 仅追加列，不修改旧数据；历史行默认 origin_type='source_quote'、content_origin=''。
+const char *const kMigrationV21[] = {
+    R"(ALTER TABLE knowledge_sources ADD COLUMN origin_type TEXT NOT NULL DEFAULT 'source_quote')",
+    R"(ALTER TABLE knowledge_points ADD COLUMN content_origin TEXT NOT NULL DEFAULT '')",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1274,6 +1281,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 20;
+    }
+    if (current < 21)
+    {
+        const AppError err = runMigration(db, 21, kMigrationV21,
+                                          sizeof(kMigrationV21) / sizeof(kMigrationV21[0]));
+        if (!err.isOk())
+            return err;
+        current = 21;
     }
     return AppError::ok();
 }

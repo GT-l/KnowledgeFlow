@@ -701,6 +701,29 @@ domain::AppError DiscoveryRepository::countNodesByStatus(qint64 taskId,
     return domain::AppError::ok();
 }
 
+domain::AppError DiscoveryRepository::setNodeKnowledgeId(qint64 nodeId, qint64 knowledgeId)
+{
+    if (nodeId <= 0)
+        return invalid(QStringLiteral("discovery node id must be positive"));
+    const QSqlDatabase db = openConnection(m_db, QStringLiteral("discovery node"));
+    if (!db.isValid())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no thread-local sqlite connection for discovery"));
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE discovery_nodes SET knowledge_id=:k, updated_at=:ts WHERE id=:id")))
+        return sqlError(QStringLiteral("prepare set discovery node knowledge"), q.lastError());
+    q.bindValue(QStringLiteral(":k"),
+                knowledgeId > 0 ? QVariant(knowledgeId) : QVariant(QString()));
+    q.bindValue(QStringLiteral(":ts"), Database::nowIsoUtc());
+    q.bindValue(QStringLiteral(":id"), nodeId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("set discovery node knowledge"), q.lastError());
+    if (q.numRowsAffected() <= 0)
+        return notFound(QStringLiteral("discovery node not found: %1").arg(nodeId));
+    return domain::AppError::ok();
+}
+
 // ---- Query ----
 
 domain::AppError DiscoveryRepository::addQuery(const domain::DiscoveryQueryRecord &query,

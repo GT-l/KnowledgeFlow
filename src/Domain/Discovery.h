@@ -654,6 +654,7 @@ struct DiscoveryConfig
     int maxNodes = 80;
     int maxPages = 60;
     int maxQueriesPerNode = 8;
+    int maxTotalQueries = 200;   ///< E11-E 总查询预算（超出停止原因 MaxQueries）
     int maxResultsPerQuery = 10;
     int maxRuntimeSeconds = 300;
     double minPriority = 0.0;
@@ -936,6 +937,57 @@ struct FusionOutcome
     /// 新建的唯一结果组（含合并后的多来源证据）；与既有结果重复的输入不进入此列表。
     QList<FusedResult> groups;
     FusionStats stats;
+};
+
+
+// ---- E11-E：递归知识发现引擎值对象 ----
+
+/// 一条从页面内容/结构中发现的新候选关键词。
+struct DiscoveredCandidate
+{
+    QString keyword;
+    QString normalizedKeyword;
+    QString evidenceText;      ///< 证据原文（标题/链接文本/上下文，截断）
+    QString sourceOrigin;      ///< heading / link / term / text
+    QString reason;            ///< 生成原因（可解释）
+    double priority = 0.5;     ///< 0~1，用于下一层扩展排序
+    int depthHint = 0;         ///< 页面内结构层级提示（0=最外层）
+};
+
+/// 发现进度快照（进度回调/异步 Job 信号使用；单调字段除当前节点/阶段外不回退）。
+struct DiscoveryProgress
+{
+    QString stage;             ///< understanding / searching / fetching / extracting / done
+    QString currentKeyword;
+    qint64 currentNodeId = 0;
+    int depth = 0;
+    int nodesTotal = 0;        ///< 任务内节点总数（已发现的唯一节点）
+    int nodesExpanded = 0;
+    int nodesPending = 0;
+    int nodesDiscovered = 0;   ///< 本轮/本次新增子节点数（累计）
+    int nodesDuplicate = 0;    ///< 命中已有节点（去重）次数
+    int pagesFetched = 0;
+    int pagesFailed = 0;
+    int queriesExecuted = 0;
+};
+
+/// 一次发现运行的结果摘要（对应 discovery_runs 与界面展示）。
+struct DiscoveryRunSummary
+{
+    qint64 taskId = 0;
+    qint64 runId = 0;
+    DiscoveryStopReason stopReason = DiscoveryStopReason::None;
+    int nodesAdded = 0;
+    int nodesDuplicate = 0;
+    int pagesFetched = 0;
+    int pagesFailed = 0;
+    int queriesExecuted = 0;
+    int resultsUnique = 0;
+    int resultsDuplicate = 0;
+    int resultsSkipped = 0;
+    int candidatesCreated = 0;
+    int maxDepthReached = 0;
+    QString errorMessage;
 };
 
 } // namespace domain

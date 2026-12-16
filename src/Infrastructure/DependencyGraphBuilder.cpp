@@ -128,6 +128,12 @@ domain::DependencyGraph DependencyGraphBuilder::build(
         case RelationType::AppliesTo:
             ++graph.ignoredAppliesTo;
             continue;
+        case RelationType::IsA:
+        case RelationType::Implements:
+        case RelationType::Uses:
+        case RelationType::Extends:
+            // E11-F 新关系类型：分类/实现/使用/扩展不直接表达学习先后顺序（留待用户确认）。
+            continue;
         case RelationType::Contains:
             if (!m_options.includeContains)
             {

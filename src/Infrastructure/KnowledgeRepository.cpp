@@ -19,6 +19,21 @@ AppError sqlError(const QString &stage, const QSqlError &error)
                     QStringLiteral("%1 failed: %2").arg(stage, error.text()));
 }
 
+int clampedDifficulty(const domain::KnowledgeCandidate &candidate)
+{
+    return qBound(1, candidate.difficulty, 5);
+}
+
+int clampedImportance(const domain::KnowledgeCandidate &candidate)
+{
+    return qBound(1, candidate.importance, 3);
+}
+
+int clampedMinutes(const domain::KnowledgeCandidate &candidate)
+{
+    return qBound(1, candidate.estimatedMinutes, 1440);
+}
+
 QVariant nonNullText(const QString &text)
 {
     return QVariant(text.isEmpty() ? QStringLiteral("") : text);
@@ -171,18 +186,22 @@ AppError KnowledgeRepository::replaceEvidenceInTransaction(
         if (!q.prepare(QStringLiteral(
                 "INSERT INTO knowledge_sources "
                 "(knowledge_id,resource_id,segment_id,evidence_text,evidence_start,"
-                "evidence_end,relation_type,weight,algorithm) "
-                "VALUES (:k,:r,:s,:t,:st,:en,:rel,:w,:alg)")))
+                "evidence_end,relation_type,origin_type,weight,algorithm) "
+                "VALUES (:k,:r,:s,:t,:st,:en,:rel,:ot,:w,:alg)")))
         {
             return sqlError(QStringLiteral("prepare insert evidence"), q.lastError());
         }
         q.bindValue(QStringLiteral(":k"), knowledgeId);
-        q.bindValue(QStringLiteral(":r"), item.resourceId);
+        // E11-E：无资料 id（0）的发现证据写 NULL，避免外键指向不存在的 resource 0。
+        q.bindValue(QStringLiteral(":r"),
+                    item.resourceId > 0 ? QVariant(item.resourceId) : QVariant());
         q.bindValue(QStringLiteral(":s"), item.segmentId > 0 ? QVariant(item.segmentId) : QVariant());
         q.bindValue(QStringLiteral(":t"), nonNullText(item.evidenceText));
         q.bindValue(QStringLiteral(":st"), item.evidenceStart);
         q.bindValue(QStringLiteral(":en"), item.evidenceEnd);
         q.bindValue(QStringLiteral(":rel"), nonNullText(item.relationType));
+        q.bindValue(QStringLiteral(":ot"),
+                    item.originType.isEmpty() ? QStringLiteral("source_quote") : item.originType);
         q.bindValue(QStringLiteral(":w"), item.weight);
         q.bindValue(QStringLiteral(":alg"), nonNullText(algorithm));
         if (!q.exec())
@@ -275,11 +294,14 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
             bindParent
                 ? QStringLiteral(
                       "UPDATE knowledge_points SET description=:d, keywords=:kw, algorithm=:alg, "
-                      "algorithm_version=:av, score=:sc, confidence=:cf, "
+                      "algorithm_version=:av, score=:sc, confidence=:cf, difficulty=:diff, "
+                      "estimated_minutes=:mins, importance=:imp, content_origin=:co, "
                       "parent_id=COALESCE(parent_id,:p), updated_at=:ts WHERE id=:id")
                 : QStringLiteral(
                       "UPDATE knowledge_points SET description=:d, keywords=:kw, algorithm=:alg, "
-                      "algorithm_version=:av, score=:sc, confidence=:cf, updated_at=:ts WHERE id=:id");
+                      "algorithm_version=:av, score=:sc, confidence=:cf, difficulty=:diff, "
+                      "estimated_minutes=:mins, importance=:imp, content_origin=:co, "
+                      "updated_at=:ts WHERE id=:id");
         if (!q.prepare(updateSql))
         {
             return sqlError(QStringLiteral("prepare update candidate"), q.lastError());
@@ -290,6 +312,10 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
         q.bindValue(QStringLiteral(":av"), nonNullText(candidate.algorithmVersion));
         q.bindValue(QStringLiteral(":sc"), candidate.score);
         q.bindValue(QStringLiteral(":cf"), candidate.confidence);
+        q.bindValue(QStringLiteral(":diff"), clampedDifficulty(candidate));
+        q.bindValue(QStringLiteral(":mins"), clampedMinutes(candidate));
+        q.bindValue(QStringLiteral(":imp"), clampedImportance(candidate));
+        q.bindValue(QStringLiteral(":co"), nonNullText(candidate.contentOrigin));
         q.bindValue(QStringLiteral(":ts"), now);
         q.bindValue(QStringLiteral(":id"), existingId);
         if (bindParent)
@@ -325,8 +351,9 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
             "INSERT INTO knowledge_points "
             "(subject_id,parent_id,name,description,content,difficulty,estimated_minutes,"
             "importance,review_status,keywords,algorithm,algorithm_version,score,confidence,"
-            "source_type,created_at,updated_at) "
-            "VALUES (:s,:p,:n,:d,'',2,20,2,'candidate',:kw,:alg,:av,:sc,:cf,'auto',:ts,:ts)")))
+            "source_type,content_origin,created_at,updated_at) "
+            "VALUES (:s,:p,:n,:d,'',:diff,:mins,:imp,'candidate',:kw,:alg,:av,:sc,:cf,'auto',"
+            ":co,:ts,:ts)")))
     {
         return sqlError(QStringLiteral("prepare insert candidate"), q.lastError());
     }
@@ -340,6 +367,10 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
     q.bindValue(QStringLiteral(":av"), nonNullText(candidate.algorithmVersion));
     q.bindValue(QStringLiteral(":sc"), candidate.score);
     q.bindValue(QStringLiteral(":cf"), candidate.confidence);
+    q.bindValue(QStringLiteral(":diff"), clampedDifficulty(candidate));
+    q.bindValue(QStringLiteral(":mins"), clampedMinutes(candidate));
+    q.bindValue(QStringLiteral(":imp"), clampedImportance(candidate));
+    q.bindValue(QStringLiteral(":co"), nonNullText(candidate.contentOrigin));
     q.bindValue(QStringLiteral(":ts"), now);
     if (!q.exec())
         return sqlError(QStringLiteral("insert candidate"), q.lastError());
@@ -530,6 +561,7 @@ void fillNode(const QSqlQuery &q, domain::KnowledgeNode *node)
     node->updatedAt = q.value(QStringLiteral("updated_at")).toString();
     node->reviewedAt = q.value(QStringLiteral("reviewed_at")).toString();
     node->reviewedBy = q.value(QStringLiteral("reviewed_by")).toString();
+    node->contentOrigin = q.value(QStringLiteral("content_origin")).toString();
 }
 
 QVariant parentValue(qint64 parentId)

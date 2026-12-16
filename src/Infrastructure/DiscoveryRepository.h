@@ -63,6 +63,8 @@ public:
     /// status='pending'、retry_count+1、记录 last_error；不存在 → NotFound。
     AppError recordNodeRetry(qint64 id, const QString &lastError);
     AppError countNodesByStatus(qint64 taskId, domain::DiscoveryNodeStatus status, int *out);
+    /// E11-E：回填节点对应的知识点 id（knowledgeId<=0 → NULL）；不存在 → NotFound。
+    AppError setNodeKnowledgeId(qint64 nodeId, qint64 knowledgeId);
 
     // ---- 查询日志（discovery_queries）----
 

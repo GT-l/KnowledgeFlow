@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 20);
+    QCOMPARE(db.schemaVersion(), 21);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -422,6 +422,8 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN source_type"),
                  QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN weight"),
                  QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN algorithm"),
+                 QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN origin_type"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN content_origin"),
                  QStringLiteral("PRAGMA user_version = 1")})
         {
             QVERIFY2(q.exec(statement), qPrintable(statement));
@@ -431,7 +433,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 20);
+    QCOMPARE(upgraded.schemaVersion(), 21);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -589,6 +591,8 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
                  QStringLiteral("ALTER TABLE study_plans DROP COLUMN allowed_weekdays"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN reviewed_by"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN reviewed_at"),
+                 QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN origin_type"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN content_origin"),
                  QStringLiteral("PRAGMA user_version = 4")})
         {
             QVERIFY2(q.exec(statement), qPrintable(statement));
@@ -598,7 +602,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 20);
+    QCOMPARE(upgraded.schemaVersion(), 21);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留

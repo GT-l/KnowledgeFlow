@@ -63,7 +63,7 @@ void TestExam::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-exam-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/exam-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 20);
+    QCOMPARE(m_db->schemaVersion(), 21);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
 }
 

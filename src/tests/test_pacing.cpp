@@ -96,7 +96,7 @@ void TestPacing::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-pacing-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/pacing-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 20);
+    QCOMPARE(m_db->schemaVersion(), 21);
     m_service = std::make_unique<application::PacingService>(*m_db);
     m_today = QDate(2026, 12, 15);
 }

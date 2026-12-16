@@ -133,6 +133,8 @@ struct CandidateEvidence
     int evidenceEnd = -1;
     double weight = 0.0;
     QString relationType = QStringLiteral("evidence");
+    /// E11-F（v21）：来源类型：source_quote / system_summary / model_generated / unverified。
+    QString originType = QStringLiteral("source_quote");
 };
 
 /**
@@ -152,6 +154,11 @@ struct KnowledgeCandidate
     QStringList keywords;
     QList<CandidateEvidence> evidence;
     qint64 parentId = 0;       ///< 父知识点 id（0 = 根节点）；E10 条目结构展开用
+    // E11-F（v21）：内容来源与规则估计指标（默认值保持旧行为）。
+    QString contentOrigin;     ///< ''=未知 / system_summary / model_generated / unverified
+    int difficulty = 2;        ///< 1–5
+    int importance = 2;        ///< 1–3
+    int estimatedMinutes = 20; ///< 1–1440
 };
 
 /**

@@ -62,7 +62,7 @@ void TestReport::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-report-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/report-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 20);
+    QCOMPARE(m_db->schemaVersion(), 21);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_today = QDate(2026, 12, 15);
 }

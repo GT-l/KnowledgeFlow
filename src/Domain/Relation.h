@@ -29,7 +29,12 @@ enum class RelationType
     Contains,
     Similar,
     Contrast,
-    AppliesTo
+    AppliesTo,
+    // E11-F：发现/知识分类关系扩展（追加在末尾，不改变既有枚举数值/字符串）。
+    IsA,
+    Implements,
+    Uses,
+    Extends
 };
 
 inline QString relationTypeToString(RelationType type)
@@ -42,6 +47,10 @@ inline QString relationTypeToString(RelationType type)
     case RelationType::Similar:      return QStringLiteral("similar");
     case RelationType::Contrast:     return QStringLiteral("contrast");
     case RelationType::AppliesTo:    return QStringLiteral("applies_to");
+    case RelationType::IsA:          return QStringLiteral("is_a");
+    case RelationType::Implements:   return QStringLiteral("implements");
+    case RelationType::Uses:         return QStringLiteral("uses");
+    case RelationType::Extends:      return QStringLiteral("extends");
     }
     return QString();
 }
@@ -53,6 +62,14 @@ inline RelationType relationTypeFromString(const QString &text)
     if (text == QStringLiteral("similar"))   return RelationType::Similar;
     if (text == QStringLiteral("contrast"))  return RelationType::Contrast;
     if (text == QStringLiteral("applies_to")) return RelationType::AppliesTo;
+    // E11-F：新增关系值与旧别名（别名映射到既有类型，不迁移旧行）。
+    if (text == QStringLiteral("is_a")) return RelationType::IsA;
+    if (text == QStringLiteral("implements")) return RelationType::Implements;
+    if (text == QStringLiteral("uses")) return RelationType::Uses;
+    if (text == QStringLiteral("extends")) return RelationType::Extends;
+    if (text == QStringLiteral("related_to")) return RelationType::Similar;
+    if (text == QStringLiteral("contrasts_with")) return RelationType::Contrast;
+    if (text == QStringLiteral("application_of")) return RelationType::AppliesTo;
     return RelationType::Prerequisite;
 }
 
@@ -66,6 +83,10 @@ inline QString relationTypeLabel(RelationType type)
     case RelationType::Similar:      return QStringLiteral("相似");
     case RelationType::Contrast:     return QStringLiteral("对比");
     case RelationType::AppliesTo:    return QStringLiteral("应用");
+    case RelationType::IsA:          return QStringLiteral("是一种");
+    case RelationType::Implements:   return QStringLiteral("实现");
+    case RelationType::Uses:         return QStringLiteral("使用");
+    case RelationType::Extends:      return QStringLiteral("扩展");
     }
     return QString();
 }

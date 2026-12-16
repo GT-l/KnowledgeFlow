@@ -284,6 +284,8 @@ add_library(kf_core STATIC
     src/Infrastructure/DomainProfileStore.cpp
     src/Infrastructure/NullSemanticEnhancer.h
     src/Infrastructure/NullSemanticEnhancer.cpp
+    src/Infrastructure/OpenAiCompatibleEnhancer.h
+    src/Infrastructure/OpenAiCompatibleEnhancer.cpp
     resources/kf_resources.qrc
     src/Infrastructure/PlanRepository.h
     src/Infrastructure/PlanRepository.cpp
@@ -498,6 +500,16 @@ add_executable(kf_discovery_coverage_tests
 target_link_libraries(kf_discovery_coverage_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_discovery_coverage COMMAND kf_discovery_coverage_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_llm_tests：E11-H 可选 LLM 增强与无 AI 降级（本地 fixture）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_llm_tests
+    src/tests/test_discovery_llm.cpp
+)
+target_link_libraries(kf_discovery_llm_tests PRIVATE kf_core Qt6::Test Qt6::Sql Qt6::Network)
+
+add_test(NAME kf_discovery_llm COMMAND kf_discovery_llm_tests)
 
 # ---------------------------------------------------------------
 # kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）

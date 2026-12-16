@@ -1,0 +1,944 @@
+#include "Infrastructure/OpenAiCompatibleEnhancer.h"
+
+#include <QEventLoop>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QRegularExpression>
+#include <QSet>
+#include <QThread>
+#include <QTimer>
+#include <QUrl>
+
+#include <cmath>
+#include <utility>
+
+#include "Domain/Relation.h"
+#include "Infrastructure/NullSemanticEnhancer.h"
+
+namespace kf
+{
+namespace infra
+{
+
+using domain::AppError;
+using domain::DiscoveryDimension;
+using domain::ErrorCode;
+using domain::ExpandedKeyword;
+using domain::KeywordRelationKind;
+using domain::KeywordSource;
+using domain::KeywordValidationStatus;
+using domain::LlmConfig;
+using domain::SemanticNodeRef;
+using domain::SemanticRelationSuggestion;
+using domain::TopicProfile;
+
+namespace
+{
+
+AppError llmUnavailable(const QString &message)
+{
+    return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 增强不可用：%1").arg(message));
+}
+
+bool envTruthy(const QByteArray &raw)
+{
+    const QString v = QString::fromLatin1(raw).trimmed().toLower();
+    return v == QStringLiteral("1") || v == QStringLiteral("true") || v == QStringLiteral("yes")
+           || v == QStringLiteral("on");
+}
+
+QString envString(const char *name)
+{
+    return QString::fromUtf8(qgetenv(name)).trimmed();
+}
+
+int envInt(const char *name, int defaultValue, int minimum, int maximum)
+{
+    const QString raw = envString(name);
+    if (raw.isEmpty())
+        return defaultValue;
+    bool ok = false;
+    const int v = raw.toInt(&ok);
+    if (!ok)
+        return defaultValue;
+    return qBound(minimum, v, maximum);
+}
+
+QString stripThinkAndFence(const QString &raw)
+{
+    QString s = raw;
+    static const QRegularExpression thinkBlock(QStringLiteral("<think>[\\s\\S]*?</think>"),
+                                               QRegularExpression::CaseInsensitiveOption);
+    s.remove(thinkBlock);
+    // 模型可能只输出关闭标签前的推理内容：取最后一个 </think> 之后的部分。
+    const int closeIdx = s.lastIndexOf(QStringLiteral("</think>"), -1, Qt::CaseInsensitive);
+    if (closeIdx >= 0)
+        s = s.mid(closeIdx + 8);
+    static const QRegularExpression openTag(QStringLiteral("<think>"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    s.remove(openTag);
+    s = s.trimmed();
+
+    static const QRegularExpression fenceStart(
+        QStringLiteral("^```[a-zA-Z0-9_-]*\\s*\\n?"));
+    s.remove(fenceStart);
+    if (s.endsWith(QStringLiteral("```")))
+        s.chop(3);
+    return s.trimmed();
+}
+
+bool parseJsonObjectTolerant(const QString &content, QJsonObject *outObject)
+{
+    if (outObject)
+        *outObject = QJsonObject();
+    const QString cleaned = stripThinkAndFence(content);
+    if (cleaned.isEmpty())
+        return false;
+    QJsonParseError err;
+    QJsonDocument doc = QJsonDocument::fromJson(cleaned.toUtf8(), &err);
+    if (err.error == QJsonParseError::NoError && doc.isObject())
+    {
+        if (outObject)
+            *outObject = doc.object();
+        return true;
+    }
+    // 容错：截取首尾花括号之间的 JSON（模型偶尔附加前缀/后缀说明）。
+    const int first = cleaned.indexOf(QLatin1Char('{'));
+    const int last = cleaned.lastIndexOf(QLatin1Char('}'));
+    if (first >= 0 && last > first)
+    {
+        const QByteArray slice = cleaned.mid(first, last - first + 1).toUtf8();
+        QJsonDocument sliceDoc = QJsonDocument::fromJson(slice, &err);
+        if (err.error == QJsonParseError::NoError && sliceDoc.isObject())
+        {
+            if (outObject)
+                *outObject = sliceDoc.object();
+            return true;
+        }
+    }
+    return false;
+}
+
+QStringList extractUrls(const QString &text)
+{
+    static const QRegularExpression re(QStringLiteral("https?://[^\\s\\\"'<>)\\]]+"),
+                                       QRegularExpression::CaseInsensitiveOption);
+    QStringList urls;
+    QRegularExpressionMatchIterator it = re.globalMatch(text);
+    while (it.hasNext())
+        urls.append(it.next().captured(0));
+    return urls;
+}
+
+/// 禁止输出输入证据中不存在的 URL（allowedLower 为空表示任何 URL 都不允许）。
+bool hasForbiddenUrl(const QString &text, const QStringList &allowedLower)
+{
+    const QStringList urls = extractUrls(text);
+    if (urls.isEmpty())
+        return false;
+    QString joined = allowedLower.join(QLatin1Char('\n'));
+    for (QString url : urls)
+    {
+        // 去掉句末标点（如中文句号/逗号/右括号），避免把标点算进 URL 比对。
+        while (!url.isEmpty())
+        {
+            const QChar c = url.at(url.size() - 1);
+            if (c == QLatin1Char('.') || c == QLatin1Char(',') || c == QLatin1Char(';')
+                || c == QLatin1Char(':') || c == QLatin1Char('!') || c == QLatin1Char('?')
+                || c == QLatin1Char(')') || c == QLatin1Char(']') || c == QLatin1Char('}')
+                || c == QChar(0x3002) || c == QChar(0xFF0C) || c == QChar(0xFF1B)
+                || c == QChar(0xFF1A) || c == QChar(0xFF01) || c == QChar(0xFF1F)
+                || c == QChar(0x3001))
+                url.chop(1);
+            else
+                break;
+        }
+        if (!url.isEmpty() && !joined.contains(url.toLower()))
+            return true;
+    }
+    return false;
+}
+
+QStringList boundedStringList(const QJsonObject &obj, const QString &key, int maxItems,
+                              int maxLength)
+{
+    QStringList result;
+    const QJsonArray arr = obj.value(key).toArray();
+    for (const QJsonValue &v : arr)
+    {
+        if (!v.isString())
+            continue;
+        const QString s = v.toString().trimmed();
+        if (s.isEmpty() || s.size() > maxLength * 4)
+            continue;
+        if (!result.contains(s))
+            result.append(s.left(maxLength));
+        if (result.size() >= maxItems)
+            break;
+    }
+    return result;
+}
+
+bool anyStringFieldHasForbiddenUrl(const QJsonObject &obj, const QStringList &allowedLower)
+{
+    for (auto it = obj.begin(); it != obj.end(); ++it)
+    {
+        if (it.value().isString())
+        {
+            if (hasForbiddenUrl(it.value().toString(), allowedLower))
+                return true;
+        }
+        else if (it.value().isArray())
+        {
+            const QJsonArray arr = it.value().toArray();
+            for (const QJsonValue &v : arr)
+            {
+                if (v.isString() && hasForbiddenUrl(v.toString(), allowedLower))
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+struct HttpResult
+{
+    bool completed = false;
+    int status = 0;
+    QByteArray body;
+    QString failure; // 网络/超时等非 HTTP 错误说明（不含密钥）
+    qint64 errorCode = 0; // OpenAI 兼容 error.code（如 1302/1305 限流）
+};
+
+HttpResult postJson(const QUrl &url, const QByteArray &payload,
+                    const QHash<QString, QString> &headers, int timeoutMs)
+{
+    HttpResult result;
+    QNetworkAccessManager manager;
+    QNetworkRequest request(url);
+    for (auto it = headers.constBegin(); it != headers.constEnd(); ++it)
+        request.setRawHeader(it.key().toLatin1(), it.value().toUtf8());
+    request.setRawHeader("Accept", "application/json");
+
+    QNetworkReply *reply = manager.post(request, payload);
+    QEventLoop loop;
+    QTimer timeoutTimer;
+    timeoutTimer.setSingleShot(true);
+    bool timedOut = false;
+    bool tooLarge = false;
+    QByteArray body;
+    qint64 received = 0;
+    const qint64 maxBytes = 2 * 1024 * 1024;
+
+    QObject::connect(&timeoutTimer, &QTimer::timeout, &loop, [&]() {
+        timedOut = true;
+        reply->abort();
+    });
+    QObject::connect(reply, &QNetworkReply::readyRead, &loop, [&]() {
+        if (tooLarge)
+            return;
+        const QByteArray chunk = reply->readAll();
+        received += chunk.size();
+        body.append(chunk);
+        if (received > maxBytes)
+        {
+            tooLarge = true;
+            reply->abort();
+        }
+    });
+    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    timeoutTimer.start(qBound(10, timeoutMs, 120000));
+    loop.exec();
+    timeoutTimer.stop();
+
+    if (!tooLarge)
+    {
+        const QByteArray trailing = reply->readAll();
+        received += trailing.size();
+        body.append(trailing);
+    }
+    result.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    result.body = body;
+    const QNetworkReply::NetworkError netError = reply->error();
+    reply->deleteLater();
+
+    if (tooLarge)
+    {
+        result.failure = QStringLiteral("响应超过 %1 字节").arg(maxBytes);
+        return result;
+    }
+    if (timedOut)
+    {
+        result.failure = QStringLiteral("请求超时（%1 ms）").arg(timeoutMs);
+        return result;
+    }
+    if (result.status >= 400)
+    {
+        result.completed = true;
+        const QJsonDocument doc = QJsonDocument::fromJson(result.body);
+        if (doc.isObject())
+        {
+            const QJsonObject errObj = doc.object().value(QStringLiteral("error")).toObject();
+            const QJsonValue codeVal = errObj.value(QStringLiteral("code"));
+            if (codeVal.isDouble())
+                result.errorCode = static_cast<qint64>(codeVal.toDouble());
+            else if (codeVal.isString())
+                result.errorCode = codeVal.toString().toLongLong();
+            if (result.errorCode == 0)
+            {
+                const QJsonValue rootCode = doc.object().value(QStringLiteral("code"));
+                if (rootCode.isDouble())
+                    result.errorCode = static_cast<qint64>(rootCode.toDouble());
+                else if (rootCode.isString())
+                    result.errorCode = rootCode.toString().toLongLong();
+            }
+        }
+        return result;
+    }
+    if (netError != QNetworkReply::NoError || result.status <= 0)
+    {
+        result.failure = QStringLiteral("网络错误（%1）").arg(static_cast<int>(netError));
+        return result;
+    }
+    result.completed = true;
+    return result;
+}
+
+bool isRateLimit(const HttpResult &r)
+{
+    return r.status == 429 || r.errorCode == 1302 || r.errorCode == 1305;
+}
+
+} // namespace
+
+LlmConfig OpenAiCompatibleEnhancer::configFromEnvironment(QString *apiKeyOut, QString *noteOut)
+{
+    if (apiKeyOut)
+        apiKeyOut->clear();
+    if (noteOut)
+        noteOut->clear();
+
+    LlmConfig config;
+    config.enabled = enabledInEnvironment();
+    config.baseUrl = envString("KF_LLM_BASE_URL");
+    config.model = envString("KF_LLM_MODEL");
+    config.fallbackModel = envString("KF_LLM_FALLBACK_MODEL");
+    config.timeoutMs = envInt("KF_LLM_TIMEOUT_MS", 20000, 50, 120000);
+    config.maxRetries = envInt("KF_LLM_MAX_RETRIES", 2, 0, 5);
+    const QString apiKey = envString("KF_LLM_API_KEY");
+    if (apiKeyOut)
+        *apiKeyOut = apiKey;
+
+    if (noteOut)
+    {
+        if (!config.enabled)
+            *noteOut = QStringLiteral("LLM 未启用（默认关闭，使用规则算法）");
+        else if (apiKey.isEmpty() || config.baseUrl.isEmpty() || config.model.isEmpty())
+            *noteOut = QStringLiteral("LLM 配置不完整（缺少 API Key / Base URL / 模型），使用规则算法");
+        else
+            noteOut->clear();
+    }
+    return config;
+}
+
+bool OpenAiCompatibleEnhancer::enabledInEnvironment()
+{
+    return envTruthy(qgetenv("KF_LLM_ENABLED"));
+}
+
+OpenAiCompatibleEnhancer OpenAiCompatibleEnhancer::fromEnvironment()
+{
+    QString apiKey;
+    const LlmConfig config = configFromEnvironment(&apiKey, nullptr);
+    return OpenAiCompatibleEnhancer(config, apiKey);
+}
+
+OpenAiCompatibleEnhancer::OpenAiCompatibleEnhancer(LlmConfig config, QString apiKey)
+    : m_config(std::move(config))
+    , m_apiKey(std::move(apiKey))
+{
+}
+
+bool OpenAiCompatibleEnhancer::available() const
+{
+    if (!m_config.enabled)
+        return false;
+    if (m_apiKey.trimmed().isEmpty() || m_config.baseUrl.trimmed().isEmpty()
+        || m_config.model.trimmed().isEmpty())
+    {
+        return false;
+    }
+    const QUrl url(m_config.baseUrl.trimmed());
+    return url.isValid()
+           && (url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https"))
+           && !url.host().isEmpty();
+}
+
+QString OpenAiCompatibleEnhancer::name() const
+{
+    return QStringLiteral("openai-compatible");
+}
+
+AppError OpenAiCompatibleEnhancer::chatJson(const QString &systemPrompt,
+                                            const QString &userPrompt,
+                                            QJsonObject *outObject) const
+{
+    if (outObject)
+        *outObject = QJsonObject();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+
+    QString base = m_config.baseUrl.trimmed();
+    while (base.endsWith(QLatin1Char('/')))
+        base.chop(1);
+    const QUrl url(base + QStringLiteral("/chat/completions"));
+    if (!url.isValid())
+        return llmUnavailable(QStringLiteral("Base URL 无效"));
+
+    QHash<QString, QString> headers;
+    headers.insert(QStringLiteral("Content-Type"), QStringLiteral("application/json"));
+    if (!m_apiKey.trimmed().isEmpty())
+        headers.insert(QStringLiteral("Authorization"), QStringLiteral("Bearer %1").arg(m_apiKey));
+
+    QStringList models;
+    models.append(m_config.model.trimmed());
+    const QString fallback = m_config.fallbackModel.trimmed();
+    if (!fallback.isEmpty() && fallback != models.first())
+        models.append(fallback);
+
+    const int maxRetries = qBound(0, m_config.maxRetries, 5);
+    const int timeoutMs = qBound(50, m_config.timeoutMs, 120000);
+    AppError lastError = llmUnavailable(QStringLiteral("未获取到有效响应"));
+
+    for (const QString &model : models)
+    {
+        QJsonObject payload;
+        payload.insert(QStringLiteral("model"), model);
+        payload.insert(QStringLiteral("temperature"), 0.2);
+        payload.insert(QStringLiteral("stream"), false);
+        QJsonArray messages;
+        QJsonObject sysMsg;
+        sysMsg.insert(QStringLiteral("role"), QStringLiteral("system"));
+        sysMsg.insert(QStringLiteral("content"), systemPrompt);
+        messages.append(sysMsg);
+        QJsonObject userMsg;
+        userMsg.insert(QStringLiteral("role"), QStringLiteral("user"));
+        userMsg.insert(QStringLiteral("content"), userPrompt);
+        messages.append(userMsg);
+        payload.insert(QStringLiteral("messages"), messages);
+        QJsonObject responseFormat;
+        responseFormat.insert(QStringLiteral("type"), QStringLiteral("json_object"));
+        payload.insert(QStringLiteral("response_format"), responseFormat);
+        const QByteArray payloadBytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+
+        for (int attempt = 0; attempt <= maxRetries; ++attempt)
+        {
+            const HttpResult result = postJson(url, payloadBytes, headers, timeoutMs);
+            if (result.completed && result.status >= 200 && result.status < 300)
+            {
+                const QJsonDocument doc = QJsonDocument::fromJson(result.body);
+                if (!doc.isObject())
+                {
+                    lastError = llmUnavailable(QStringLiteral("响应不是 JSON 对象"));
+                    break;
+                }
+                const QJsonArray choices =
+                    doc.object().value(QStringLiteral("choices")).toArray();
+                if (choices.isEmpty())
+                {
+                    lastError = llmUnavailable(QStringLiteral("响应缺少 choices"));
+                    break;
+                }
+                const QJsonObject message =
+                    choices.at(0).toObject().value(QStringLiteral("message")).toObject();
+                const QString content = message.value(QStringLiteral("content")).toString();
+                if (content.trimmed().isEmpty())
+                {
+                    lastError = llmUnavailable(QStringLiteral("模型返回空内容"));
+                    break;
+                }
+                QJsonObject parsed;
+                if (!parseJsonObjectTolerant(content, &parsed))
+                {
+                    lastError = llmUnavailable(QStringLiteral("模型返回内容不是有效 JSON"));
+                    break;
+                }
+                if (outObject)
+                    *outObject = parsed;
+                return AppError::ok();
+            }
+
+            if (result.completed && result.status >= 400)
+            {
+                if (isRateLimit(result))
+                {
+                    lastError = llmUnavailable(
+                        QStringLiteral("请求被限流（HTTP %1%2）")
+                            .arg(result.status)
+                            .arg(result.errorCode > 0
+                                     ? QStringLiteral("，错误码 %1").arg(result.errorCode)
+                                     : QString()));
+                    if (attempt < maxRetries)
+                    {
+                        QThread::msleep(static_cast<unsigned long>(30 * (attempt + 1)));
+                        continue;
+                    }
+                    break;
+                }
+                if (result.status >= 500)
+                {
+                    lastError = llmUnavailable(
+                        QStringLiteral("服务端错误（HTTP %1）").arg(result.status));
+                    if (attempt < maxRetries)
+                    {
+                        QThread::msleep(static_cast<unsigned long>(30 * (attempt + 1)));
+                        continue;
+                    }
+                    break;
+                }
+                lastError = llmUnavailable(
+                    QStringLiteral("请求被拒绝（HTTP %1）").arg(result.status));
+                break;
+            }
+
+            lastError = llmUnavailable(result.failure.isEmpty() ? QStringLiteral("网络错误")
+                                                                : result.failure);
+            if (attempt < maxRetries)
+            {
+                QThread::msleep(static_cast<unsigned long>(30 * (attempt + 1)));
+                continue;
+            }
+            break;
+        }
+    }
+    return lastError;
+}
+
+AppError OpenAiCompatibleEnhancer::enhanceTopic(const QString &topic,
+                                                const QStringList &sourceCategories,
+                                                TopicProfile *out) const
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("topic profile output is null"));
+    *out = TopicProfile();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+
+    const QString systemPrompt = QStringLiteral(
+        "你是学习知识发现系统的语义增强器。只输出一个 JSON 对象，不要输出解释、Markdown 或 URL，"
+        "不要编造来源或证据。字段：primaryDomain(string)、direction(string)、specificField(string)、"
+        "knowledgeTypes(string[])、relatedFields(string[])、synonyms(string[])、englishNames(string[])、"
+        "abbreviations(string[])、broader(string[])、narrower(string[])、adjacent(string[])、"
+        "basics(string[])、advanced(string[])、practical(string[])、confusable(string[])、"
+        "confidence(0-1)。");
+    QJsonObject req;
+    req.insert(QStringLiteral("topic"), topic);
+    QJsonArray cats;
+    for (const QString &c : sourceCategories)
+        cats.append(c);
+    req.insert(QStringLiteral("sourceCategories"), cats);
+    const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
+
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj);
+    if (!err.isOk())
+        return err;
+
+    const QStringList knownKeys = {
+        QStringLiteral("primaryDomain"), QStringLiteral("direction"), QStringLiteral("specificField"),
+        QStringLiteral("knowledgeTypes"), QStringLiteral("relatedFields"), QStringLiteral("synonyms"),
+        QStringLiteral("englishNames"), QStringLiteral("abbreviations"), QStringLiteral("broader"),
+        QStringLiteral("narrower"), QStringLiteral("adjacent"), QStringLiteral("basics"),
+        QStringLiteral("advanced"), QStringLiteral("practical"), QStringLiteral("confusable")};
+    bool anyKnown = false;
+    for (const QString &key : knownKeys)
+    {
+        if (obj.contains(key))
+        {
+            anyKnown = true;
+            break;
+        }
+    }
+    if (!anyKnown)
+        return llmUnavailable(QStringLiteral("返回缺少主题画像字段"));
+    if (anyStringFieldHasForbiddenUrl(obj, QStringList()))
+        return llmUnavailable(QStringLiteral("输出包含未提供的 URL，已拒绝"));
+
+    TopicProfile profile;
+    profile.topic = topic;
+    profile.primaryDomain = obj.value(QStringLiteral("primaryDomain")).toString().trimmed();
+    profile.direction = obj.value(QStringLiteral("direction")).toString().trimmed();
+    profile.specificField = obj.value(QStringLiteral("specificField")).toString().trimmed();
+    profile.knowledgeTypes =
+        boundedStringList(obj, QStringLiteral("knowledgeTypes"), 20, 80);
+    profile.relatedFields =
+        boundedStringList(obj, QStringLiteral("relatedFields"), 20, 80);
+    profile.synonyms = boundedStringList(obj, QStringLiteral("synonyms"), 20, 80);
+    profile.englishNames = boundedStringList(obj, QStringLiteral("englishNames"), 20, 80);
+    profile.abbreviations = boundedStringList(obj, QStringLiteral("abbreviations"), 20, 40);
+    profile.broader = boundedStringList(obj, QStringLiteral("broader"), 20, 80);
+    profile.narrower = boundedStringList(obj, QStringLiteral("narrower"), 20, 80);
+    profile.adjacent = boundedStringList(obj, QStringLiteral("adjacent"), 20, 80);
+    profile.basics = boundedStringList(obj, QStringLiteral("basics"), 20, 80);
+    profile.advanced = boundedStringList(obj, QStringLiteral("advanced"), 20, 80);
+    profile.practical = boundedStringList(obj, QStringLiteral("practical"), 20, 80);
+    profile.confusable = boundedStringList(obj, QStringLiteral("confusable"), 20, 80);
+    double confidence = obj.value(QStringLiteral("confidence")).toDouble(0.35);
+    if (!std::isfinite(confidence))
+        confidence = 0.35;
+    profile.confidence = qBound(0.0, confidence, 1.0);
+    profile.generatedBy = QStringLiteral("llm");
+    *out = profile;
+    return AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::suggestDimensions(const TopicProfile &profile,
+                                                     QList<DiscoveryDimension> *out) const
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("dimension output is null"));
+    out->clear();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+
+    const QString systemPrompt = QStringLiteral(
+        "你是学习知识发现系统的语义增强器。只输出一个 JSON 对象："
+        "{\"dimensions\":[{\"key\":\"英文小写标识\",\"name\":\"维度名\",\"description\":\"说明\","
+        "\"knowledgeType\":\"知识类型\",\"weight\":0.8,\"seedKeywords\":[\"示例词\"]}]}。"
+        "不要重复已有维度，不要输出 URL、来源或证据。");
+    QJsonObject req;
+    req.insert(QStringLiteral("topic"), profile.topic);
+    req.insert(QStringLiteral("primaryDomain"), profile.primaryDomain);
+    const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
+
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj);
+    if (!err.isOk())
+        return err;
+    if (!obj.value(QStringLiteral("dimensions")).isArray())
+        return llmUnavailable(QStringLiteral("返回缺少 dimensions 数组"));
+
+    QSet<QString> seen;
+    const QJsonArray arr = obj.value(QStringLiteral("dimensions")).toArray();
+    for (const QJsonValue &v : arr)
+    {
+        if (out->size() >= 10)
+            break;
+        const QJsonObject item = v.toObject();
+        const QString key = item.value(QStringLiteral("key")).toString().trimmed().simplified();
+        const QString name = item.value(QStringLiteral("name")).toString().trimmed().simplified();
+        if (key.isEmpty() || name.isEmpty())
+            continue;
+        if (anyStringFieldHasForbiddenUrl(item, QStringList()))
+            continue;
+        const QString lowerKey = key.toLower();
+        if (seen.contains(lowerKey))
+            continue;
+        seen.insert(lowerKey);
+
+        DiscoveryDimension dim;
+        dim.key = key.left(60);
+        dim.name = name.left(80);
+        dim.description = item.value(QStringLiteral("description")).toString().trimmed().left(300);
+        dim.knowledgeType = item.value(QStringLiteral("knowledgeType")).toString().trimmed();
+        if (dim.knowledgeType.isEmpty())
+            dim.knowledgeType = dim.name;
+        double weight = item.value(QStringLiteral("weight")).toDouble(0.8);
+        if (!std::isfinite(weight) || weight <= 0.0)
+            weight = 0.8;
+        dim.weight = qBound(0.0, weight, 1.0);
+        dim.seedKeywords =
+            boundedStringList(item, QStringLiteral("seedKeywords"), 12, 60);
+        dim.origin = QStringLiteral("llm");
+        dim.appliesToRoot = false;
+        out->append(dim);
+    }
+    return AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::suggestKeywords(const TopicProfile &profile,
+                                                   const QList<ExpandedKeyword> &existing,
+                                                   QList<ExpandedKeyword> *out) const
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("keyword output is null"));
+    out->clear();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+
+    const QString systemPrompt = QStringLiteral(
+        "你是学习知识发现系统的语义增强器。只输出一个 JSON 对象："
+        "{\"keywords\":[{\"keyword\":\"关键词\",\"dimension\":\"维度key\","
+        "\"relationToRoot\":\"synonym|broader|narrower|sibling|related|subtopic\","
+        "\"knowledgeType\":\"知识类型\",\"priority\":0.3,\"reason\":\"原因\",\"language\":\"zh\"}]}。"
+        "不要重复已有词，不要输出 URL、来源或证据。");
+    QJsonObject req;
+    req.insert(QStringLiteral("topic"), profile.topic);
+    req.insert(QStringLiteral("primaryDomain"), profile.primaryDomain);
+    QJsonArray existingArr;
+    for (int i = 0; i < existing.size() && i < 80; ++i)
+        existingArr.append(existing.at(i).keyword);
+    req.insert(QStringLiteral("existingKeywords"), existingArr);
+    const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
+
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj);
+    if (!err.isOk())
+        return err;
+    if (!obj.value(QStringLiteral("keywords")).isArray())
+        return llmUnavailable(QStringLiteral("返回缺少 keywords 数组"));
+
+    QSet<QString> seen;
+    for (const ExpandedKeyword &kw : existing)
+    {
+        if (!kw.keyword.trimmed().isEmpty())
+            seen.insert(kw.keyword.trimmed().toLower());
+        if (!kw.normalizedKey.trimmed().isEmpty())
+            seen.insert(kw.normalizedKey.trimmed().toLower());
+    }
+
+    const QJsonArray arr = obj.value(QStringLiteral("keywords")).toArray();
+    for (const QJsonValue &v : arr)
+    {
+        if (out->size() >= 30)
+            break;
+        const QJsonObject item = v.toObject();
+        const QString keyword = item.value(QStringLiteral("keyword")).toString().trimmed().simplified();
+        if (keyword.isEmpty())
+            continue;
+        if (anyStringFieldHasForbiddenUrl(item, QStringList()))
+            continue;
+        const QString lower = keyword.toLower();
+        if (seen.contains(lower))
+            continue;
+        seen.insert(lower);
+
+        ExpandedKeyword outKw;
+        outKw.keyword = keyword.left(80);
+        outKw.dimension = item.value(QStringLiteral("dimension")).toString().trimmed();
+        if (outKw.dimension.isEmpty())
+            outKw.dimension = QStringLiteral("llm");
+        outKw.knowledgeType = item.value(QStringLiteral("knowledgeType")).toString().trimmed();
+        if (outKw.knowledgeType.isEmpty())
+            outKw.knowledgeType = QStringLiteral("LLM 建议");
+        KeywordRelationKind relation = domain::keywordRelationKindFromString(
+            item.value(QStringLiteral("relationToRoot")).toString().trimmed());
+        if (relation == KeywordRelationKind::Root)
+            relation = KeywordRelationKind::Related;
+        outKw.relationToRoot = relation;
+        double priority = item.value(QStringLiteral("priority")).toDouble(0.3);
+        if (!std::isfinite(priority) || priority <= 0.0)
+            priority = 0.3;
+        outKw.priority = qBound(0.0, priority, 1.0);
+        outKw.reason = item.value(QStringLiteral("reason")).toString().trimmed().left(200);
+        if (outKw.reason.isEmpty())
+            outKw.reason = QStringLiteral("LLM 建议（未验证）");
+        outKw.language = item.value(QStringLiteral("language")).toString().trimmed();
+        if (outKw.language.isEmpty())
+            outKw.language = QStringLiteral("zh");
+        outKw.source = KeywordSource::Llm;
+        outKw.validationStatus = KeywordValidationStatus::Unverified;
+        out->append(outKw);
+    }
+    return AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::summarize(const QString &name,
+                                             const QStringList &evidenceTexts,
+                                             QString *summary) const
+{
+    if (!summary)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("summary output is null"));
+    summary->clear();
+    QStringList evidence;
+    for (const QString &e : evidenceTexts)
+    {
+        if (!e.trimmed().isEmpty())
+            evidence.append(e.trimmed().left(600));
+    }
+    if (evidence.isEmpty())
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("summarize requires at least one evidence text"));
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+
+    const QString systemPrompt = QStringLiteral(
+        "你是学习知识发现系统的摘要器。只能依据用户提供的证据文本总结，"
+        "不得编造来源、URL 或证据中没有的事实。只输出一个 JSON 对象：{\"summary\":\"...\"}。");
+    QJsonObject req;
+    req.insert(QStringLiteral("name"), name);
+    QJsonArray evArr;
+    for (int i = 0; i < evidence.size() && i < 10; ++i)
+        evArr.append(evidence.at(i));
+    req.insert(QStringLiteral("evidence"), evArr);
+    const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
+
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj);
+    if (!err.isOk())
+        return err;
+    const QString text = obj.value(QStringLiteral("summary")).toString().trimmed();
+    if (text.isEmpty())
+        return llmUnavailable(QStringLiteral("返回缺少 summary 字段"));
+
+    QStringList allowedLower;
+    for (const QString &e : evidence)
+        allowedLower.append(e.toLower());
+    if (hasForbiddenUrl(text, allowedLower))
+        return llmUnavailable(QStringLiteral("摘要包含未提供的 URL，已拒绝"));
+    *summary = text.left(800);
+    return AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::suggestRelations(
+    const QList<SemanticNodeRef> &nodes, QList<SemanticRelationSuggestion> *out) const
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("relation output is null"));
+    out->clear();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+
+    QHash<qint64, SemanticNodeRef> nodeMap;
+    QSet<qint64> allowedIds;
+    QStringList allowedUrlContext;
+    QJsonArray nodeArr;
+    for (const SemanticNodeRef &n : nodes)
+    {
+        if (n.knowledgeId <= 0 || n.name.trimmed().isEmpty())
+            continue;
+        nodeMap.insert(n.knowledgeId, n);
+        allowedIds.insert(n.knowledgeId);
+        QJsonObject item;
+        item.insert(QStringLiteral("id"), static_cast<qint64>(n.knowledgeId));
+        item.insert(QStringLiteral("name"), n.name.trimmed().left(120));
+        QJsonArray evArr;
+        int count = 0;
+        for (const QString &e : n.evidenceTexts)
+        {
+            if (e.trimmed().isEmpty())
+                continue;
+            allowedUrlContext.append(e.toLower());
+            if (count < 5)
+                evArr.append(e.trimmed().left(200));
+            ++count;
+        }
+        item.insert(QStringLiteral("evidence"), evArr);
+        nodeArr.append(item);
+    }
+    if (nodeMap.isEmpty())
+        return AppError::ok();
+
+    const QStringList typeNames = {
+        QStringLiteral("prerequisite"), QStringLiteral("follow_up"), QStringLiteral("contains"),
+        QStringLiteral("similar"), QStringLiteral("contrast"), QStringLiteral("applies_to"),
+        QStringLiteral("is_a"), QStringLiteral("implements"), QStringLiteral("uses"),
+        QStringLiteral("extends")};
+    const QString systemPrompt = QStringLiteral(
+        "你是学习知识发现系统的关系推理建议器。只能依据给定节点的名称与证据文本，"
+        "建议节点之间的关系（仅建议，不是事实）。from/to 必须使用给定节点 id，"
+        "sourceIds 必须引用给定节点 id，relationType 必须是以下之一：%1。"
+        "不得编造 URL、来源或证据中没有的内容。只输出 JSON 对象："
+        "{\"relations\":[{\"from\":1,\"to\":2,\"type\":\"is_a\",\"confidence\":0.7,"
+        "\"reason\":\"依据\",\"sourceIds\":[1]}]}。")
+                               .arg(typeNames.join(QStringLiteral("/")));
+    QJsonObject req;
+    req.insert(QStringLiteral("nodes"), nodeArr);
+    const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
+
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj);
+    if (!err.isOk())
+        return err;
+    if (!obj.value(QStringLiteral("relations")).isArray())
+        return llmUnavailable(QStringLiteral("返回缺少 relations 数组"));
+
+    QSet<QString> seen;
+    const QJsonArray arr = obj.value(QStringLiteral("relations")).toArray();
+    for (const QJsonValue &v : arr)
+    {
+        if (out->size() >= 100)
+            break;
+        if (!v.isObject())
+            continue;
+        const QJsonObject item = v.toObject();
+        qint64 fromId = item.value(QStringLiteral("from")).toVariant().toLongLong();
+        if (fromId == 0)
+            fromId = item.value(QStringLiteral("fromKnowledgeId")).toVariant().toLongLong();
+        qint64 toId = item.value(QStringLiteral("to")).toVariant().toLongLong();
+        if (toId == 0)
+            toId = item.value(QStringLiteral("toKnowledgeId")).toVariant().toLongLong();
+        if (fromId == toId || !nodeMap.contains(fromId) || !nodeMap.contains(toId))
+            continue;
+
+        const QString typeText = item.value(QStringLiteral("type")).toString().trimmed().toLower();
+        if (!typeNames.contains(typeText))
+            continue;
+
+        double confidence = item.value(QStringLiteral("confidence")).toDouble(0.0);
+        if (!std::isfinite(confidence))
+            continue;
+        confidence = qBound(0.0, confidence, 1.0);
+
+        const QString reason = item.value(QStringLiteral("reason")).toString().trimmed();
+        if (hasForbiddenUrl(reason, allowedUrlContext))
+            continue;
+
+        const QJsonArray sourceArr = item.value(QStringLiteral("sourceIds")).toArray();
+        if (sourceArr.isEmpty())
+            continue;
+        QStringList sourceIds;
+        bool sourcesValid = true;
+        for (const QJsonValue &sv : sourceArr)
+        {
+            const qint64 sid = sv.toVariant().toLongLong();
+            if (!allowedIds.contains(sid))
+            {
+                sourcesValid = false;
+                break;
+            }
+            sourceIds.append(QString::number(sid));
+        }
+        if (!sourcesValid || sourceIds.isEmpty())
+            continue;
+
+        const QString key = QStringLiteral("%1|%2|%3").arg(fromId).arg(toId).arg(typeText);
+        if (seen.contains(key))
+            continue;
+        seen.insert(key);
+
+        SemanticRelationSuggestion suggestion;
+        suggestion.fromKnowledgeId = fromId;
+        suggestion.toKnowledgeId = toId;
+        suggestion.relationType = typeText;
+        suggestion.confidence = confidence;
+        suggestion.reason = reason.left(200);
+        suggestion.sourceIds = sourceIds;
+        out->append(suggestion);
+    }
+    return AppError::ok();
+}
+
+std::unique_ptr<domain::ISemanticEnhancer> createSemanticEnhancerFromEnvironment(QString *noteOut)
+{
+    OpenAiCompatibleEnhancer enhancer = OpenAiCompatibleEnhancer::fromEnvironment();
+    if (enhancer.available())
+    {
+        if (noteOut)
+            noteOut->clear();
+        return std::make_unique<OpenAiCompatibleEnhancer>(std::move(enhancer));
+    }
+    QString note;
+    OpenAiCompatibleEnhancer::configFromEnvironment(nullptr, &note);
+    if (noteOut)
+        *noteOut = note;
+    return std::make_unique<NullSemanticEnhancer>();
+}
+
+} // namespace infra
+} // namespace kf

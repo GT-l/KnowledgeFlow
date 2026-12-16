@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -374,6 +375,307 @@ inline QString sourceTypeLabel(SourceType type)
     }
     return QStringLiteral("其他来源");
 }
+
+// ---- E11-B：主题理解、关键词扩展、查询规划值对象 ----
+
+/**
+ * @brief 扩展关键词与根主题的语义关系（E11-B）。
+ *
+ * 仅描述「扩展词相对根主题是什么关系」，**不是**知识树父子边：
+ * 树父子关系由 E11-E/F 的候选归并与树构建决定（相关链接/并列/易混淆概念
+ * 不得仅因出现在同一维度就挂成父子）。
+ */
+enum class KeywordRelationKind
+{
+    Root = 0,   ///< 根主题本身
+    Synonym,    ///< 同义词 / 别名 / 英文名 / 缩写
+    Broader,    ///< 上位概念（更宽泛）
+    Narrower,   ///< 下位概念（更具体）
+    Sibling,    ///< 并列 / 相邻概念
+    Related,    ///< 相关但非层级（含易混淆、来源关联术语）
+    Subtopic    ///< 主题的子专题（基础/进阶/实践/领域包示例词）
+};
+
+inline QString keywordRelationKindToString(KeywordRelationKind kind)
+{
+    switch (kind)
+    {
+    case KeywordRelationKind::Root:     return QStringLiteral("root");
+    case KeywordRelationKind::Synonym:  return QStringLiteral("synonym");
+    case KeywordRelationKind::Broader:  return QStringLiteral("broader");
+    case KeywordRelationKind::Narrower: return QStringLiteral("narrower");
+    case KeywordRelationKind::Sibling:  return QStringLiteral("sibling");
+    case KeywordRelationKind::Related:  return QStringLiteral("related");
+    case KeywordRelationKind::Subtopic: return QStringLiteral("subtopic");
+    }
+    return QStringLiteral("related");
+}
+
+inline KeywordRelationKind keywordRelationKindFromString(const QString &text)
+{
+    if (text == QStringLiteral("root"))     return KeywordRelationKind::Root;
+    if (text == QStringLiteral("synonym"))  return KeywordRelationKind::Synonym;
+    if (text == QStringLiteral("broader"))  return KeywordRelationKind::Broader;
+    if (text == QStringLiteral("narrower")) return KeywordRelationKind::Narrower;
+    if (text == QStringLiteral("sibling"))  return KeywordRelationKind::Sibling;
+    if (text == QStringLiteral("subtopic")) return KeywordRelationKind::Subtopic;
+    return KeywordRelationKind::Related;
+}
+
+inline QString keywordRelationKindLabel(KeywordRelationKind kind)
+{
+    switch (kind)
+    {
+    case KeywordRelationKind::Root:     return QStringLiteral("根主题");
+    case KeywordRelationKind::Synonym:  return QStringLiteral("同义");
+    case KeywordRelationKind::Broader:  return QStringLiteral("上位");
+    case KeywordRelationKind::Narrower: return QStringLiteral("下位");
+    case KeywordRelationKind::Sibling:  return QStringLiteral("并列");
+    case KeywordRelationKind::Related:  return QStringLiteral("相关");
+    case KeywordRelationKind::Subtopic: return QStringLiteral("子主题");
+    }
+    return QStringLiteral("相关");
+}
+
+/// 关键词验证状态：规则/领域包/来源/LLM 生成的词一律 unverified，只有用户输入可标 verified。
+enum class KeywordValidationStatus
+{
+    Unverified = 0,
+    Verified,
+    Failed
+};
+
+inline QString keywordValidationStatusToString(KeywordValidationStatus status)
+{
+    switch (status)
+    {
+    case KeywordValidationStatus::Unverified: return QStringLiteral("unverified");
+    case KeywordValidationStatus::Verified:   return QStringLiteral("verified");
+    case KeywordValidationStatus::Failed:     return QStringLiteral("failed");
+    }
+    return QStringLiteral("unverified");
+}
+
+inline KeywordValidationStatus keywordValidationStatusFromString(const QString &text)
+{
+    if (text == QStringLiteral("verified")) return KeywordValidationStatus::Verified;
+    if (text == QStringLiteral("failed"))   return KeywordValidationStatus::Failed;
+    return KeywordValidationStatus::Unverified;
+}
+
+inline QString keywordValidationStatusLabel(KeywordValidationStatus status)
+{
+    switch (status)
+    {
+    case KeywordValidationStatus::Unverified: return QStringLiteral("未验证");
+    case KeywordValidationStatus::Verified:   return QStringLiteral("已验证");
+    case KeywordValidationStatus::Failed:     return QStringLiteral("校验失败");
+    }
+    return QStringLiteral("未验证");
+}
+
+/// 关键词来源（可解释性与后续追溯；与价值判断无关）。
+enum class KeywordSource
+{
+    Template = 0,
+    DomainPack,
+    SourceStructure,
+    User,
+    Llm
+};
+
+inline QString keywordSourceToString(KeywordSource source)
+{
+    switch (source)
+    {
+    case KeywordSource::Template:        return QStringLiteral("template");
+    case KeywordSource::DomainPack:      return QStringLiteral("domain-pack");
+    case KeywordSource::SourceStructure: return QStringLiteral("source-structure");
+    case KeywordSource::User:            return QStringLiteral("user");
+    case KeywordSource::Llm:             return QStringLiteral("llm");
+    }
+    return QStringLiteral("template");
+}
+
+inline KeywordSource keywordSourceFromString(const QString &text)
+{
+    if (text == QStringLiteral("domain-pack"))      return KeywordSource::DomainPack;
+    if (text == QStringLiteral("source-structure")) return KeywordSource::SourceStructure;
+    if (text == QStringLiteral("user"))             return KeywordSource::User;
+    if (text == QStringLiteral("llm"))              return KeywordSource::Llm;
+    return KeywordSource::Template;
+}
+
+inline QString keywordSourceLabel(KeywordSource source)
+{
+    switch (source)
+    {
+    case KeywordSource::Template:        return QStringLiteral("通用模板");
+    case KeywordSource::DomainPack:      return QStringLiteral("领域包");
+    case KeywordSource::SourceStructure: return QStringLiteral("来源结构");
+    case KeywordSource::User:            return QStringLiteral("用户输入");
+    case KeywordSource::Llm:             return QStringLiteral("LLM 建议");
+    }
+    return QStringLiteral("通用模板");
+}
+
+/// 查询模板（数据驱动；支持 {topic} {topic_en} {keyword} {keyword_en} {dimension} 占位符）。
+struct QueryTemplate
+{
+    QString text;
+    QString language;      ///< "zh" / "en" / ""（空=按模板文本推断）
+    QString intent;        ///< definition / overview / mechanism / tutorial / comparison ...
+    double weight = 1.0;   ///< 同维度内模板排序权重
+};
+
+/// 发现维度（通用模板维度 / 领域包维度 / 来源结构派生维度 / LLM 建议维度）。
+struct DiscoveryDimension
+{
+    QString key;
+    QString name;
+    QString description;
+    QList<QueryTemplate> queryTemplates;
+    double weight = 1.0;
+    QString origin;        ///< generic / domain-pack / source-derived / llm
+    QString knowledgeType;
+    QStringList seedKeywords; ///< 领域包/来源/LLM 提供的示例词
+    bool appliesToRoot = true; ///< 是否参与根主题的通用维度查询（域内细分维度通常 false）
+};
+
+/// 领域包（数据驱动，来自 resources/discovery/domain_profiles.json 或用户覆盖文件）。
+struct DomainProfile
+{
+    QString id;
+    QString name;
+    QString primaryDomain;
+    QString direction;
+    QString specificField;
+    QStringList aliases;
+    QStringList knowledgeTypes;
+    QStringList relatedFields;
+    QStringList synonyms;
+    QStringList englishNames;
+    QStringList abbreviations;
+    QStringList broader;
+    QStringList narrower;
+    QStringList adjacent;
+    QStringList basics;
+    QStringList advanced;
+    QStringList practical;
+    QStringList confusable;
+    QList<DiscoveryDimension> dimensions;
+};
+
+/// 主题语义画像（规则+领域包+来源结构派生，可选 LLM 增强；无法推断的字段留空并标置信度）。
+struct TopicProfile
+{
+    QString topic;
+    QString primaryDomain;
+    QString direction;
+    QString specificField;
+    QStringList knowledgeTypes;
+    QStringList relatedFields;
+    QStringList synonyms;
+    QStringList englishNames;
+    QStringList abbreviations;
+    QStringList broader;
+    QStringList narrower;
+    QStringList adjacent;
+    QStringList basics;
+    QStringList advanced;
+    QStringList practical;
+    QStringList confusable;
+    QString generatedBy = QStringLiteral("rule-v1");       ///< rule-v1 / llm+rule-v1
+    QString algorithmVersion = QStringLiteral("e11-topic-v1");
+    double confidence = 0.0;                               ///< 0~1 估计
+    QString domainPackId;                                  ///< 命中的领域包 id；未匹配为空
+};
+
+/// 扩展关键词（每条都带完整元数据：来源/原因/优先级/关系/验证状态）。
+struct ExpandedKeyword
+{
+    QString keyword;
+    QString normalizedKey;
+    QString dimension;
+    QString knowledgeType;
+    KeywordSource source = KeywordSource::Template;
+    KeywordRelationKind relationToRoot = KeywordRelationKind::Related;
+    QString recommendedQuery;
+    double priority = 0.0;
+    QString reason;
+    KeywordValidationStatus validationStatus = KeywordValidationStatus::Unverified;
+    QString language;   ///< "zh" / "en"
+};
+
+/// E11-E/I 发现任务配置（快照可复现；E11-B 先用于查询规划预算）。
+struct DiscoveryConfig
+{
+    QString language;
+    int maxDepth = 3;
+    int maxNodes = 80;
+    int maxPages = 60;
+    int maxQueriesPerNode = 8;
+    int maxResultsPerQuery = 10;
+    int maxRuntimeSeconds = 300;
+    double minPriority = 0.0;
+    int staleRoundsToStop = 2;
+    int minNewNodesPerRound = 1;
+    QStringList providers;
+    bool useLlmEnhancement = false;
+};
+
+/// 来源结构线索（E11-C/E 从搜索结果/章节/内链/搜索建议中收集后传入，不访问网络）。
+struct SourceStructureHints
+{
+    QStringList categories;       ///< 来源分类/标签（如维基分类、StackExchange 标签）
+    QStringList sectionTitles;    ///< 来源目录/章节标题
+    QStringList relatedTerms;     ///< 来源内链/相关条目/摘要术语
+    QStringList suggestionTerms;  ///< 来源关键词建议
+};
+
+/// 主题理解请求。
+struct TopicUnderstandingRequest
+{
+    QString topic;
+    QString language;             ///< "zh" / "en" / ""（空=自动）
+    SourceStructureHints sourceHints;
+    bool llmEnhanced = false;     ///< 默认关闭；仅当注入的增强器 available() 时生效
+};
+
+/// 主题理解结果（可整体序列化快照用于断点恢复，E11-E 接入）。
+struct TopicUnderstandingResult
+{
+    TopicProfile profile;
+    QList<DiscoveryDimension> dimensions;
+    QList<ExpandedKeyword> keywords;
+    QStringList warnings;
+};
+
+/// 查询规划的目标来源描述（由上层从 ProviderRegistry 读取元数据/能力后传入，避免硬编码来源）。
+struct QueryProviderTarget
+{
+    QString providerId;
+    QString sourceType;
+    QStringList languages;     ///< 支持语言；空=未声明（接受任意语言）
+    bool keywordSearch = true; ///< 不支持关键词搜索的来源不分配查询
+    double credibility = 0.5;
+};
+
+/// 查询计划中的一条查询（对应 discovery_queries 的待执行项）。
+struct PlannedQuery
+{
+    QString keyword;
+    QString normalizedKeyword;
+    QString queryText;
+    QString normalizedQuery;
+    QString language;
+    QString dimension;
+    QString intent;
+    QString providerId;
+    QString sourceType;
+    QString reason;
+    double priority = 0.0;
+};
 
 // ---- 记录结构（字段与 v20 表列一一对应）----
 

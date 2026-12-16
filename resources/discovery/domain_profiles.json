@@ -1,0 +1,1204 @@
+{
+  "schema": "kf.discovery.domain-profiles",
+  "version": "1",
+  "generic": {
+    "dimensions": [
+      {
+        "key": "definition",
+        "name": "定义与基础",
+        "description": "概念定义、基本含义与总体概述",
+        "weight": 1.2,
+        "queryTemplates": [
+          { "text": "{keyword} 定义", "language": "zh", "intent": "definition" },
+          { "text": "{keyword} 是什么", "language": "zh", "intent": "definition" },
+          { "text": "{keyword} 概述", "language": "zh", "intent": "overview" },
+          { "text": "{keyword} definition", "language": "en", "intent": "definition" },
+          { "text": "{keyword} overview", "language": "en", "intent": "overview" }
+        ]
+      },
+      {
+        "key": "composition",
+        "name": "组成与结构",
+        "description": "组成部分、内部结构与层次关系",
+        "weight": 1.0,
+        "queryTemplates": [
+          { "text": "{keyword} 组成", "language": "zh", "intent": "composition" },
+          { "text": "{keyword} 结构", "language": "zh", "intent": "composition" },
+          { "text": "{keyword} components", "language": "en", "intent": "composition" },
+          { "text": "{keyword} architecture", "language": "en", "intent": "composition" }
+        ]
+      },
+      {
+        "key": "classification",
+        "name": "分类与类型",
+        "description": "主要类别、类型划分与分类依据",
+        "weight": 1.0,
+        "queryTemplates": [
+          { "text": "{keyword} 分类", "language": "zh", "intent": "classification" },
+          { "text": "{keyword} 有哪些类型", "language": "zh", "intent": "classification" },
+          { "text": "{keyword} types", "language": "en", "intent": "classification" },
+          { "text": "{keyword} classification", "language": "en", "intent": "classification" }
+        ]
+      },
+      {
+        "key": "mechanism",
+        "name": "原理与机制",
+        "description": "工作原理、运行机制与内部过程",
+        "weight": 1.15,
+        "queryTemplates": [
+          { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+          { "text": "{keyword} 工作机制", "language": "zh", "intent": "mechanism" },
+          { "text": "{keyword} principle", "language": "en", "intent": "mechanism" },
+          { "text": "{keyword} how it works", "language": "en", "intent": "mechanism" }
+        ]
+      },
+      {
+        "key": "process",
+        "name": "操作与流程",
+        "description": "操作步骤、使用流程与执行过程",
+        "weight": 0.95,
+        "queryTemplates": [
+          { "text": "{keyword} 流程", "language": "zh", "intent": "process" },
+          { "text": "{keyword} 操作步骤", "language": "zh", "intent": "process" },
+          { "text": "{keyword} workflow", "language": "en", "intent": "process" },
+          { "text": "{keyword} tutorial", "language": "en", "intent": "tutorial" }
+        ]
+      },
+      {
+        "key": "tools",
+        "name": "工具与环境",
+        "description": "常用工具、开发环境与配置方式",
+        "weight": 0.9,
+        "queryTemplates": [
+          { "text": "{keyword} 工具", "language": "zh", "intent": "tools" },
+          { "text": "{keyword} 环境搭建", "language": "zh", "intent": "tutorial" },
+          { "text": "{keyword} tools", "language": "en", "intent": "tools" },
+          { "text": "{keyword} setup", "language": "en", "intent": "tutorial" }
+        ]
+      },
+      {
+        "key": "standards",
+        "name": "标准与规范",
+        "description": "标准、规范、接口约定与最佳实践约束",
+        "weight": 0.85,
+        "queryTemplates": [
+          { "text": "{keyword} 标准", "language": "zh", "intent": "specification" },
+          { "text": "{keyword} 规范", "language": "zh", "intent": "specification" },
+          { "text": "{keyword} specification", "language": "en", "intent": "specification" },
+          { "text": "{keyword} standard", "language": "en", "intent": "specification" }
+        ]
+      },
+      {
+        "key": "advanced",
+        "name": "进阶专题",
+        "description": "高级用法、深入专题与底层机制",
+        "weight": 0.9,
+        "queryTemplates": [
+          { "text": "{keyword} 进阶", "language": "zh", "intent": "advanced" },
+          { "text": "{keyword} 高级用法", "language": "zh", "intent": "advanced" },
+          { "text": "{keyword} advanced", "language": "en", "intent": "advanced" },
+          { "text": "{keyword} best practices", "language": "en", "intent": "advanced" }
+        ]
+      },
+      {
+        "key": "practice",
+        "name": "实践与应用",
+        "description": "应用场景、实践案例与示例",
+        "weight": 0.95,
+        "queryTemplates": [
+          { "text": "{keyword} 实践", "language": "zh", "intent": "practice" },
+          { "text": "{keyword} 应用场景", "language": "zh", "intent": "practice" },
+          { "text": "{keyword} example", "language": "en", "intent": "example" },
+          { "text": "{keyword} use cases", "language": "en", "intent": "practice" }
+        ]
+      },
+      {
+        "key": "pitfalls",
+        "name": "常见问题与误区",
+        "description": "常见错误、易错点与误区澄清",
+        "weight": 0.8,
+        "queryTemplates": [
+          { "text": "{keyword} 常见问题", "language": "zh", "intent": "pitfalls" },
+          { "text": "{keyword} 误区", "language": "zh", "intent": "pitfalls" },
+          { "text": "{keyword} common mistakes", "language": "en", "intent": "pitfalls" },
+          { "text": "{keyword} pitfalls", "language": "en", "intent": "pitfalls" }
+        ]
+      },
+      {
+        "key": "comparison",
+        "name": "对比与辨析",
+        "description": "相似概念对比、区别与选型辨析",
+        "weight": 0.8,
+        "queryTemplates": [
+          { "text": "{keyword} 对比", "language": "zh", "intent": "comparison" },
+          { "text": "{keyword} 区别", "language": "zh", "intent": "comparison" },
+          { "text": "{keyword} vs", "language": "en", "intent": "comparison" },
+          { "text": "{keyword} comparison", "language": "en", "intent": "comparison" }
+        ]
+      },
+      {
+        "key": "history",
+        "name": "历史与发展",
+        "description": "起源、版本演进与发展脉络",
+        "weight": 0.6,
+        "queryTemplates": [
+          { "text": "{keyword} 历史", "language": "zh", "intent": "history" },
+          { "text": "{keyword} 发展", "language": "zh", "intent": "history" },
+          { "text": "{keyword} history", "language": "en", "intent": "history" },
+          { "text": "{keyword} evolution", "language": "en", "intent": "history" }
+        ]
+      }
+    ]
+  },
+  "profiles": [
+    {
+      "id": "cpp",
+      "name": "C++",
+      "primaryDomain": "计算机科学",
+      "direction": "程序设计语言",
+      "specificField": "C++ 与系统级编程",
+      "aliases": ["C++", "CPP", "C Plus Plus", "C++语言", "C++ 编程"],
+      "knowledgeTypes": ["基础语法", "数据类型", "面向对象", "内存管理", "模板与泛型", "STL", "并发编程", "编译与链接", "现代 C++"],
+      "relatedFields": ["C 语言", "系统编程", "编译原理", "操作系统"],
+      "synonyms": ["CPP", "C++语言", "C Plus Plus"],
+      "englishNames": ["C++", "C++ programming language"],
+      "abbreviations": ["cpp"],
+      "broader": ["编程语言", "系统编程"],
+      "narrower": ["C++11", "C++14", "C++17", "C++20"],
+      "adjacent": ["C 语言", "Rust", "Go"],
+      "basics": ["变量与数据类型", "运算符", "控制流", "函数", "引用与指针", "类与对象"],
+      "advanced": ["模板元编程", "移动语义", "并发与内存模型", "协程"],
+      "practical": ["CMake 构建", "单元测试", "性能剖析", "调试工具"],
+      "confusable": ["C 语言", "C#", "Java"],
+      "dimensions": [
+        {
+          "key": "memory",
+          "name": "内存管理",
+          "description": "C++ 内存模型、资源生命周期与智能指针",
+          "weight": 1.3,
+          "knowledgeType": "内存管理",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 内存管理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} explained", "language": "en", "intent": "mechanism" },
+            { "text": "{keyword} how it works", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["RAII", "智能指针", "unique_ptr", "shared_ptr", "weak_ptr", "内存泄漏", "栈与堆", "smart pointer", "memory leak"]
+        },
+        {
+          "key": "templates",
+          "name": "模板与泛型",
+          "description": "函数模板、类模板、特化与模板元编程",
+          "weight": 1.1,
+          "knowledgeType": "模板与泛型",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 模板", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} idiom", "language": "en", "intent": "definition" },
+            { "text": "{keyword} tutorial", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["函数模板", "类模板", "模板特化", "可变参数模板", "SFINAE", "Concepts", "variadic template"]
+        },
+        {
+          "key": "stl",
+          "name": "标准模板库",
+          "description": "STL 容器、迭代器与算法",
+          "weight": 1.15,
+          "knowledgeType": "STL",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} example", "language": "en", "intent": "example" },
+            { "text": "{keyword} reference", "language": "en", "intent": "specification" }
+          ],
+          "keywords": ["vector", "string", "map", "unordered_map", "迭代器", "STL 算法", "iterator", "std::vector"]
+        },
+        {
+          "key": "oop",
+          "name": "面向对象",
+          "description": "类、继承、多态与封装",
+          "weight": 1.1,
+          "knowledgeType": "面向对象",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 定义", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} explained", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["类与对象", "继承", "多态", "虚函数", "运算符重载", "virtual function"]
+        },
+        {
+          "key": "concurrency",
+          "name": "并发编程",
+          "description": "线程、同步原语与内存模型",
+          "weight": 1.15,
+          "knowledgeType": "并发编程",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 并发", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} concurrency", "language": "en", "intent": "mechanism" },
+            { "text": "{keyword} tutorial", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["std::thread", "互斥锁", "条件变量", "原子操作", "内存模型", "std::future", "async"]
+        },
+        {
+          "key": "compile",
+          "name": "编译与链接",
+          "description": "编译过程、链接与构建工具",
+          "weight": 1.0,
+          "knowledgeType": "编译与链接",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} reference", "language": "en", "intent": "specification" }
+          ],
+          "keywords": ["编译过程", "链接", "头文件", "CMake", "GCC", "Clang", "MSVC"]
+        },
+        {
+          "key": "modern",
+          "name": "现代 C++",
+          "description": "C++11 之后的语言特性与演进",
+          "weight": 1.05,
+          "knowledgeType": "现代 C++",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 特性", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} features", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["移动语义", "Lambda 表达式", "C++11", "C++17", "C++20", "右值引用", "constexpr"]
+        }
+      ]
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "primaryDomain": "计算机科学",
+      "direction": "程序设计语言",
+      "specificField": "Python 编程与生态",
+      "aliases": ["Python", "Python3", "Python 编程"],
+      "knowledgeTypes": ["语法基础", "数据结构", "函数与模块", "面向对象", "标准库", "并发编程", "测试与调试", "性能优化"],
+      "relatedFields": ["脚本编程", "数据科学", "Web 开发", "自动化"],
+      "synonyms": ["Python3", "Python 语言"],
+      "englishNames": ["Python", "Python programming language"],
+      "abbreviations": ["py"],
+      "broader": ["编程语言", "脚本语言"],
+      "narrower": ["Python 3", "CPython", "PyPy"],
+      "adjacent": ["Ruby", "JavaScript", "Go"],
+      "basics": ["变量与数据类型", "条件与循环", "函数", "列表与字典", "字符串处理"],
+      "advanced": ["装饰器", "生成器", "元类", "异步编程", "描述符"],
+      "practical": ["虚拟环境", "包管理", "单元测试", "日志与调试"],
+      "confusable": ["Python 2", "JavaScript", "Ruby"],
+      "dimensions": [
+        {
+          "key": "syntax",
+          "name": "语法基础",
+          "description": "变量、控制流、函数与常用语法特性",
+          "weight": 1.2,
+          "knowledgeType": "语法基础",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} python", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["变量", "数据类型", "控制流", "函数", "列表推导式", "切片", "lambda", "解包"]
+        },
+        {
+          "key": "data",
+          "name": "内置数据结构",
+          "description": "列表、字典、集合、元组与迭代器",
+          "weight": 1.15,
+          "knowledgeType": "数据结构",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} python", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["列表", "字典", "集合", "元组", "迭代器", "生成器", "deque"]
+        },
+        {
+          "key": "oop",
+          "name": "面向对象",
+          "description": "类、对象、继承与魔术方法",
+          "weight": 1.05,
+          "knowledgeType": "面向对象",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} python", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["类与对象", "继承", "多态", "魔术方法", "dataclass", "属性"]
+        },
+        {
+          "key": "modules",
+          "name": "模块与生态",
+          "description": "模块、标准库、包管理与虚拟环境",
+          "weight": 1.0,
+          "knowledgeType": "标准库",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} python", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["标准库", "模块", "pip", "venv", "虚拟环境", "第三方库", "pathlib"]
+        },
+        {
+          "key": "concurrency",
+          "name": "并发编程",
+          "description": "线程、进程、协程与 GIL",
+          "weight": 1.1,
+          "knowledgeType": "并发编程",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} python", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["GIL", "threading", "multiprocessing", "asyncio", "协程", "线程池"]
+        },
+        {
+          "key": "testing",
+          "name": "测试与调试",
+          "description": "测试框架、调试与日志",
+          "weight": 0.9,
+          "knowledgeType": "测试与调试",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} python", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["pytest", "unittest", "pdb", "单元测试", "日志", "断言"]
+        },
+        {
+          "key": "performance",
+          "name": "性能优化",
+          "description": "性能分析、内存与运行效率",
+          "weight": 0.95,
+          "knowledgeType": "性能优化",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 优化", "language": "zh", "intent": "advanced" },
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} python", "language": "en", "intent": "advanced" }
+          ],
+          "keywords": ["性能优化", "内存管理", "cProfile", "C 扩展", "缓存", "向量化"]
+        },
+        {
+          "key": "engineering",
+          "name": "工程实践",
+          "description": "类型注解、代码规范与打包分发",
+          "weight": 0.85,
+          "knowledgeType": "工程实践",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 规范", "language": "zh", "intent": "specification" },
+            { "text": "{keyword} python", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["类型注解", "mypy", "PEP 8", "打包", "项目结构"]
+        }
+      ]
+    },
+    {
+      "id": "data-structures",
+      "name": "数据结构",
+      "primaryDomain": "计算机科学",
+      "direction": "算法与数据结构",
+      "specificField": "线性结构、树、图与算法分析",
+      "aliases": ["数据结构", "数据结构与算法", "Data Structures", "Data Structure"],
+      "knowledgeTypes": ["线性结构", "树结构", "图结构", "哈希结构", "排序算法", "查找算法", "复杂度分析", "高级数据结构"],
+      "relatedFields": ["算法设计", "离散数学", "程序设计"],
+      "synonyms": ["Data Structures", "数据结构与算法"],
+      "englishNames": ["Data Structures", "Data Structure"],
+      "abbreviations": ["DS"],
+      "broader": ["计算机科学基础", "算法"],
+      "narrower": ["数组", "链表", "树", "图", "哈希表"],
+      "adjacent": ["算法设计", "算法分析"],
+      "basics": ["数组", "链表", "栈", "队列", "时间复杂度"],
+      "advanced": ["红黑树", "B+ 树", "线段树", "并查集", "跳表"],
+      "practical": ["排序实现", "查找实现", "刷题练习", "STL 容器"],
+      "confusable": ["数据类型", "数据库索引", "集合类型"],
+      "dimensions": [
+        {
+          "key": "linear",
+          "name": "线性结构",
+          "description": "数组、链表、栈、队列",
+          "weight": 1.2,
+          "knowledgeType": "线性结构",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 实现", "language": "zh", "intent": "example" },
+            { "text": "{keyword} data structure", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["数组", "链表", "栈", "队列", "双向链表", "循环队列", "linked list"]
+        },
+        {
+          "key": "tree",
+          "name": "树结构",
+          "description": "二叉树、平衡树、堆与字典树",
+          "weight": 1.25,
+          "knowledgeType": "树结构",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 实现", "language": "zh", "intent": "example" },
+            { "text": "{keyword} tree", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["二叉树", "二叉搜索树", "AVL 树", "红黑树", "B 树", "堆", "字典树", "binary tree"]
+        },
+        {
+          "key": "graph",
+          "name": "图结构",
+          "description": "图的表示与遍历、最短路径",
+          "weight": 1.1,
+          "knowledgeType": "图结构",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 算法", "language": "zh", "intent": "example" },
+            { "text": "{keyword} graph", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["图的遍历", "邻接矩阵", "邻接表", "深度优先搜索", "广度优先搜索", "拓扑排序", "最短路径"]
+        },
+        {
+          "key": "hash",
+          "name": "哈希结构",
+          "description": "哈希表、冲突处理与扩展结构",
+          "weight": 1.05,
+          "knowledgeType": "哈希结构",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 实现", "language": "zh", "intent": "example" },
+            { "text": "{keyword} hashing", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["哈希表", "哈希函数", "哈希冲突", "开放定址法", "链地址法", "布隆过滤器"]
+        },
+        {
+          "key": "sort",
+          "name": "排序算法",
+          "description": "常见排序及其复杂度与稳定性",
+          "weight": 1.05,
+          "knowledgeType": "排序算法",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 实现", "language": "zh", "intent": "example" },
+            { "text": "{keyword} sort", "language": "en", "intent": "algorithm" }
+          ],
+          "keywords": ["快速排序", "归并排序", "堆排序", "冒泡排序", "计数排序", "排序稳定性"]
+        },
+        {
+          "key": "search",
+          "name": "查找算法",
+          "description": "顺序查找、二分查找与索引查找",
+          "weight": 0.95,
+          "knowledgeType": "查找算法",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 实现", "language": "zh", "intent": "example" },
+            { "text": "{keyword} search", "language": "en", "intent": "algorithm" }
+          ],
+          "keywords": ["二分查找", "顺序查找", "插值查找", "哈希查找", "二叉搜索树查找"]
+        },
+        {
+          "key": "complexity",
+          "name": "复杂度分析",
+          "description": "时间复杂度、空间复杂度与均摊分析",
+          "weight": 0.9,
+          "knowledgeType": "复杂度分析",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 概念", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} 计算方法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} explained", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["时间复杂度", "空间复杂度", "大 O 表示法", "均摊分析", "最好最坏情况"]
+        },
+        {
+          "key": "advanced",
+          "name": "高级数据结构",
+          "description": "并查集、线段树、跳表等进阶结构",
+          "weight": 0.95,
+          "knowledgeType": "高级数据结构",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 实现", "language": "zh", "intent": "example" },
+            { "text": "{keyword} data structure", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["并查集", "线段树", "树状数组", "跳表", "Trie 树"]
+        }
+      ]
+    },
+    {
+      "id": "operating-system",
+      "name": "操作系统",
+      "primaryDomain": "计算机科学",
+      "direction": "计算机系统",
+      "specificField": "操作系统原理与实现",
+      "aliases": ["操作系统", "Operating System", "Operating Systems", "OS"],
+      "knowledgeTypes": ["进程与线程", "调度算法", "同步与互斥", "内存管理", "文件系统", "I/O 管理", "虚拟化", "安全与保护"],
+      "relatedFields": ["计算机组成原理", "计算机网络", "编译原理"],
+      "synonyms": ["Operating System", "操作系统原理"],
+      "englishNames": ["Operating System", "Operating Systems"],
+      "abbreviations": ["OS"],
+      "broader": ["计算机系统", "系统软件"],
+      "narrower": ["Linux", "Windows", "RTOS"],
+      "adjacent": ["计算机组成原理", "计算机网络"],
+      "basics": ["进程", "线程", "系统调用", "中断", "虚拟内存"],
+      "advanced": ["内核调度", "锁与并发", "虚拟化", "容器隔离"],
+      "practical": ["Linux 命令", "进程管理", "内存调优", "文件权限"],
+      "confusable": ["计算机组成原理", "分布式系统", "嵌入式系统"],
+      "dimensions": [
+        {
+          "key": "process",
+          "name": "进程与线程",
+          "description": "进程、线程、上下文切换与生命周期",
+          "weight": 1.25,
+          "knowledgeType": "进程与线程",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} operating system", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["进程", "线程", "进程控制块", "上下文切换", "僵尸进程", "线程池"]
+        },
+        {
+          "key": "scheduling",
+          "name": "调度算法",
+          "description": "处理器调度策略与公平性",
+          "weight": 1.05,
+          "knowledgeType": "调度算法",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 算法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} scheduling", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["时间片轮转", "优先级调度", "多级反馈队列", "短作业优先", "CFS 调度"]
+        },
+        {
+          "key": "sync",
+          "name": "同步与互斥",
+          "description": "临界区、锁、信号量与死锁",
+          "weight": 1.2,
+          "knowledgeType": "同步与互斥",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} synchronization", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["互斥锁", "信号量", "死锁", "条件变量", "管程", "自旋锁", "银行家算法"]
+        },
+        {
+          "key": "memory",
+          "name": "内存管理",
+          "description": "虚拟内存、分页与页面置换",
+          "weight": 1.2,
+          "knowledgeType": "内存管理",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 机制", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} memory management", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["虚拟内存", "分页", "分段", "页表", "TLB", "缺页中断", "页面置换算法"]
+        },
+        {
+          "key": "filesystem",
+          "name": "文件系统",
+          "description": "文件组织、目录、inode 与磁盘布局",
+          "weight": 1.0,
+          "knowledgeType": "文件系统",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} file system", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["inode", "目录结构", "文件描述符", "RAID", "ext4", "NTFS"]
+        },
+        {
+          "key": "io",
+          "name": "I/O 管理",
+          "description": "中断、DMA、缓冲与设备驱动",
+          "weight": 0.95,
+          "knowledgeType": "I/O 管理",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} io", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["中断", "DMA", "缓冲区", "设备驱动", "I/O 多路复用"]
+        },
+        {
+          "key": "virtualization",
+          "name": "虚拟化",
+          "description": "虚拟机、容器与隔离机制",
+          "weight": 0.9,
+          "knowledgeType": "虚拟化",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} virtualization", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["虚拟机", "容器", "Hypervisor", "namespace", "cgroups"]
+        },
+        {
+          "key": "security",
+          "name": "安全与保护",
+          "description": "权限、特权级与隔离",
+          "weight": 0.9,
+          "knowledgeType": "安全与保护",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 机制", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} protection", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["权限模型", "用户态与内核态", "系统调用", "地址空间隔离"]
+        }
+      ]
+    },
+    {
+      "id": "machine-learning",
+      "name": "机器学习",
+      "primaryDomain": "人工智能",
+      "direction": "机器学习",
+      "specificField": "监督/无监督学习与模型评估",
+      "aliases": ["机器学习", "Machine Learning", "ML"],
+      "knowledgeTypes": ["监督学习", "无监督学习", "优化方法", "模型评估", "特征工程", "深度学习基础", "工程实践"],
+      "relatedFields": ["人工智能", "统计学", "数据挖掘", "深度学习"],
+      "synonyms": ["Machine Learning", "统计学习"],
+      "englishNames": ["Machine Learning"],
+      "abbreviations": ["ML"],
+      "broader": ["人工智能", "数据科学"],
+      "narrower": ["监督学习", "无监督学习", "强化学习"],
+      "adjacent": ["深度学习", "数据挖掘", "统计学"],
+      "basics": ["线性回归", "逻辑回归", "梯度下降", "损失函数", "过拟合"],
+      "advanced": ["集成学习", "核方法", "概率图模型", "强化学习"],
+      "practical": ["scikit-learn", "特征工程", "交叉验证", "模型部署"],
+      "confusable": ["深度学习", "统计分析", "数据挖掘"],
+      "dimensions": [
+        {
+          "key": "supervised",
+          "name": "监督学习",
+          "description": "分类与回归的经典监督学习算法",
+          "weight": 1.25,
+          "knowledgeType": "监督学习",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} machine learning", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["线性回归", "逻辑回归", "决策树", "支持向量机", "随机森林", "K 近邻", "朴素贝叶斯"]
+        },
+        {
+          "key": "unsupervised",
+          "name": "无监督学习",
+          "description": "聚类、降维与关联分析",
+          "weight": 1.1,
+          "knowledgeType": "无监督学习",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} machine learning", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["聚类", "K 均值", "主成分分析", "降维", "关联规则", "DBSCAN"]
+        },
+        {
+          "key": "optimization",
+          "name": "优化方法",
+          "description": "梯度下降、损失函数与正则化",
+          "weight": 1.15,
+          "knowledgeType": "优化方法",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 推导", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} optimization", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["梯度下降", "随机梯度下降", "动量法", "Adam", "损失函数", "L1 正则化", "L2 正则化"]
+        },
+        {
+          "key": "evaluation",
+          "name": "模型评估",
+          "description": "评估指标、交叉验证与泛化能力",
+          "weight": 1.1,
+          "knowledgeType": "模型评估",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 概念", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} 计算", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} explained", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["交叉验证", "准确率", "精确率", "召回率", "F1 分数", "过拟合", "欠拟合", "ROC 曲线"]
+        },
+        {
+          "key": "feature",
+          "name": "特征工程",
+          "description": "特征选择、缩放与编码",
+          "weight": 0.95,
+          "knowledgeType": "特征工程",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 方法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 作用", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} feature engineering", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["特征选择", "特征缩放", "独热编码", "归一化", "特征提取"]
+        },
+        {
+          "key": "deep",
+          "name": "深度学习基础",
+          "description": "神经网络基础与常见结构",
+          "weight": 1.0,
+          "knowledgeType": "深度学习基础",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} deep learning", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["神经网络", "反向传播", "卷积神经网络", "激活函数", "批量归一化"]
+        },
+        {
+          "key": "practice",
+          "name": "工程实践",
+          "description": "工具链、数据集与部署",
+          "weight": 0.9,
+          "knowledgeType": "工程实践",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 实践", "language": "zh", "intent": "practice" },
+            { "text": "{keyword} tutorial", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["scikit-learn", "数据集", "模型部署", "超参数调优", "实验管理"]
+        }
+      ]
+    },
+    {
+      "id": "qt",
+      "name": "Qt",
+      "primaryDomain": "软件开发",
+      "direction": "桌面应用框架",
+      "specificField": "Qt C++ 与 Qt Quick 应用开发",
+      "aliases": ["Qt", "Qt6", "Qt 框架", "Qt Framework"],
+      "knowledgeTypes": ["核心机制", "控件与界面", "QML 与 Qt Quick", "模型/视图", "网络与文件", "线程与并发", "构建与工具", "测试"],
+      "relatedFields": ["C++", "桌面应用开发", "跨平台开发", "GUI 编程"],
+      "synonyms": ["Qt6", "Qt 框架"],
+      "englishNames": ["Qt", "Qt Framework"],
+      "abbreviations": ["Qt"],
+      "broader": ["GUI 框架", "C++ 框架"],
+      "narrower": ["Qt Widgets", "Qt Quick", "Qt Core"],
+      "adjacent": ["GTK", "WPF", "Electron"],
+      "basics": ["QObject", "信号与槽", "事件循环", "QWidget", "布局管理器"],
+      "advanced": ["元对象系统", "模型/视图", "QML 与 C++ 交互", "跨线程信号槽"],
+      "practical": ["CMake 构建", "Qt Creator", "界面测试", "部署打包"],
+      "confusable": ["GTK", "wxWidgets", "QML 框架"],
+      "dimensions": [
+        {
+          "key": "core",
+          "name": "核心机制",
+          "description": "QObject、信号槽与事件系统",
+          "weight": 1.25,
+          "knowledgeType": "核心机制",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} qt", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["QObject", "信号与槽", "元对象系统", "事件循环", "属性系统", "对象树"]
+        },
+        {
+          "key": "widgets",
+          "name": "控件与界面",
+          "description": "QWidget、布局、主窗口与样式",
+          "weight": 1.15,
+          "knowledgeType": "控件与界面",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} qt", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["QWidget", "布局管理器", "QMainWindow", "自定义控件", "QSS 样式表", "事件处理"]
+        },
+        {
+          "key": "qml",
+          "name": "QML 与 Qt Quick",
+          "description": "声明式界面、绑定与 C++ 交互",
+          "weight": 1.05,
+          "knowledgeType": "QML 与 Qt Quick",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} qml", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["QML", "Qt Quick", "属性绑定", "C++ 与 QML 交互", "QQuickItem"]
+        },
+        {
+          "key": "modelview",
+          "name": "模型/视图",
+          "description": "Qt 模型/视图架构与数据角色",
+          "weight": 1.0,
+          "knowledgeType": "模型/视图",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} qt", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["QAbstractItemModel", "QTableView", "QListView", "代理模型", "数据角色"]
+        },
+        {
+          "key": "network",
+          "name": "网络与文件",
+          "description": "网络请求、套接字与文件/配置",
+          "weight": 0.95,
+          "knowledgeType": "网络与文件",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} qt", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["QNetworkAccessManager", "QTcpSocket", "QFile", "QSettings", "JSON 处理"]
+        },
+        {
+          "key": "threads",
+          "name": "线程与并发",
+          "description": "QThread、QtConcurrent 与跨线程通信",
+          "weight": 1.05,
+          "knowledgeType": "线程与并发",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} qt", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["QThread", "QtConcurrent", "线程池", "跨线程信号槽", "QMutex"]
+        },
+        {
+          "key": "build",
+          "name": "构建与工具",
+          "description": "CMake/qmake、moc/uic/rcc 与部署",
+          "weight": 0.95,
+          "knowledgeType": "构建与工具",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} qt", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["CMake", "qmake", "moc", "uic", "rcc", "Qt Creator", "部署"]
+        },
+        {
+          "key": "testing",
+          "name": "测试",
+          "description": "Qt Test 与界面测试",
+          "weight": 0.85,
+          "knowledgeType": "测试",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} qt", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["Qt Test", "QTest", "单元测试", "信号监听", "界面测试"]
+        }
+      ]
+    },
+    {
+      "id": "neural-network",
+      "name": "神经网络",
+      "primaryDomain": "人工智能",
+      "direction": "深度学习",
+      "specificField": "神经网络结构与训练",
+      "aliases": ["神经网络", "Neural Network", "Neural Networks"],
+      "knowledgeTypes": ["基础结构", "网络架构", "训练机制", "正则化与优化", "优化器", "框架与实现", "应用领域", "理论基础"],
+      "relatedFields": ["机器学习", "深度学习", "计算神经科学"],
+      "synonyms": ["Neural Network", "人工神经网络"],
+      "englishNames": ["Neural Network", "Neural Networks"],
+      "abbreviations": ["NN"],
+      "broader": ["人工智能", "机器学习"],
+      "narrower": ["卷积神经网络", "循环神经网络", "Transformer"],
+      "adjacent": ["机器学习", "深度学习", "强化学习"],
+      "basics": ["神经元", "感知机", "激活函数", "前向传播", "反向传播"],
+      "advanced": ["注意力机制", "残差网络", "Transformer", "自监督学习"],
+      "practical": ["PyTorch", "TensorFlow", "模型训练", "GPU 加速"],
+      "confusable": ["机器学习", "脑神经网络", "深度学习"],
+      "dimensions": [
+        {
+          "key": "basics",
+          "name": "基础结构",
+          "description": "神经元、感知机与激活函数",
+          "weight": 1.2,
+          "knowledgeType": "基础结构",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 是什么", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} neural network", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["神经元", "感知机", "激活函数", "多层感知机", "前向传播", "权重与偏置"]
+        },
+        {
+          "key": "architecture",
+          "name": "网络架构",
+          "description": "CNN、RNN、LSTM 与 Transformer",
+          "weight": 1.25,
+          "knowledgeType": "网络架构",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 结构", "language": "zh", "intent": "composition" },
+            { "text": "{keyword} neural network", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["卷积神经网络", "循环神经网络", "LSTM", "Transformer", "注意力机制", "残差网络"]
+        },
+        {
+          "key": "training",
+          "name": "训练机制",
+          "description": "反向传播、梯度与学习率",
+          "weight": 1.2,
+          "knowledgeType": "训练机制",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 推导", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} training", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["反向传播", "梯度下降", "损失函数", "学习率", "批量训练", "权重初始化"]
+        },
+        {
+          "key": "regularization",
+          "name": "正则化与优化",
+          "description": "Dropout、归一化与防过拟合",
+          "weight": 1.0,
+          "knowledgeType": "正则化与优化",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 作用", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} neural network", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["Dropout", "批量归一化", "权重衰减", "早停", "梯度裁剪"]
+        },
+        {
+          "key": "optimizer",
+          "name": "优化器",
+          "description": "SGD、Adam 与学习率调度",
+          "weight": 0.95,
+          "knowledgeType": "优化器",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 对比", "language": "zh", "intent": "comparison" },
+            { "text": "{keyword} optimizer", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["SGD", "Adam", "RMSprop", "动量", "学习率调度"]
+        },
+        {
+          "key": "frameworks",
+          "name": "框架与实现",
+          "description": "主流框架与自动求导",
+          "weight": 0.9,
+          "knowledgeType": "框架与实现",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 教程", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} tutorial", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["PyTorch", "TensorFlow", "Keras", "自动求导", "GPU 加速"]
+        },
+        {
+          "key": "applications",
+          "name": "应用领域",
+          "description": "视觉、语音与自然语言处理应用",
+          "weight": 0.9,
+          "knowledgeType": "应用领域",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 应用", "language": "zh", "intent": "practice" },
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} deep learning", "language": "en", "intent": "practice" }
+          ],
+          "keywords": ["图像分类", "目标检测", "自然语言处理", "语音识别", "推荐系统"]
+        },
+        {
+          "key": "theory",
+          "name": "理论基础",
+          "description": "万能近似、梯度问题与泛化",
+          "weight": 0.9,
+          "knowledgeType": "理论基础",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 解释", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} neural network", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["万能近似定理", "反向传播算法", "梯度消失", "梯度爆炸", "过拟合"]
+        }
+      ]
+    },
+    {
+      "id": "database",
+      "name": "数据库",
+      "primaryDomain": "计算机科学",
+      "direction": "数据库系统",
+      "specificField": "关系数据库、事务与存储引擎",
+      "aliases": ["数据库", "Database", "数据库系统", "DBMS"],
+      "knowledgeTypes": ["关系模型", "SQL 语言", "索引", "事务", "存储引擎", "查询优化", "NoSQL", "分布式数据库"],
+      "relatedFields": ["数据结构", "操作系统", "分布式系统", "软件工程"],
+      "synonyms": ["数据库系统", "Database System"],
+      "englishNames": ["Database", "Database System", "DBMS"],
+      "abbreviations": ["DB", "DBMS"],
+      "broader": ["数据管理", "系统软件"],
+      "narrower": ["关系数据库", "NoSQL", "分布式数据库"],
+      "adjacent": ["文件系统", "缓存系统", "搜索引擎"],
+      "basics": ["关系模型", "SQL", "表与索引", "主键与外键", "事务"],
+      "advanced": ["MVCC", "查询优化器", "分布式事务", "LSM 树"],
+      "practical": ["MySQL", "PostgreSQL", "SQLite", "Redis", "慢查询优化"],
+      "confusable": ["文件系统", "缓存系统", "数据仓库"],
+      "dimensions": [
+        {
+          "key": "relational",
+          "name": "关系模型",
+          "description": "关系、元组、键与范式设计",
+          "weight": 1.15,
+          "knowledgeType": "关系模型",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 概念", "language": "zh", "intent": "definition" },
+            { "text": "{keyword} 设计", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} database", "language": "en", "intent": "definition" }
+          ],
+          "keywords": ["关系模型", "主键", "外键", "范式", "关系代数", "ER 图"]
+        },
+        {
+          "key": "sql",
+          "name": "SQL 语言",
+          "description": "查询语法、连接与子查询",
+          "weight": 1.2,
+          "knowledgeType": "SQL 语言",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} 示例", "language": "zh", "intent": "example" },
+            { "text": "{keyword} sql", "language": "en", "intent": "tutorial" }
+          ],
+          "keywords": ["SELECT", "JOIN", "子查询", "视图", "触发器", "存储过程"]
+        },
+        {
+          "key": "index",
+          "name": "索引",
+          "description": "索引结构、覆盖与失效",
+          "weight": 1.25,
+          "knowledgeType": "索引",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 优化", "language": "zh", "intent": "advanced" },
+            { "text": "{keyword} database", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["B+ 树索引", "聚簇索引", "覆盖索引", "联合索引", "哈希索引", "索引失效"]
+        },
+        {
+          "key": "transaction",
+          "name": "事务",
+          "description": "ACID、隔离级别、MVCC 与分布式事务",
+          "weight": 1.3,
+          "knowledgeType": "事务",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 详解", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} database", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["ACID", "隔离级别", "脏读", "不可重复读", "幻读", "MVCC", "两阶段提交"]
+        },
+        {
+          "key": "storage",
+          "name": "存储引擎",
+          "description": "页、缓冲池、日志与存储结构",
+          "weight": 1.1,
+          "knowledgeType": "存储引擎",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 机制", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} storage engine", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["页", "缓冲池", "WAL", "redo log", "undo log", "LSM 树", "InnoDB"]
+        },
+        {
+          "key": "optimization",
+          "name": "查询优化",
+          "description": "执行计划、优化器与慢查询",
+          "weight": 1.05,
+          "knowledgeType": "查询优化",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 优化", "language": "zh", "intent": "advanced" },
+            { "text": "{keyword} optimization", "language": "en", "intent": "advanced" }
+          ],
+          "keywords": ["执行计划", "查询优化器", "统计信息", "慢查询", "连接算法"]
+        },
+        {
+          "key": "nosql",
+          "name": "NoSQL",
+          "description": "键值、文档、列式数据库与 CAP",
+          "weight": 0.95,
+          "knowledgeType": "NoSQL",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 用法", "language": "zh", "intent": "tutorial" },
+            { "text": "{keyword} database", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["Redis", "MongoDB", "键值存储", "文档数据库", "列式数据库", "CAP 理论"]
+        },
+        {
+          "key": "distributed",
+          "name": "分布式数据库",
+          "description": "分库分表、复制与分布式事务",
+          "weight": 1.0,
+          "knowledgeType": "分布式数据库",
+          "root": false,
+          "queryTemplates": [
+            { "text": "{keyword} 原理", "language": "zh", "intent": "mechanism" },
+            { "text": "{keyword} 方案", "language": "zh", "intent": "advanced" },
+            { "text": "{keyword} distributed database", "language": "en", "intent": "mechanism" }
+          ],
+          "keywords": ["分库分表", "一致性哈希", "主从复制", "读写分离", "分布式事务", "Raft"]
+        }
+      ]
+    }
+  ]
+}

@@ -32,6 +32,7 @@ add_library(kf_core STATIC
     src/Domain/CancellationToken.h
     src/Domain/Acquisition.h
     src/Domain/Discovery.h
+    src/Domain/Llm.h
     src/Domain/Parsing.h
     src/Domain/Nlp.h
     src/Domain/Knowledge.h
@@ -69,6 +70,10 @@ add_library(kf_core STATIC
     src/Application/AcquisitionJob.cpp
     src/Application/AcquisitionService.h
     src/Application/AcquisitionService.cpp
+    src/Application/TopicUnderstandingService.h
+    src/Application/TopicUnderstandingService.cpp
+    src/Application/QueryPlanner.h
+    src/Application/QueryPlanner.cpp
     src/Application/ParseResourcesUseCase.h
     src/Application/ParseResourcesUseCase.cpp
     src/Application/BuildKnowledgeCandidatesUseCase.h
@@ -240,6 +245,11 @@ add_library(kf_core STATIC
     src/Infrastructure/KnowledgeRepository.cpp
     src/Infrastructure/DiscoveryRepository.h
     src/Infrastructure/DiscoveryRepository.cpp
+    src/Infrastructure/DomainProfileStore.h
+    src/Infrastructure/DomainProfileStore.cpp
+    src/Infrastructure/NullSemanticEnhancer.h
+    src/Infrastructure/NullSemanticEnhancer.cpp
+    resources/kf_resources.qrc
     src/Infrastructure/PlanRepository.h
     src/Infrastructure/PlanRepository.cpp
     src/Infrastructure/StudyRecordRepository.h
@@ -400,6 +410,17 @@ add_executable(kf_discovery_repo_tests
 target_link_libraries(kf_discovery_repo_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_discovery_repo COMMAND kf_discovery_repo_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_understanding_tests：E11-B 主题理解、关键词扩展与查询规划
+# （8 领域包数据驱动 + 通用维度模板 + 可选 LLM 端口 + 查询预算/去重/来源适配）
+# ---------------------------------------------------------------
+add_executable(kf_discovery_understanding_tests
+    src/tests/test_discovery_understanding.cpp
+)
+target_link_libraries(kf_discovery_understanding_tests PRIVATE kf_core Qt6::Test)
+
+add_test(NAME kf_discovery_understanding COMMAND kf_discovery_understanding_tests)
 
 # ---------------------------------------------------------------
 # kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）

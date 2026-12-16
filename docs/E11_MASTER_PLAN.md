@@ -2,7 +2,7 @@
 
 > 日期：2026-12-16
 > 代码基线：`b11c10c`（v0.0.4，已发布；tag `v0.0.4` → `3d3dc14`）
-> 状态：**D-E11-1 ~ D-E11-9 已由用户确认（2026-12-16）**，作为 E11 正式实施约束；E11-A 验收见 `docs/E11_A_DISCOVERY_FOUNDATION.md`（本地 + CI 通过），**E11-B 已验收通过（本地；45 套件 / 656 用例、0 warning、4/4 变异测试、无 schema 变更仍 v20、版本保持 0.0.4；详见 `docs/E11_B_TOPIC_UNDERSTANDING.md`，CI 待回填）**；E11-C 待用户确认后开始；逐批验收、每批等确认再进下一批。
+> 状态：**D-E11-1 ~ D-E11-9 已由用户确认（2026-12-16）**，作为 E11 正式实施约束；E11-A 验收见 `docs/E11_A_DISCOVERY_FOUNDATION.md`（本地 + CI 通过），**E11-B 已验收通过（本地；45 套件 / 656 用例、0 warning、4/4 变异测试、无 schema 变更仍 v20、版本保持 0.0.4；详见 `docs/E11_B_TOPIC_UNDERSTANDING.md`，CI run `49726039935`（head `98753a0`，2026-12-16T05:23:29Z ~ 05:32:16Z）三车道（macOS arm64 / macOS Intel x64 / Windows x64）全 success、release skipped（非 tag，版本保持 0.0.4））**；E11-C 待用户确认后开始；逐批验收、每批等确认再进下一批。
 > 输入：用户 E11 需求（智能知识发现与知识体系构建引擎，E11-A ~ E11-J）。
 
 ---

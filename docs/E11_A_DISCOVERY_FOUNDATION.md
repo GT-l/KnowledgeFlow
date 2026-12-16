@@ -122,4 +122,4 @@ QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-e11a bash scripts/run_tests.sh
 
 **E11-B（主题理解与专业关键词扩展）** 待用户确认后开始：`TopicUnderstandingService`、`QueryPlanner`、`DomainProfileStore` + `resources/discovery/domain_profiles.json`（8 个测试主题领域包）、`Domain/Llm.h` 端口 + `NullSemanticEnhancer`、测试 `test_discovery_understanding.cpp`。
 
-> 更新（2026-12-16）：E11-B 已完成本地验收（45 套件 / 656 用例、0 warning、`build-e11b`、4/4 变异测试、无 schema 变更仍 v20），详见 `docs/E11_B_TOPIC_UNDERSTANDING.md`；E11-C 待用户确认。
+> 更新（2026-12-16）：E11-B 已完成本地验收（45 套件 / 656 用例、0 warning、`build-e11b`、4/4 变异测试、无 schema 变更仍 v20），详见 `docs/E11_B_TOPIC_UNDERSTANDING.md`；CI run `49726039935` 三车道全 success、release skipped；E11-C 待用户确认。

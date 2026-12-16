@@ -4,7 +4,7 @@
 > 代码基线：`a151bfa`（E11-A 验收提交）；版本仍 **0.0.4**（D-E11-7，不提前改版本、不打 tag、不发 Release）
 > 依据：`docs/E11_MASTER_PLAN.md`（用户确认的 D-E11-1 ~ D-E11-9，尤其 D-E11-4 领域包数据驱动）、`docs/E11_A_AUDIT_PLAN.md` §7 下一步
 > 范围：**仅 E11-B**（主题理解、专业关键词扩展、查询规划、领域包数据、LLM 语义增强端口与 Null 实现）
-> 状态：**本地验收通过**（45/45 套件、0 warning、656 项用例、`build-e11b`；4/4 变异测试被捕获；CI run 待回填；版本保持 0.0.4 未发版）
+> 状态：**本地 + CI 双验收通过**（45/45 套件、0 warning、656 项用例、`build-e11b`；4/4 变异测试被捕获；CI run `49726039935`（head `98753a0`，2026-12-16T05:23:29Z ~ 05:32:16Z）三车道（macOS arm64 / macOS Intel x64 / Windows x64）全 success、release skipped（非 tag，版本保持 0.0.4））
 
 ---
 
@@ -169,7 +169,12 @@ QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-e11b bash scripts/run_tests.sh
 
 ### 5.4 CI
 
-- commit / run：**待 push 后回填**（不创建 tag、不触发 Release、版本保持 0.0.4）。
+- commit：`98753a0`（`feat(E11-B): 主题理解与专业关键词扩展 + 领域包数据 + 查询规划 + LLM 端口/Null 实现`）
+- main run：`49726039935`（run_number 94，event `push`，head_branch `main`，2026-12-16T05:23:29Z ~ 05:32:16Z）→ **completed success**
+  - `windows-latest (x64)`：Build + CTest + 打包 success（05:23:31Z ~ 05:30:13Z）
+  - `macos-latest (arm64)`：Build + CTest + 打包 success（05:23:35Z ~ 05:27:06Z）
+  - `macos-15-intel (x64)`：Build + CTest + 打包 success（05:23:32Z ~ 05:32:15Z）
+  - `release` job：skipped（非 tag；本批不打 tag、不发 Release，版本保持 0.0.4）
 
 ---
 

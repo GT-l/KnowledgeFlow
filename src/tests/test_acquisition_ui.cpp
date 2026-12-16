@@ -1,12 +1,14 @@
 #include <QtTest/QtTest>
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QHash>
 #include <QHostAddress>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSqlQuery>
 #include <QSpinBox>
 #include <QTcpServer>
@@ -41,6 +43,24 @@ QByteArray reasonPhrase(int status)
     case 500: return "Internal Server Error";
     default: return "Status";
     }
+}
+
+// macOS 使用 QPA 鼠标事件路由：位于 QScrollArea 可视区域外的控件收不到点击。
+// E11-J 采集页内容放入 QScrollArea 后，点击前先把目标滚动到视口内（各平台一致行为）。
+void clickControl(QWidget *target)
+{
+    QVERIFY(target != nullptr);
+    for (QWidget *w = target; w != nullptr; w = w->parentWidget())
+    {
+        if (auto *scroll = qobject_cast<QScrollArea *>(w))
+        {
+            scroll->ensureWidgetVisible(target, 24, 24);
+            QCoreApplication::processEvents();
+            QTest::qWait(10);
+            break;
+        }
+    }
+    QTest::mouseClick(target, Qt::LeftButton);
 }
 
 class FixtureServer : public QTcpServer
@@ -394,7 +414,7 @@ void TestAcquisitionUi::searchAndCollectBuildsCandidates()
     keyword->setText(QStringLiteral("互斥锁"));
     maxSpin->setValue(5);
 
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    clickControl(searchBtn);
     QCOMPARE(resultList->count(), 2);
     QCOMPARE(page->resultCount(), 2);
     QVERIFY2(status->text().contains(QStringLiteral("搜索到 2 条结果")), qPrintable(status->text()));
@@ -403,10 +423,10 @@ void TestAcquisitionUi::searchAndCollectBuildsCandidates()
     QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
     QCOMPARE(countResources(subjectId, QStringLiteral("cleaned")), 0);
 
-    QTest::mouseClick(selectAllBtn, Qt::LeftButton);
+    clickControl(selectAllBtn);
     QCOMPARE(resultList->selectedItems().size(), 2);
 
-    QTest::mouseClick(collectBtn, Qt::LeftButton);
+    clickControl(collectBtn);
     QVERIFY2(status->text().contains(QStringLiteral("抓取保存 2 篇")), qPrintable(status->text()));
     QVERIFY(status->text().contains(QStringLiteral("解析：成功 2 篇")));
     QVERIFY(status->text().contains(QStringLiteral("候选知识点")));
@@ -463,10 +483,10 @@ void TestAcquisitionUi::collectWithoutSelectionAsksToSelect()
     QVERIFY(combo && keyword && searchBtn && collectBtn && status);
     combo->setCurrentIndex(combo->findData(subjectId));
     keyword->setText(QStringLiteral("互斥锁"));
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    clickControl(searchBtn);
 
     // 不选任何结果直接抓取：给出明确提示，不抓取、不落库。
-    QTest::mouseClick(collectBtn, Qt::LeftButton);
+    clickControl(collectBtn);
     QVERIFY2(status->text().contains(QStringLiteral("请先")), qPrintable(status->text()));
     QVERIFY(status->text().contains(QStringLiteral("选中")));
     QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
@@ -501,14 +521,14 @@ void TestAcquisitionUi::searchFailureShowsReason()
 
     // 空关键词：不发起请求，直接提示。
     keyword->clear();
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    clickControl(searchBtn);
     QVERIFY2(status->text().contains(QStringLiteral("搜索失败")), qPrintable(status->text()));
     QVERIFY(status->text().contains(QStringLiteral("关键词")));
     QCOMPARE(resultList->count(), 0);
 
     // 服务端 500：显示真实原因，不伪装成 0 条结果。
     keyword->setText(QStringLiteral("互斥锁"));
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    clickControl(searchBtn);
     QVERIFY2(status->text().contains(QStringLiteral("搜索失败")), qPrintable(status->text()));
     QVERIFY2(status->text().contains(QStringLiteral("500")), qPrintable(status->text()));
     QCOMPARE(resultList->count(), 0);
@@ -545,7 +565,7 @@ void TestAcquisitionUi::archivedSubjectSearchFailsHonestly()
     combo->setCurrentIndex(idx);
     keyword->setText(QStringLiteral("互斥锁"));
 
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    clickControl(searchBtn);
     QVERIFY2(status->text().contains(QStringLiteral("搜索失败")), qPrintable(status->text()));
     QVERIFY(status->text().contains(QStringLiteral("archived")));
     QVERIFY(status->text().contains(QStringLiteral("归档主题只读")));
@@ -578,7 +598,7 @@ void TestAcquisitionUi::directUrlCollectsAndExtracts()
 
     // 非 http/https 地址：明确提示，不发起抓取。
     urlEdit->setText(QStringLiteral("ftp://example.invalid/file"));
-    QTest::mouseClick(urlBtn, Qt::LeftButton);
+    clickControl(urlBtn);
     QVERIFY2(status->text().contains(QStringLiteral("http")), qPrintable(status->text()));
     QVERIFY(status->text().contains(QStringLiteral("有效网页地址")));
     QCOMPARE(countResources(subjectId, QStringLiteral("raw")), 0);
@@ -587,7 +607,7 @@ void TestAcquisitionUi::directUrlCollectsAndExtracts()
     const QString urlText =
         QStringLiteral("http://127.0.0.1:%1/wiki/互斥锁").arg(server->serverPort());
     urlEdit->setText(urlText);
-    QTest::mouseClick(urlBtn, Qt::LeftButton);
+    clickControl(urlBtn);
     QVERIFY2(status->text().contains(QStringLiteral("抓取保存 1 篇")), qPrintable(status->text()));
     QVERIFY(status->text().contains(QStringLiteral("解析：成功 1 篇")));
     QVERIFY(status->text().contains(QStringLiteral("候选知识点")));
@@ -642,9 +662,9 @@ void TestAcquisitionUi::knowledgePageRefreshesOnNavigateWithoutManualRefresh()
     QVERIFY(acqCombo && keyword && searchBtn && selectAll && collectBtn);
     acqCombo->setCurrentIndex(acqCombo->findData(subjectId));
     keyword->setText(QStringLiteral("互斥锁"));
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
-    QTest::mouseClick(selectAll, Qt::LeftButton);
-    QTest::mouseClick(collectBtn, Qt::LeftButton);
+    clickControl(searchBtn);
+    clickControl(selectAll);
+    clickControl(collectBtn);
 
     QList<domain::KnowledgeNode> nodes;
     QVERIFY(m_knowledge->list(subjectId, &nodes).isOk());
@@ -703,9 +723,9 @@ void TestAcquisitionUi::collectFocusesKnowledgePageOnCollectedSubject()
     QVERIFY(acqCombo && keyword && searchBtn && selectAll && collectBtn);
     acqCombo->setCurrentIndex(acqCombo->findData(collectedId));
     keyword->setText(QStringLiteral("互斥锁"));
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
-    QTest::mouseClick(selectAll, Qt::LeftButton);
-    QTest::mouseClick(collectBtn, Qt::LeftButton);
+    clickControl(searchBtn);
+    clickControl(selectAll);
+    clickControl(collectBtn);
 
     // 回到知识页：应自动聚焦到刚采集的主题，而不是停在首主题。
     win.navigateTo(presentation::MainWindow::PageKnowledge);
@@ -747,17 +767,17 @@ void TestAcquisitionUi::recollectSkipsDuplicateButRefreshesCandidatesOnNavigate(
     keyword->setText(QStringLiteral("互斥锁"));
 
     // 第一次采集：落库 + 候选。
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
-    QTest::mouseClick(selectAll, Qt::LeftButton);
-    QTest::mouseClick(collectBtn, Qt::LeftButton);
+    clickControl(searchBtn);
+    clickControl(selectAll);
+    clickControl(collectBtn);
     QVERIFY2(status->text().contains(QStringLiteral("抓取保存 2 篇")), qPrintable(status->text()));
 
     // 离开再回来（模拟用户重新搜索同一批文章）。
     win.navigateTo(presentation::MainWindow::PageKnowledge);
     win.navigateTo(presentation::MainWindow::PageAcquisition);
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
-    QTest::mouseClick(selectAll, Qt::LeftButton);
-    QTest::mouseClick(collectBtn, Qt::LeftButton);
+    clickControl(searchBtn);
+    clickControl(selectAll);
+    clickControl(collectBtn);
     const QString text = status->text();
     QVERIFY2(text.contains(QStringLiteral("抓取保存 0 篇")), qPrintable(text));
     QVERIFY2(text.contains(QStringLiteral("跳过 2 篇")), qPrintable(text));
@@ -816,7 +836,7 @@ void TestAcquisitionUi::suggestRefinesThenSearchWithCheckedWords()
     keyword->setText(QStringLiteral("锁"));
 
     // 1) 细化：取回 3 个候选词，默认不勾选。
-    QTest::mouseClick(suggestBtn, Qt::LeftButton);
+    clickControl(suggestBtn);
     QCOMPARE(suggestList->count(), 3);
     QCOMPARE(page->suggestionCount(), 3);
     QVERIFY2(status->text().contains(QStringLiteral("更详细的关键词")),
@@ -826,7 +846,7 @@ void TestAcquisitionUi::suggestRefinesThenSearchWithCheckedWords()
     // 2) 勾选 2 个词后确认：关键词框回填拼接词，正式搜索用 query 路由。
     suggestList->item(0)->setCheckState(Qt::Checked);
     suggestList->item(2)->setCheckState(Qt::Checked);
-    QTest::mouseClick(useBtn, Qt::LeftButton);
+    clickControl(useBtn);
     QCOMPARE(keyword->text(), QStringLiteral("互斥锁 读写锁"));
     QCOMPARE(resultList->count(), 1);
     QVERIFY2(status->text().contains(QStringLiteral("搜索到 1 条结果")),
@@ -862,7 +882,7 @@ void TestAcquisitionUi::directSearchStillWorksWithoutRefine()
     QVERIFY(combo && keyword && searchBtn && resultList);
     combo->setCurrentIndex(combo->findData(subjectId));
     keyword->setText(QStringLiteral("互斥锁"));
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    clickControl(searchBtn);
     QCOMPARE(resultList->count(), 2);
 }
 
@@ -893,7 +913,7 @@ void TestAcquisitionUi::suggestFailureShowsFallback()
     QVERIFY(combo && keyword && suggestBtn && suggestList && status);
     combo->setCurrentIndex(combo->findData(subjectId));
     keyword->setText(QStringLiteral("锁"));
-    QTest::mouseClick(suggestBtn, Qt::LeftButton);
+    clickControl(suggestBtn);
 
     const QString text = status->text();
     QVERIFY2(text.contains(QStringLiteral("细化关键词失败")), qPrintable(text));
@@ -933,11 +953,11 @@ void TestAcquisitionUi::suggestUncheckedShowsPrompt()
     QVERIFY(combo && keyword && suggestBtn && suggestList && useBtn && resultList && status);
     combo->setCurrentIndex(combo->findData(subjectId));
     keyword->setText(QStringLiteral("锁"));
-    QTest::mouseClick(suggestBtn, Qt::LeftButton);
+    clickControl(suggestBtn);
     QCOMPARE(suggestList->count(), 2);
 
     // 不勾选任何候选就点「用所选词搜索」：提示先勾选，不发正式搜索请求。
-    QTest::mouseClick(useBtn, Qt::LeftButton);
+    clickControl(useBtn);
     QVERIFY2(status->text().contains(QStringLiteral("勾选")), qPrintable(status->text()));
     QCOMPARE(resultList->count(), 0);
 }
@@ -970,7 +990,7 @@ void TestAcquisitionUi::searchNetworkFailureShowsDirectUrlFallback()
     QVERIFY(acqCombo && keyword && searchBtn && urlEdit && status);
     acqCombo->setCurrentIndex(acqCombo->findData(subjectId));
     keyword->setText(QStringLiteral("C++"));
-    QTest::mouseClick(searchBtn, Qt::LeftButton);
+    clickControl(searchBtn);
 
     const QString text = status->text();
     QVERIFY2(text.contains(QStringLiteral("搜索失败")), qPrintable(text));
@@ -1012,7 +1032,7 @@ void TestAcquisitionUi::expandShowsCheckableKnowledgePoints()
     QVERIFY(combo && keyword && expandBtn && expansionList && collectExpandedBtn && status && page);
     combo->setCurrentIndex(combo->findData(subjectId));
     keyword->setText(QStringLiteral("互斥锁"));
-    QTest::mouseClick(expandBtn, Qt::LeftButton);
+    clickControl(expandBtn);
 
     QCOMPARE(page->expansionPointCount(), 5);
     QCOMPARE(expansionList->count(), 5);
@@ -1035,7 +1055,7 @@ void TestAcquisitionUi::expandShowsCheckableKnowledgePoints()
     // 全不勾选点抓取：提示先勾选、不发请求、不落库。
     for (int i = 0; i < expansionList->count(); ++i)
         expansionList->item(i)->setCheckState(Qt::Unchecked);
-    QTest::mouseClick(collectExpandedBtn, Qt::LeftButton);
+    clickControl(collectExpandedBtn);
     QVERIFY2(status->text().contains(QStringLiteral("请至少勾选一个知识点")),
              qPrintable(status->text()));
     QCOMPARE(countResources(subjectId, QStringLiteral("cleaned")), 0);
@@ -1072,13 +1092,13 @@ void TestAcquisitionUi::collectExpandedBuildsTreeAndFocusesKnowledgePage()
     QVERIFY(combo && keyword && expandBtn && expansionList && collectExpandedBtn && status);
     combo->setCurrentIndex(combo->findData(subjectId));
     keyword->setText(QStringLiteral("互斥锁"));
-    QTest::mouseClick(expandBtn, Qt::LeftButton);
+    clickControl(expandBtn);
     QCOMPARE(expansionList->count(), 5);
 
     // 章节「概述」「实现」默认勾选；再手动勾上相关条目「信号量」（index 3）。
     expansionList->item(1)->setCheckState(Qt::Unchecked); // 子章节「类型」不选
     expansionList->item(3)->setCheckState(Qt::Checked);
-    QTest::mouseClick(collectExpandedBtn, Qt::LeftButton);
+    clickControl(collectExpandedBtn);
 
     const QString statusText = status->text();
     QVERIFY2(statusText.contains(QStringLiteral("候选知识点树")), qPrintable(statusText));
@@ -1128,7 +1148,7 @@ void TestAcquisitionUi::expandFailureShowsReasonAndFallback()
     QVERIFY(combo && keyword && expandBtn && expansionList && status);
     combo->setCurrentIndex(combo->findData(subjectId));
     keyword->setText(QStringLiteral("互斥锁"));
-    QTest::mouseClick(expandBtn, Qt::LeftButton);
+    clickControl(expandBtn);
 
     const QString text = status->text();
     QVERIFY2(text.contains(QStringLiteral("展开知识点失败")), qPrintable(text));

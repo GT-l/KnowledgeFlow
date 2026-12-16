@@ -388,7 +388,6 @@ void TestDiscoveryBenchmark::benchmarkCppDomainQuality()
     const AppError inferErr = inferrer.infer(subjectId, nodes, documents, options, &inferred, &stats);
     QVERIFY2(inferErr.isOk(), qPrintable(inferErr.message()));
     int correct = 0;
-    int matchedPairs = 0;
     for (const ExpectedRelation &item : expected)
     {
         bool found = false;
@@ -396,7 +395,6 @@ void TestDiscoveryBenchmark::benchmarkCppDomainQuality()
         {
             if (rel.sourceName == item.source && rel.targetName == item.target)
             {
-                ++matchedPairs;
                 if (rel.type == item.type)
                     ++correct;
                 found = true;
@@ -410,7 +408,6 @@ void TestDiscoveryBenchmark::benchmarkCppDomainQuality()
             {
                 if (rel.targetName == item.source && rel.sourceName == item.target)
                 {
-                    ++matchedPairs;
                     if (rel.type == item.type)
                         ++correct;
                     break;

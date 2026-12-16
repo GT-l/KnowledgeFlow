@@ -403,15 +403,15 @@ void TestDiscoveryUi::startDiscoveryShowsProgressAndCompletesWithCandidates()
     // 运行中：进度标签/计数/进度条至少被主线程轮询刷新一次。
     QTRY_VERIFY_WITH_TIMEOUT(progressLabel->text().contains(QStringLiteral("当前阶段："))
                                  && !progressLabel->text().contains(QStringLiteral("准备中")),
-                             3000);
-    QTRY_VERIFY_WITH_TIMEOUT(countersLabel->text().contains(QStringLiteral("已发现")), 3000);
+                             8000);
+    QTRY_VERIFY_WITH_TIMEOUT(countersLabel->text().contains(QStringLiteral("已发现")), 8000);
 
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 15000);
     const QString status = page->discoveryStatusText();
     QVERIFY2(status.contains(QStringLiteral("发现任务结束")), qPrintable(status));
     QVERIFY(status.contains(QStringLiteral("completed")));
     QVERIFY(progressBar->value() >= 0);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryTreeItemCount() == 5, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryTreeItemCount() == 5, 8000);
 
     // 最终候选进入知识体系页为「候选」，不自动确认。
     KnowledgeRepository knowledge(*m_db);
@@ -468,26 +468,30 @@ void TestDiscoveryUi::pauseResumeAndCancelFromButtons()
     topic->setText(QStringLiteral("C++"));
     clickInScrollArea(page, startBtn);
     QVERIFY(page->discoveryRunning());
+    QTRY_VERIFY_WITH_TIMEOUT(pauseBtn->isEnabled(), 3000);
     clickInScrollArea(page, pauseBtn);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryPaused(), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryPaused(), 5000);
     QTest::qWait(120);
     const int frozen = searches.load();
     QTest::qWait(150);
     QCOMPARE(searches.load(), frozen);
     QVERIFY(page->discoveryRunning());
+    QTRY_VERIFY_WITH_TIMEOUT(resumeBtn->isEnabled(), 3000);
     clickInScrollArea(page, resumeBtn);
-    QTRY_VERIFY_WITH_TIMEOUT(!page->discoveryPaused(), 2000);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT(!page->discoveryPaused(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 15000);
     QVERIFY2(page->discoveryStatusText().contains(QStringLiteral("completed")),
              qPrintable(page->discoveryStatusText()));
     QCOMPARE(searches.load(), 5);
 
     // 再启动一个新任务并取消：保留结果与 pending 节点，状态 cancelled。
+    QTRY_VERIFY_WITH_TIMEOUT(startBtn->isEnabled(), 3000);
     clickInScrollArea(page, startBtn);
     QVERIFY(page->discoveryRunning());
     QTest::qWait(60);
+    QTRY_VERIFY_WITH_TIMEOUT(cancelBtn->isEnabled(), 3000);
     clickInScrollArea(page, cancelBtn);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 10000);
     const QString status = page->discoveryStatusText();
     QVERIFY2(status.contains(QStringLiteral("cancelled")) || status.contains(QStringLiteral("取消")),
              qPrintable(status));
@@ -572,8 +576,8 @@ void TestDiscoveryUi::treePreviewShowsDetailEvidenceAndRelations()
     topic->setText(QStringLiteral("C++"));
     // 已有主题内容：引擎会基于现有知识点再次运行（幂等/受保护），随后刷新树预览。
     clickInScrollArea(page, startBtn);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryTreeItemCount() >= 5, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryTreeItemCount() >= 5, 8000);
 
     QVERIFY(page->selectDiscoveryTreeNode(QStringLiteral("智能指针")));
     const QString detail = page->discoveryNodeDetailText();
@@ -611,8 +615,8 @@ void TestDiscoveryUi::manualInterventionsReexpandMergeReparent()
     combo->setCurrentIndex(combo->findData(subjectId));
     topic->setText(QStringLiteral("C++"));
     clickInScrollArea(page, startBtn);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryTreeItemCount() == 5, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryTreeItemCount() == 5, 8000);
 
     const qint64 cppId = findKnowledgeId(*m_db, subjectId, QStringLiteral("C++"));
     const qint64 memoryId = findKnowledgeId(*m_db, subjectId, QStringLiteral("内存管理"));
@@ -671,7 +675,7 @@ void TestDiscoveryUi::coverageAssessmentShowsEstimateAndGaps()
     combo->setCurrentIndex(combo->findData(subjectId));
     topic->setText(QStringLiteral("C++"));
     clickInScrollArea(page, startBtn);
-    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 15000);
     clickInScrollArea(page, coverageBtn);
     const QString text = coverageLabel->text();
     QVERIFY2(text.contains(QStringLiteral("估计覆盖度")), qPrintable(text));

@@ -4,7 +4,7 @@
 > 代码基线：`606f9ac`（E11-A 审计方案提交）；版本仍 **0.0.4**（D-E11-7，不提前改版本、不打 tag、不发 Release）
 > 依据：`docs/E11_MASTER_PLAN.md`（用户确认的 D-E11-1 ~ D-E11-9）、`docs/E11_A_AUDIT_PLAN.md`（E11-A 方案）
 > 范围：**仅 E11-A**（发现任务基础设施 + 数据库 v20 + Provider 元数据/能力/健康检查默认接口）
-> 状态：**本地验收通过**（44/44 套件、0 warning、637 项用例、`build-e11a`；3/3 变异测试被捕获）；CI 待回填
+> 状态：**本地 + CI 双验收通过**（44/44 套件、0 warning、637 项用例、`build-e11a`；3/3 变异测试被捕获；CI run `49713969503` 三车道全 success、release skipped，版本保持 0.0.4 未发版）
 
 ---
 
@@ -102,7 +102,12 @@ QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-e11a bash scripts/run_tests.sh
 
 ### 5.4 CI
 
-> 待 push 后回填：commit 号、main run 号、三车道（macOS arm64 / macOS Intel x64 / Windows x64）结论。本批不打 tag、不发 Release、版本保持 0.0.4。
+- commit：`a151bfa`（`feat(E11-A): 发现基础设施（Domain/Discovery + DiscoveryRepository + schema v20 + Provider 元数据接口）`）
+- main run：`49713969503`（event `push`，`head_branch=main`，2026-12-16T03:55:19Z ~ 04:15:24Z）→ **completed success**
+  - `windows-latest (x64)`：Build + CTest + 打包 success
+  - `macos-latest (arm64)`：Build + CTest + 打包 success
+  - `macos-15-intel (x64)`：Build + CTest + 打包 success
+  - `release` job：skipped（非 tag；本批不打 tag、不发 Release，版本保持 0.0.4）
 
 ---
 

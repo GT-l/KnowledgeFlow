@@ -4,7 +4,7 @@
 > 代码基线：`6e91e64`（E11-G 提交后）；版本仍 **0.0.4**（E11 开发期保持，全部批次完成发版 v0.0.5）
 > 依据：`docs/E11_MASTER_PLAN.md`（E11-H 行；D-E11-3、D-E11-6）
 > 范围：**仅 E11-H**（`OpenAiCompatibleEnhancer` 真实 OpenAI 兼容客户端 + 环境变量配置默认关闭 + JSON/证据/URL 校验 + 模型回退/限流退避/超时 + 失败回落规则路径；无 schema 变更）
-> 状态：**本地验收通过**（50/50 套件、0 warning、728 项用例、`build-e11d`；E11-H 4/4 变异测试被捕获；CI 待回填）
+> 状态：**本地验收通过**（50/50 套件、0 warning、728 项用例、`build-e11d`；E11-H 4/4 变异测试被捕获；CI run `49789069501` Windows success、两 macOS 与 release 被后续 push 按 concurrency 取消，同代码由 run `49791112068` 三车道 success 复验）
 
 ---
 
@@ -104,10 +104,10 @@
 
 ### CI 记录
 
-- commit：待回填
-- main run：待回填
-- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：待回填
-- release job：skipped（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
+- commit：`df56e7e`
+- main run：`49789069501`（2026-12-16T11:45:59Z ~ 11:58:32Z，conclusion **cancelled**：后续 E11-I 提交 `5c5941a` 的 push 触发新 run，按仓库 `concurrency`（`cancel-in-progress: true`）取消了本次 run）
+- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：Windows x64 **success**（11:46:39Z ~ 11:55:04Z）；macOS Intel x64 **cancelled**（11:46:40Z ~ 11:58:31Z）、macOS arm64 **cancelled**（11:56:42Z ~ 11:58:15Z，排队较久、刚开始即被取消）；两 macOS 车道由后续累计代码的 run `49791112068`（head `5c5941a`，含 E11-H 全部改动）三车道 success 复验
+- release job：cancelled（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
 
 ---
 

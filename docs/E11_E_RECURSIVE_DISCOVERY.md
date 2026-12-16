@@ -4,7 +4,7 @@
 > 代码基线：`f26f6d4`（E11-D 文档回填后）；版本仍 **0.0.4**（D-E11-7/9：不提前改版本、不打 tag、不发 Release）
 > 依据：`docs/E11_MASTER_PLAN.md`（D-E11-1~9；第 8 节 E11-E 行）
 > 范围：**仅 E11-E**（`KnowledgeCandidateExtractor` + `KnowledgeDiscoveryEngine` + `DiscoveryControl` + `DiscoveryRepository::setNodeKnowledgeId`；递归 BFS 多层发现、预算/停止条件、暂停/取消与断点续跑）
-> 状态：**本地验收通过**（48/48 套件、0 warning、708 项用例、`build-e11d`；E11-E 4/4 变异测试被捕获；CI 待回填）
+> 状态：**本地验收通过**（48/48 套件、0 warning、708 项用例、`build-e11d`；E11-E 4/4 变异测试被捕获；CI run `49784276436`（head `61c9662`）三车道 success、release skipped）
 
 ---
 
@@ -91,9 +91,9 @@
 
 ### CI 记录
 
-- commit：待回填
-- main run：待回填
-- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：待回填
+- commit：`61c9662`（E11-E 与 E11-F 同提交）
+- main run：`49784276436`（2026-12-16T11:18:46Z ~ 11:29:12Z，conclusion **success**）
+- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：全 **success**（macOS arm64 11:18:50Z ~ 11:25:21Z；macOS Intel x64 11:18:50Z ~ 11:29:11Z；Windows x64 11:18:49Z ~ 11:28:13Z）
 - release job：skipped（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
 
 ---

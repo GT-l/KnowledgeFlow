@@ -4,7 +4,7 @@
 > 代码基线：`f26f6d4` 后（E11-E/F 已提交 `61c9662`）；版本仍 **0.0.4**（E11 开发期保持，全部批次完成发版 v0.0.5）
 > 依据：`docs/E11_MASTER_PLAN.md`（E11-G 行；§7 v22 DDL）
 > 范围：**仅 E11-G**（`Domain/Coverage.h`、`CoverageService`、`CoverageRepository`、schema v22 `coverage_assessments` + 2 索引、备份核心表纳表、缺口转扩展任务）
-> 状态：**本地验收通过**（49/49 套件、0 warning、718 项用例、`build-e11d`；E11-G 4/4 变异测试被捕获；CI 待回填）
+> 状态：**本地验收通过**（49/49 套件、0 warning、718 项用例、`build-e11d`；E11-G 4/4 变异测试被捕获；CI run `49787182707` Windows/arm64 success、macOS Intel 被后续 push 按 concurrency 取消，同代码由 run `49791112068` 三车道 success 复验）
 
 ---
 
@@ -93,10 +93,10 @@
 
 ### CI 记录
 
-- commit：待回填
-- main run：待回填
-- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：待回填
-- release job：skipped（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
+- commit：`6e91e64`
+- main run：`49787182707`（2026-12-16T11:35:06Z ~ 11:46:36Z，conclusion **cancelled**：后续 E11-H 提交 `df56e7e` 的 push 触发新 run，按仓库 `concurrency`（`cancel-in-progress: true`）取消了本次 run）
+- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：Windows x64 **success**（11:35:09Z ~ 11:42:40Z）、macOS arm64 **success**（11:35:10Z ~ 11:40:59Z）、macOS Intel x64 **cancelled**（11:35:10Z ~ 11:46:36Z 被取消，未完成）；macOS Intel 车道由后续累计代码的 run `49791112068`（head `5c5941a`，含 E11-G 全部改动）三车道 success 复验
+- release job：cancelled（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
 
 ---
 

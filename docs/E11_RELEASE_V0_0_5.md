@@ -37,17 +37,22 @@
 
 ## 4. CI 与 GitHub Release
 
-- commit：待回填
+- commit：`61ac400`（tag `v0.0.5` 指向 `61ac400`；版本号与发布说明在 `ec617ef`，发版前 CI 修复在 `c1fe0ab` / `61ac400`）
 - tag：`v0.0.5`
-- tag run：待回填（三车道 macOS arm64 / macOS Intel x64 / Windows x64 + release job 全部 success 后回填）
-- main run：待回填（三车道 success、release skipped）
-- [Release v0.0.5](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.5) 资产待回填：
+- tag run：`49812374372`（2026-12-16T13:51:31Z ~ 14:02:33Z）三车道 + release job 全部 **success**（macOS arm64 13:51:34Z ~ 13:58:33Z；Windows x64 13:51:34Z ~ 14:00:46Z；macOS Intel x64 13:51:35Z ~ 14:02:03Z；release 14:02:06Z ~ 14:02:32Z）
+- main run：`49809730914`（head `61ac400`，2026-12-16T13:37:59Z ~ 13:50:07Z）三车道 success、release skipped
+- [Release v0.0.5](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.5)（2026-12-16T14:02:29Z 发布）资产：
 
 | 资产 | 字节数 |
 | --- | ---: |
-| `KnowledgeFlow-0.0.5-macOS-arm64.dmg` | 待回填 |
-| `KnowledgeFlow-0.0.5-macOS-x64.dmg` | 待回填 |
-| `KnowledgeFlow-0.0.5-Windows-x64.zip` | 待回填 |
+| `KnowledgeFlow-0.0.5-macOS-arm64.dmg` | 28,964,771 |
+| `KnowledgeFlow-0.0.5-macOS-x64.dmg` | 29,074,599 |
+| `KnowledgeFlow-0.0.5-Windows-x64.zip` | 40,320,522 |
+
+- 发版前 CI 失败与修复（如实记录）：
+  1. **macOS 两车道门禁失败**（runs `49795774723` / `49798607420`）：`AcquisitionPage` 外层改为 `QScrollArea` 后，`kf_acquisition_ui` 旧用例在 macOS QPA 命中测试下点击滚动区外控件无效（Windows 走 widget 直接发事件才通过）；`c1fe0ab` 新增 `clickControl()`（`ensureWidgetVisible` + `processEvents` + `qWait` 后点击），同时去掉基准测试未使用计数变量、放宽发现界面测试超时；run `49804430112` 中 macOS Intel x64 车道转为 success。
+  2. **Windows 车道 `kf_discovery_async` 竞态失败**（run `49804430112`）：取消用例用 `QTimer::singleShot(30, …cancel())`，慢 runner 上取消早于首个搜索结果落库；`61ac400` 改为在首次抓取回调中 `QMetaObject::invokeMethod(..., Qt::QueuedConnection)` 排队到主线程取消，并放宽事件循环 tick 断言与析构连接检测超时。
+  3. **CI 自诊断**：`ec617ef` 在 `Full regression gate` 后新增 `Report gate failure details` 步骤（门禁失败时把 `warnings.txt` / `ctest.log` / `build.log` 关键行输出为 Actions 注解），`61ac400` 修正其 `emit` 函数退出码。
 
 ## 5. 下载与验证
 

@@ -4,7 +4,7 @@
 > 代码基线：`5c5941a`（E11-I 提交后）；版本仍 **0.0.4**（E11 开发期保持，全部批次完成后发版 v0.0.5）
 > 依据：`docs/E11_MASTER_PLAN.md`（E11-J 行；D-E11-1 ~ D-E11-9）
 > 范围：**仅 E11-J**（`AcquisitionPage` 五区升级 + `DiscoveryRuntime` 回调装配 + `MainWindow`/`main.cpp` 接线 + `kf_discovery_ui` + `kf_discovery_benchmark` + 文档）；无 schema 变更（仍 v22）
-> 状态：**本地验收通过**（53/53 套件、0 warning、752 项用例、`build-e11d`；E11-J 4/4 变异测试被捕获；CI 待回填）
+> 状态：**本地验收通过**（53/53 套件、0 warning、752 项用例、`build-e11d`；E11-J 4/4 变异测试被捕获；CI 最终 run `49809730914`（head `61ac400`）三车道 success、release skipped；发版见 tag run `49812374372`）
 
 ---
 
@@ -83,10 +83,15 @@
 
 ### CI 记录
 
-- commit：待回填
-- main run：待回填
-- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：待回填
-- release job：skipped（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
+- commit：`febdc9a`（E11-J 功能 + 测试）→ `de0f921`（发现界面测试点击前滚动到视口）→ `c1fe0ab`（macOS 车道门禁修复：采集页测试点击前滚动到视口、去掉基准未使用计数变量、放宽发现界面测试超时）→ `ec617ef`（发布 v0.0.5：版本 0.0.4 → 0.0.5 + 发布说明 + CI 门禁失败自诊断注解）→ `61ac400`（异步取消用例改为抓取回调内排队取消；CI 自诊断步骤修正退出码）
+- main run：最终 `49809730914`（head `61ac400`，2026-12-16T13:37:59Z ~ 13:50:07Z，conclusion **success**）
+- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：全 **success**（macOS arm64 13:43:05Z ~ 13:50:06Z；macOS Intel x64 13:38:05Z ~ 13:47:34Z；Windows x64 13:38:02Z ~ 13:46:05Z）
+- release job：skipped（非 tag；发版由 tag `v0.0.5` 的 tag run `49812374372` 三车道 + release job 全 success 完成，见 `docs/E11_RELEASE_V0_0_5.md`）
+- 途中失败与修复（如实记录，共 3 次失败 run）：
+  - run `49795774723`（head `febdc9a`）：**failure**——macOS arm64 / macOS Intel x64 两车道 `Full regression gate` 失败、Windows x64 success；根因 = `AcquisitionPage` 外层改为 `QScrollArea` 后，`kf_acquisition_ui` 旧用例在 macOS QPA 命中测试（`QTEST_QPA_MOUSE_HANDLING`）下点击滚动区外控件被裁剪无效（Windows 走 widget 直接发事件才通过）；同因触发 `test_discovery_benchmark.cpp` 未使用计数变量告警风险；修复见 `c1fe0ab`（新增 `clickControl()`：点击前 `ensureWidgetVisible(target, 24, 24)` + `processEvents()` + `qWait(10)`）。
+  - run `49798607420`（head `de0f921`）：**failure**——macOS 两车道仍失败（`de0f921` 只修了发现界面测试的滚动点击，旧采集页 `kf_acquisition_ui` 尚未修）；`c1fe0ab` 一并修复后 macOS Intel 车道首次通过（见下一条 run）。
+  - run `49804430112`（head `ec617ef`，含 v0.0.5 版本号与发布说明）：**failure**——**macOS Intel x64 success**（修复生效）、Windows x64 failure（`kf_discovery_async` 套件 `asyncJobCancelKeepsResultsAndCancelledState` 失败，5.27s：用例用 `QTimer::singleShot(30, …job.cancel())`，慢 runner 上取消可能早于首个搜索结果落库）、macOS arm64 被后续 push 取消；修复见 `61ac400`（把取消改为在首次抓取回调中 `QMetaObject::invokeMethod(jobPtr, [jobPtr]{ jobPtr->cancel(); }, Qt::QueuedConnection)` 排队到主线程；`ticksWhileRunning >= 3` 放宽为 `>= 2`；析构连接检测超时 3000 → 8000ms；CI `Report gate failure details` 步骤 `emit` 函数返回码修正）。
+  - run `49809730914`（head `61ac400`）：三车道全 success、release skipped（非 tag；随后打 tag `v0.0.5` 走 tag run `49812374372` 发布）。
 
 ---
 
@@ -103,4 +108,4 @@
 
 ## 6. 下一步
 
-**发布 v0.0.5（E11 智能知识发现与知识体系构建引擎）**：版本 0.0.4 → 0.0.5、写 `docs/E11_RELEASE_V0_0_5.md`、全量门禁、提交推送、打 tag `v0.0.5` 触发 Release 三车道构建与发布、回填 E11-E ~ E11-J 的 CI 记录。
+**已发布 v0.0.5（E11 智能知识发现与知识体系构建引擎）**：版本 0.0.4 → 0.0.5（`CMakeLists.txt` / `README.md` / `docs/USER_GUIDE.md` 一致）；tag `v0.0.5`（指向 `61ac400`）→ tag run `49812374372`（2026-12-16T13:51:31Z ~ 14:02:33Z）三车道 + release job 全部 success；GitHub Release `v0.0.5`（2026-12-16T14:02:29Z 发布）产出 3 个安装包：`KnowledgeFlow-0.0.5-macOS-arm64.dmg`（28,964,771 字节）、`KnowledgeFlow-0.0.5-macOS-x64.dmg`（29,074,599 字节）、`KnowledgeFlow-0.0.5-Windows-x64.zip`（40,320,522 字节）。详见 `docs/E11_RELEASE_V0_0_5.md`。后续建议：真实网络发现质量抽样、Windows 真机验收、macOS 签名/公证。

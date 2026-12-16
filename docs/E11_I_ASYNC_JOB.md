@@ -4,7 +4,7 @@
 > 代码基线：`df56e7e`（E11-H 提交后）；版本仍 **0.0.4**（E11 开发期保持，全部批次完成发版 v0.0.5）
 > 依据：`docs/E11_MASTER_PLAN.md`（E11-I 行；D-E11-1、D-E11-5、D-E11-8）
 > 范围：**仅 E11-I**（`KnowledgeDiscoveryJob`：QtConcurrent 后台线程 + 主线程轮询 Mailbox 发信号 + pause/resume/cancel + 析构有界等待 + 工作线程数据库连接回收 + 检查点续跑；无 schema 变更）
-> 状态：**本地验收通过**（51/51 套件、0 warning、738 项用例、`build-e11d`；E11-I 4/4 变异测试被捕获；CI 待回填）
+> 状态：**本地验收通过**（51/51 套件、0 warning、738 项用例、`build-e11d`；E11-I 4/4 变异测试被捕获；CI run `49791112068`（head `5c5941a`）三车道 success、release skipped）
 
 ---
 
@@ -64,9 +64,9 @@
 
 ### CI 记录
 
-- commit：待回填
-- main run：待回填
-- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：待回填
+- commit：`5c5941a`
+- main run：`49791112068`（2026-12-16T11:57:51Z ~ 12:07:48Z，conclusion **success**）
+- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：全 **success**（macOS arm64 11:58:34Z ~ 12:01:00Z；macOS Intel x64 11:58:34Z ~ 12:07:47Z；Windows x64 11:58:35Z ~ 12:05:14Z）
 - release job：skipped（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
 
 ---

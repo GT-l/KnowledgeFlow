@@ -76,6 +76,8 @@ add_library(kf_core STATIC
     src/Application/QueryPlanner.cpp
     src/Application/ProviderRegistry.h
     src/Application/ProviderRegistry.cpp
+    src/Application/SearchFusion.h
+    src/Application/SearchFusion.cpp
     src/Application/ParseResourcesUseCase.h
     src/Application/ParseResourcesUseCase.cpp
     src/Application/BuildKnowledgeCandidatesUseCase.h
@@ -243,6 +245,8 @@ add_library(kf_core STATIC
     src/Infrastructure/AcquisitionQueue.cpp
     src/Infrastructure/HtmlContentParser.h
     src/Infrastructure/HtmlContentParser.cpp
+    src/Infrastructure/HtmlLinkExtractor.h
+    src/Infrastructure/HtmlLinkExtractor.cpp
     src/Infrastructure/ChineseLexicon.h
     src/Infrastructure/ChineseLexicon.cpp
     src/Infrastructure/StopWordList.h

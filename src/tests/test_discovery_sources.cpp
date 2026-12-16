@@ -12,6 +12,7 @@
 
 #include "Application/AcquisitionService.h"
 #include "Application/ProviderRegistry.h"
+#include "Application/SearchFusion.h"
 #include "Application/SubjectService.h"
 #include "Domain/Acquisition.h"
 #include "Domain/AppPaths.h"
@@ -21,7 +22,9 @@
 #include "Infrastructure/BraveSearchProvider.h"
 #include "Infrastructure/CrossrefSearchProvider.h"
 #include "Infrastructure/Database.h"
+#include "Infrastructure/DiscoveryRepository.h"
 #include "Infrastructure/GitHubSearchProvider.h"
+#include "Infrastructure/HtmlLinkExtractor.h"
 #include "Infrastructure/HttpFetcher.h"
 #include "Infrastructure/OfficialDocsSearchProvider.h"
 #include "Infrastructure/RobotsTxtCache.h"
@@ -317,6 +320,26 @@ domain::SearchResultItem makeItem(const QString &title, const QString &url)
     return item;
 }
 
+domain::FusionInput makeFusionInput(const QString &provider, const QString &sourceName,
+                                    const QString &sourceType, double credibility,
+                                    const QString &title, const QString &url,
+                                    const QString &snippet = QString(),
+                                    const QString &contentText = QString(),
+                                    const QString &language = QString())
+{
+    domain::FusionInput input;
+    input.provider = provider;
+    input.sourceName = sourceName;
+    input.sourceType = sourceType;
+    input.credibility = credibility;
+    input.title = title;
+    input.url = url;
+    input.snippet = snippet;
+    input.contentText = contentText;
+    input.language = language;
+    return input;
+}
+
 QString writeFile(const QTemporaryDir &dir, const QString &name, const QByteArray &content)
 {
     const QString path = dir.path() + QLatin1Char('/') + name;
@@ -407,6 +430,13 @@ const char *const kBraveJson =
     "{\"title\":\"Second\",\"url\":\"https://example.test/page2\",\"description\":\"Second desc\"}"
     "]}}";
 
+bool fusionCounterInvariant(const domain::FusionStats &stats)
+{
+    return stats.uniqueCount + stats.duplicateUrlCount + stats.duplicateHashCount +
+               stats.duplicateSimilarCount + stats.skippedCount ==
+           stats.inputCount;
+}
+
 } // namespace
 
 /**
@@ -451,6 +481,16 @@ private slots:
     void acquisitionServiceMultiSourceHandlesExplicitProvidersAndErrors();
     void acquisitionServiceMultiSourceValidatesInputsCancellationAndArchive();
     void acquisitionServiceUsesConfiguredDefaultProvider();
+
+    // ---- E11-D 结果融合与内容分析 ----
+    void searchFusionNormalizesUrlVariants();
+    void searchFusionNormalizesTitlesAndHashesContent();
+    void searchFusionDeduplicatesUrlVariantsAndMergesMultiSourceEvidence();
+    void searchFusionDeduplicatesContentHashTitleSimilarityAndSynonyms();
+    void searchFusionSimilarityThresholdAndOptionsControlMerging();
+    void searchFusionMarksExistingDuplicatesAndSkipsInvalidUrls();
+    void searchFusionPersistsResultsAndRepositoryEnforcesStateMachine();
+    void htmlLinkExtractorExtractsResolvedUniqueHttpLinks();
 
 private:
     qint64 newSubject(const QString &name);
@@ -1829,6 +1869,720 @@ void TestDiscoverySources::acquisitionServiceUsesConfiguredDefaultProvider()
     // 注册表只读访问：服务暴露的来源集合与注入一致。
     QCOMPARE(service->providerRegistry().all().size(), 1);
     QCOMPARE(service->providerRegistry().infos().first().id, QStringLiteral("fake-default"));
+}
+
+void TestDiscoverySources::searchFusionNormalizesUrlVariants()
+{
+    using application::SearchFusion;
+
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral(
+                 "HTTPS://Example.TEST:443/a/b/?utm_source=x&utm_medium=y&gclid=1#frag")),
+             QStringLiteral("https://example.test/a/b"));
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("HTTP://Example.test:80/Path/")),
+             QStringLiteral("http://example.test/Path"));
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("https://example.test:8443/a/")),
+             QStringLiteral("https://example.test:8443/a"));
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("https://example.test/p?b=2&a=1&utm_campaign=z#x")),
+             QStringLiteral("https://example.test/p?a=1&b=2"));
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("https://example.test/page?q=c%2B%2B&utm_source=1")),
+             QStringLiteral("https://example.test/page?q=c++"));
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("https://example.test")),
+             QStringLiteral("https://example.test/"));
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("https://example.test/?fbclid=abc&ref=home")),
+             QStringLiteral("https://example.test/"));
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("https://example.test/x?keep=1&mc_cid=9#top")),
+             QStringLiteral("https://example.test/x?keep=1"));
+
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("ftp://example.test/a")), QString());
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("mailto:a@example.test")), QString());
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("not a url")), QString());
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("http:///only-path")), QString());
+    QCOMPARE(SearchFusion::normalizeUrl(QStringLiteral("   ")), QString());
+}
+
+void TestDiscoverySources::searchFusionNormalizesTitlesAndHashesContent()
+{
+    using application::SearchFusion;
+
+    QCOMPARE(SearchFusion::normalizeTitle(QStringLiteral("  互斥锁  ")), QStringLiteral("互斥锁"));
+    QCOMPARE(SearchFusion::normalizeTitle(QStringLiteral("  互斥锁  "), true), QStringLiteral("mutex"));
+    QCOMPARE(SearchFusion::normalizeTitle(QStringLiteral("Mutex"), true), QStringLiteral("mutex"));
+    QCOMPARE(SearchFusion::normalizeTitle(QStringLiteral("C++  Smart-Pointer!")),
+             QStringLiteral("c++ smart pointer"));
+    QCOMPARE(SearchFusion::normalizeTitle(QStringLiteral("C++"), true), QStringLiteral("c++"));
+    QCOMPARE(SearchFusion::normalizeTitle(QStringLiteral("C"), true), QStringLiteral("c"));
+    QCOMPARE(SearchFusion::normalizeTitle(QString()), QString());
+
+    QVERIFY(SearchFusion::contentHash(QString()).isEmpty());
+    QVERIFY(SearchFusion::contentHash(QStringLiteral(" \n\t ")).isEmpty());
+    const QString hash1 =
+        SearchFusion::contentHash(QStringLiteral("Graph & Learning\r\npage"));
+    const QString hash2 =
+        SearchFusion::contentHash(QStringLiteral("Graph   &  Learning\n page "));
+    QCOMPARE(hash1.size(), 64);
+    QCOMPARE(hash1, hash2);
+    QVERIFY(hash1 != SearchFusion::contentHash(QStringLiteral("different text")));
+}
+
+void TestDiscoverySources::searchFusionDeduplicatesUrlVariantsAndMergesMultiSourceEvidence()
+{
+    domain::SearchResultItem wikiItem =
+        makeItem(QStringLiteral("Mutex"),
+                 QStringLiteral("https://example.test/wiki/Mutex?utm_source=feed#History"));
+    wikiItem.providerId = QStringLiteral("wikipedia");
+    wikiItem.sourceName = QStringLiteral("维基百科");
+    wikiItem.sourceType = QStringLiteral("encyclopedia");
+    wikiItem.credibility = 0.7;
+    wikiItem.snippet = QStringLiteral("Overview of mutual exclusion.");
+
+    domain::FusionInput wikiInput = application::SearchFusion::makeInput(
+        wikiItem, 0, 0, 0, QStringLiteral("en"), QStringLiteral("mutex"),
+        QStringLiteral("definition"));
+    QCOMPARE(wikiInput.provider, QStringLiteral("wikipedia"));
+    QCOMPARE(wikiInput.sourceName, QStringLiteral("维基百科"));
+    QCOMPARE(wikiInput.sourceType, QStringLiteral("encyclopedia"));
+    QCOMPARE(wikiInput.credibility, 0.7);
+    QCOMPARE(wikiInput.url, QStringLiteral("https://example.test/wiki/Mutex?utm_source=feed#History"));
+    QCOMPARE(wikiInput.queryKeyword, QStringLiteral("mutex"));
+    QCOMPARE(wikiInput.dimension, QStringLiteral("definition"));
+
+    QList<domain::FusionInput> inputs;
+    inputs.append(wikiInput);
+    inputs.append(makeFusionInput(QStringLiteral("stackexchange"), QStringLiteral("Stack Exchange"),
+                                  QStringLiteral("community"), 0.6,
+                                  QStringLiteral("How does mutex work?"),
+                                  QStringLiteral("HTTPS://Example.TEST:443/wiki/Mutex/"),
+                                  QStringLiteral("Q&A about locks."), QString(), QStringLiteral("en")));
+    inputs.append(makeFusionInput(QStringLiteral("arxiv"), QStringLiteral("arXiv"),
+                                  QStringLiteral("academic"), 0.8,
+                                  QStringLiteral("Mutex formal model"),
+                                  QStringLiteral("https://example.test/wiki/Mutex#top"),
+                                  QStringLiteral("Formal analysis."), QString(), QStringLiteral("en")));
+
+    domain::FusionOutcome out;
+    domain::AppError err = application::SearchFusion::fuse(inputs, &out);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QVERIFY(fusionCounterInvariant(out.stats));
+    QCOMPARE(out.stats.inputCount, 3);
+    QCOMPARE(out.stats.uniqueCount, 1);
+    QCOMPARE(out.stats.duplicateUrlCount, 2);
+    QCOMPARE(out.stats.duplicateHashCount, 0);
+    QCOMPARE(out.stats.duplicateSimilarCount, 0);
+    QCOMPARE(out.stats.skippedCount, 0);
+    QCOMPARE(out.stats.existingDuplicateCount, 0);
+    QCOMPARE(out.stats.multiSourceGroupCount, 1);
+
+    QCOMPARE(out.records.size(), 3);
+    QCOMPARE(out.records.at(0).collectionStatus, domain::DiscoveryResultStatus::New);
+    QCOMPARE(out.records.at(1).collectionStatus, domain::DiscoveryResultStatus::DuplicateUrl);
+    QCOMPARE(out.records.at(2).collectionStatus, domain::DiscoveryResultStatus::DuplicateUrl);
+    for (const domain::DiscoveryResultRecord &record : out.records)
+    {
+        QCOMPARE(record.normalizedUrl, QStringLiteral("https://example.test/wiki/Mutex"));
+        QCOMPARE(record.dedupGroupKey, QStringLiteral("url:https://example.test/wiki/Mutex"));
+    }
+    // 来源追溯字段完整保留（不同来源各自保留自己的元数据）。
+    QCOMPARE(out.records.at(0).provider, QStringLiteral("wikipedia"));
+    QCOMPARE(out.records.at(0).sourceName, QStringLiteral("维基百科"));
+    QCOMPARE(out.records.at(0).sourceType, domain::SourceType::Encyclopedia);
+    QCOMPARE(out.records.at(0).credibility, 0.7);
+    QCOMPARE(out.records.at(1).provider, QStringLiteral("stackexchange"));
+    QCOMPARE(out.records.at(1).sourceName, QStringLiteral("Stack Exchange"));
+    QCOMPARE(out.records.at(1).sourceType, domain::SourceType::Community);
+    QCOMPARE(out.records.at(1).credibility, 0.6);
+    QCOMPARE(out.records.at(2).provider, QStringLiteral("arxiv"));
+    QCOMPARE(out.records.at(2).sourceType, domain::SourceType::Academic);
+    QCOMPARE(out.records.at(2).credibility, 0.8);
+
+    QCOMPARE(out.groups.size(), 1);
+    const domain::FusedResult &group = out.groups.first();
+    QCOMPARE(group.dedupGroupKey, QStringLiteral("url:https://example.test/wiki/Mutex"));
+    QCOMPARE(group.normalizedUrl, QStringLiteral("https://example.test/wiki/Mutex"));
+    QCOMPARE(group.title, QStringLiteral("Mutex"));
+    QCOMPARE(group.normalizedTitle, QStringLiteral("mutex"));
+    QCOMPARE(group.primaryIndex, 0);
+    QCOMPARE(group.credibility, 0.8);
+    QCOMPARE(group.sourceType, QStringLiteral("academic"));
+    QVERIFY(!group.duplicateOfExisting);
+    QCOMPARE(group.duplicateStatus, domain::DiscoveryResultStatus::New);
+    QCOMPARE(group.evidences.size(), 3);
+    QCOMPARE(group.evidences.at(0).status, domain::DiscoveryResultStatus::New);
+    QCOMPARE(group.evidences.at(1).status, domain::DiscoveryResultStatus::DuplicateUrl);
+    QCOMPARE(group.evidences.at(2).status, domain::DiscoveryResultStatus::DuplicateUrl);
+    QCOMPARE(group.evidences.at(1).provider, QStringLiteral("stackexchange"));
+    QCOMPARE(group.evidences.at(1).sourceType, QStringLiteral("community"));
+    QCOMPARE(group.evidences.at(1).credibility, 0.6);
+    QCOMPARE(group.evidences.at(2).provider, QStringLiteral("arxiv"));
+    QCOMPARE(group.evidences.at(2).sourceType, QStringLiteral("academic"));
+    QCOMPARE(group.evidences.at(2).credibility, 0.8);
+}
+
+void TestDiscoverySources::searchFusionDeduplicatesContentHashTitleSimilarityAndSynonyms()
+{
+    QList<domain::FusionInput> inputs;
+    // 1/2：不同 URL、不同标题，但正文归一后内容哈希相同 → duplicate_hash。
+    inputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                  QStringLiteral("encyclopedia"), 0.7, QStringLiteral("Mutex Notes"),
+                                  QStringLiteral("https://example.test/a/mutex-notes"),
+                                  QStringLiteral("Locks guard shared state."),
+                                  QStringLiteral("Locks guard shared state across threads.")));
+    inputs.append(makeFusionInput(QStringLiteral("crossref"), QStringLiteral("Crossref"),
+                                  QStringLiteral("academic"), 0.85,
+                                  QStringLiteral("Mutex Notes Copy"),
+                                  QStringLiteral("https://mirror.test/mutex-copy"),
+                                  QStringLiteral("Locks guard shared state."),
+                                  QStringLiteral("  Locks guard shared state\n across threads.  ")));
+    // 3/4：标题同义（Mutex ↔ 互斥锁）→ duplicate_similar + synonymMergedCount。
+    inputs.append(makeFusionInput(QStringLiteral("stackexchange"), QStringLiteral("Stack Exchange"),
+                                  QStringLiteral("community"), 0.6, QStringLiteral("Mutex"),
+                                  QStringLiteral("https://example.test/b/mutex")));
+    inputs.append(makeFusionInput(QStringLiteral("brave"), QStringLiteral("Brave"),
+                                  QStringLiteral("general_web"), 0.8, QStringLiteral("互斥锁"),
+                                  QStringLiteral("https://example.test/b/other")));
+    // 5/6：标题高度相似 → duplicate_similar。
+    inputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                  QStringLiteral("encyclopedia"), 0.7,
+                                  QStringLiteral("C++ Smart Pointer Guide"),
+                                  QStringLiteral("https://example.test/c/smart-pointer")));
+    inputs.append(makeFusionInput(QStringLiteral("brave"), QStringLiteral("Brave"),
+                                  QStringLiteral("general_web"), 0.55,
+                                  QStringLiteral("C++ Smart Pointers Guide"),
+                                  QStringLiteral("https://example.test/c/smart-pointers")));
+    // 7/8：主题不同，不应被归并。
+    inputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                  QStringLiteral("encyclopedia"), 0.5,
+                                  QStringLiteral("Python Asyncio Tutorial"),
+                                  QStringLiteral("https://example.test/d/python"),
+                                  QStringLiteral("Event loop basics.")));
+    inputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                  QStringLiteral("encyclopedia"), 0.5,
+                                  QStringLiteral("C++ Memory Management Guide"),
+                                  QStringLiteral("https://example.test/d/memory"),
+                                  QStringLiteral("Allocators and lifetimes.")));
+
+    domain::FusionOutcome out;
+    domain::AppError err = application::SearchFusion::fuse(inputs, &out);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QVERIFY(fusionCounterInvariant(out.stats));
+    QCOMPARE(out.stats.inputCount, 8);
+    QCOMPARE(out.stats.uniqueCount, 5);
+    QCOMPARE(out.stats.duplicateUrlCount, 0);
+    QCOMPARE(out.stats.duplicateHashCount, 1);
+    QCOMPARE(out.stats.duplicateSimilarCount, 2);
+    QCOMPARE(out.stats.synonymMergedCount, 1);
+    QCOMPARE(out.stats.skippedCount, 0);
+    QCOMPARE(out.stats.multiSourceGroupCount, 3);
+    QCOMPARE(out.groups.size(), 5);
+    QCOMPARE(out.records.size(), 8);
+
+    QCOMPARE(out.records.at(0).collectionStatus, domain::DiscoveryResultStatus::New);
+    QCOMPARE(out.records.at(1).collectionStatus, domain::DiscoveryResultStatus::DuplicateHash);
+    QCOMPARE(out.records.at(2).collectionStatus, domain::DiscoveryResultStatus::New);
+    QCOMPARE(out.records.at(3).collectionStatus, domain::DiscoveryResultStatus::DuplicateSimilar);
+    QCOMPARE(out.records.at(4).collectionStatus, domain::DiscoveryResultStatus::New);
+    QCOMPARE(out.records.at(5).collectionStatus, domain::DiscoveryResultStatus::DuplicateSimilar);
+    QCOMPARE(out.records.at(6).collectionStatus, domain::DiscoveryResultStatus::New);
+    QCOMPARE(out.records.at(7).collectionStatus, domain::DiscoveryResultStatus::New);
+
+    // 重复项 dedupGroupKey 指向代表组，不新建组。
+    QCOMPARE(out.records.at(1).dedupGroupKey, out.records.at(0).dedupGroupKey);
+    QCOMPARE(out.records.at(3).dedupGroupKey, out.records.at(2).dedupGroupKey);
+    QCOMPARE(out.records.at(5).dedupGroupKey, out.records.at(4).dedupGroupKey);
+    QCOMPARE(out.records.at(1).dedupGroupKey, QStringLiteral("url:https://example.test/a/mutex-notes"));
+    QCOMPARE(out.records.at(3).dedupGroupKey, QStringLiteral("url:https://example.test/b/mutex"));
+    QCOMPARE(out.records.at(5).dedupGroupKey,
+             QStringLiteral("url:https://example.test/c/smart-pointer"));
+
+    // 同义归并后的组证据保留两条来源，组可信度取最大、来源类型取最高可信度证据。
+    bool foundSynonymGroup = false;
+    bool foundHashGroup = false;
+    for (const domain::FusedResult &group : out.groups)
+    {
+        if (group.dedupGroupKey == QStringLiteral("url:https://example.test/b/mutex"))
+        {
+            foundSynonymGroup = true;
+            QCOMPARE(group.evidences.size(), 2);
+            QCOMPARE(group.evidences.at(1).title, QStringLiteral("互斥锁"));
+            QCOMPARE(group.evidences.at(1).status, domain::DiscoveryResultStatus::DuplicateSimilar);
+            QCOMPARE(group.credibility, 0.8);
+            QCOMPARE(group.sourceType, QStringLiteral("general_web"));
+        }
+        if (group.dedupGroupKey == QStringLiteral("url:https://example.test/a/mutex-notes"))
+        {
+            foundHashGroup = true;
+            QCOMPARE(group.evidences.size(), 2);
+            QCOMPARE(group.evidences.at(1).provider, QStringLiteral("crossref"));
+            QCOMPARE(group.evidences.at(1).status, domain::DiscoveryResultStatus::DuplicateHash);
+            QCOMPARE(group.credibility, 0.85);
+            QCOMPARE(group.sourceType, QStringLiteral("academic"));
+            QVERIFY(!group.contentHash.isEmpty());
+        }
+    }
+    QVERIFY(foundSynonymGroup);
+    QVERIFY(foundHashGroup);
+}
+
+void TestDiscoverySources::searchFusionSimilarityThresholdAndOptionsControlMerging()
+{
+    // 1) 内容（摘要）相似归并：标题不同、URL 不同，摘要仅差一个复数 s。
+    QList<domain::FusionInput> contentInputs;
+    contentInputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                         QStringLiteral("encyclopedia"), 0.7,
+                                         QStringLiteral("Memory Management Notes"),
+                                         QStringLiteral("https://example.test/x1"),
+                                         QStringLiteral("C++ smart pointers manage dynamic memory "
+                                                        "automatically with reference counting.")));
+    contentInputs.append(makeFusionInput(QStringLiteral("stackexchange"),
+                                         QStringLiteral("Stack Exchange"),
+                                         QStringLiteral("community"), 0.6,
+                                         QStringLiteral("Ownership Overview"),
+                                         QStringLiteral("https://example.test/x2"),
+                                         QStringLiteral("C++ smart pointer manages dynamic memory "
+                                                        "automatically with reference counting.")));
+    domain::FusionOutcome contentOut;
+    QVERIFY(application::SearchFusion::fuse(contentInputs, &contentOut).isOk());
+    QVERIFY(fusionCounterInvariant(contentOut.stats));
+    QCOMPARE(contentOut.stats.uniqueCount, 1);
+    QCOMPARE(contentOut.stats.duplicateSimilarCount, 1);
+    QCOMPARE(contentOut.stats.multiSourceGroupCount, 1);
+    QCOMPARE(contentOut.groups.size(), 1);
+    QCOMPARE(contentOut.groups.first().evidences.size(), 2);
+    QCOMPARE(contentOut.groups.first().evidences.at(1).provider, QStringLiteral("stackexchange"));
+
+    domain::FusionOptions noText;
+    noText.matchSimilarTitles = false;
+    noText.matchSimilarContent = false;
+    domain::FusionOutcome noTextOut;
+    QVERIFY(application::SearchFusion::fuse(contentInputs, QList<domain::DiscoveryResultRecord>(),
+                                            noText, &noTextOut)
+                .isOk());
+    QCOMPARE(noTextOut.stats.uniqueCount, 2);
+    QCOMPARE(noTextOut.stats.duplicateSimilarCount, 0);
+    QCOMPARE(noTextOut.groups.size(), 2);
+
+    // 2) 标题相似度阈值：默认 0.82 归并；“C++ Smart Pointers Guide”约 0.88。
+    QList<domain::FusionInput> titleInputs;
+    titleInputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                       QStringLiteral("encyclopedia"), 0.7,
+                                       QStringLiteral("C++ Smart Pointer Guide"),
+                                       QStringLiteral("https://example.test/y1")));
+    titleInputs.append(makeFusionInput(QStringLiteral("brave"), QStringLiteral("Brave"),
+                                       QStringLiteral("general_web"), 0.55,
+                                       QStringLiteral("C++ Smart Pointers Guide"),
+                                       QStringLiteral("https://example.test/y2")));
+    domain::FusionOutcome titleOut;
+    QVERIFY(application::SearchFusion::fuse(titleInputs, &titleOut).isOk());
+    QCOMPARE(titleOut.stats.uniqueCount, 1);
+    QCOMPARE(titleOut.stats.duplicateSimilarCount, 1);
+
+    domain::FusionOptions strict;
+    strict.similarThreshold = 0.99;
+    domain::FusionOutcome strictOut;
+    QVERIFY(application::SearchFusion::fuse(titleInputs, QList<domain::DiscoveryResultRecord>(),
+                                            strict, &strictOut)
+                .isOk());
+    QCOMPARE(strictOut.stats.uniqueCount, 2);
+    QCOMPARE(strictOut.stats.duplicateSimilarCount, 0);
+
+    // 3) 别名开关：关闭后 Mutex 与 互斥锁 不再归并。
+    QList<domain::FusionInput> aliasInputs;
+    aliasInputs.append(makeFusionInput(QStringLiteral("stackexchange"),
+                                       QStringLiteral("Stack Exchange"),
+                                       QStringLiteral("community"), 0.6,
+                                       QStringLiteral("Mutex"),
+                                       QStringLiteral("https://example.test/m1")));
+    aliasInputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                       QStringLiteral("encyclopedia"), 0.7,
+                                       QStringLiteral("互斥锁"),
+                                       QStringLiteral("https://example.test/m2")));
+    domain::FusionOutcome aliasOut;
+    QVERIFY(application::SearchFusion::fuse(aliasInputs, &aliasOut).isOk());
+    QCOMPARE(aliasOut.stats.uniqueCount, 1);
+    QCOMPARE(aliasOut.stats.duplicateSimilarCount, 1);
+    QCOMPARE(aliasOut.stats.synonymMergedCount, 1);
+
+    domain::FusionOptions noAlias;
+    noAlias.aliasesEnabled = false;
+    domain::FusionOutcome noAliasOut;
+    QVERIFY(application::SearchFusion::fuse(aliasInputs, QList<domain::DiscoveryResultRecord>(),
+                                            noAlias, &noAliasOut)
+                .isOk());
+    QCOMPARE(noAliasOut.stats.uniqueCount, 2);
+    QCOMPARE(noAliasOut.stats.duplicateSimilarCount, 0);
+    QCOMPARE(noAliasOut.stats.synonymMergedCount, 0);
+}
+
+void TestDiscoverySources::searchFusionMarksExistingDuplicatesAndSkipsInvalidUrls()
+{
+    domain::DiscoveryResultRecord existing;
+    existing.taskId = 7;
+    existing.provider = QStringLiteral("wikipedia");
+    existing.sourceName = QStringLiteral("维基百科");
+    existing.sourceType = domain::SourceType::Encyclopedia;
+    existing.credibility = 0.7;
+    existing.title = QStringLiteral("Existing Page");
+    existing.normalizedTitle =
+        application::SearchFusion::normalizeTitle(existing.title, true);
+    existing.url = QStringLiteral("https://example.test/existing/page");
+    existing.normalizedUrl = QStringLiteral("https://example.test/existing/page");
+    existing.snippet = QStringLiteral("existing snippet");
+    existing.contentHash =
+        application::SearchFusion::contentHash(QStringLiteral("existing unique body text"));
+    existing.collectionStatus = domain::DiscoveryResultStatus::New;
+    existing.dedupGroupKey = QStringLiteral("url:https://example.test/existing/page");
+
+    QList<domain::FusionInput> inputs;
+    inputs.append(makeFusionInput(QStringLiteral("brave"), QStringLiteral("Brave"),
+                                  QStringLiteral("general_web"), 0.55,
+                                  QStringLiteral("Existing Page Variant"),
+                                  QStringLiteral("https://example.test/existing/page/?utm_source=news#top"),
+                                  QStringLiteral("other snippet")));
+    inputs.append(makeFusionInput(QStringLiteral("crossref"), QStringLiteral("Crossref"),
+                                  QStringLiteral("academic"), 0.82,
+                                  QStringLiteral("Mirror Copy"),
+                                  QStringLiteral("https://mirror.test/copy"),
+                                  QStringLiteral("whatever"),
+                                  QStringLiteral("existing unique body text")));
+    inputs.append(makeFusionInput(QStringLiteral("stackexchange"),
+                                  QStringLiteral("Stack Exchange"),
+                                  QStringLiteral("community"), 0.6,
+                                  QStringLiteral("Existing Page"),
+                                  QStringLiteral("https://example.test/other-existing-title"),
+                                  QStringLiteral("different")));
+    inputs.append(makeFusionInput(QStringLiteral("brave"), QStringLiteral("Brave"),
+                                  QStringLiteral("general_web"), 0.5,
+                                  QStringLiteral("No URL"), QString()));
+    inputs.append(makeFusionInput(QStringLiteral("brave"), QStringLiteral("Brave"),
+                                  QStringLiteral("general_web"), 0.5,
+                                  QStringLiteral("Ftp Link"),
+                                  QStringLiteral("ftp://example.test/file")));
+    inputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                  QStringLiteral("encyclopedia"), 0.7,
+                                  QStringLiteral("Brand New Topic"),
+                                  QStringLiteral("https://example.test/brand-new"),
+                                  QStringLiteral("fresh")));
+    inputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                  QStringLiteral("encyclopedia"), 0.7,
+                                  QStringLiteral("Another Fresh Topic"),
+                                  QStringLiteral("https://example.test/brand-new-2"),
+                                  QStringLiteral("fresh 2")));
+
+    QList<domain::DiscoveryResultRecord> existingList;
+    existingList.append(existing);
+    domain::FusionOutcome out;
+    domain::AppError err =
+        application::SearchFusion::fuse(inputs, existingList, domain::FusionOptions(), &out);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QVERIFY(fusionCounterInvariant(out.stats));
+    QCOMPARE(out.stats.inputCount, 7);
+    QCOMPARE(out.stats.uniqueCount, 2);
+    QCOMPARE(out.stats.duplicateUrlCount, 1);
+    QCOMPARE(out.stats.duplicateHashCount, 1);
+    QCOMPARE(out.stats.duplicateSimilarCount, 1);
+    QCOMPARE(out.stats.skippedCount, 2);
+    QCOMPARE(out.stats.existingDuplicateCount, 3);
+    QCOMPARE(out.stats.multiSourceGroupCount, 0);
+
+    QCOMPARE(out.groups.size(), 2);
+    QCOMPARE(out.groups.at(0).dedupGroupKey, QStringLiteral("url:https://example.test/brand-new"));
+    QCOMPARE(out.groups.at(1).dedupGroupKey, QStringLiteral("url:https://example.test/brand-new-2"));
+
+    QCOMPARE(out.records.size(), 7);
+    QCOMPARE(out.records.at(0).collectionStatus, domain::DiscoveryResultStatus::DuplicateUrl);
+    QCOMPARE(out.records.at(1).collectionStatus, domain::DiscoveryResultStatus::DuplicateHash);
+    QCOMPARE(out.records.at(2).collectionStatus, domain::DiscoveryResultStatus::DuplicateSimilar);
+    QCOMPARE(out.records.at(3).collectionStatus, domain::DiscoveryResultStatus::Skipped);
+    QCOMPARE(out.records.at(4).collectionStatus, domain::DiscoveryResultStatus::Skipped);
+    QCOMPARE(out.records.at(5).collectionStatus, domain::DiscoveryResultStatus::New);
+    QCOMPARE(out.records.at(6).collectionStatus, domain::DiscoveryResultStatus::New);
+    for (int i = 0; i < 3; ++i)
+    {
+        QCOMPARE(out.records.at(i).dedupGroupKey, existing.dedupGroupKey);
+    }
+    QCOMPARE(out.records.at(0).normalizedUrl, existing.normalizedUrl);
+    QVERIFY(!out.records.at(0).contentHash.isEmpty());
+    QVERIFY(out.records.at(3).dedupGroupKey.isEmpty());
+    QVERIFY(!out.records.at(3).errorMessage.isEmpty());
+    QVERIFY(!out.records.at(4).errorMessage.isEmpty());
+
+    // 参数校验与空输入。
+    QCOMPARE(application::SearchFusion::fuse(inputs, existingList, domain::FusionOptions(), nullptr).code(),
+             domain::ErrorCode::InvalidArgument);
+    domain::FusionOptions badThreshold;
+    badThreshold.similarThreshold = 0.0;
+    domain::FusionOutcome tmp;
+    QCOMPARE(application::SearchFusion::fuse(inputs, existingList, badThreshold, &tmp).code(),
+             domain::ErrorCode::InvalidArgument);
+    domain::FusionOptions badMinChars;
+    badMinChars.minContentSimilarChars = -1;
+    QCOMPARE(application::SearchFusion::fuse(inputs, existingList, badMinChars, &tmp).code(),
+             domain::ErrorCode::InvalidArgument);
+    domain::FusionOutcome emptyOut;
+    QVERIFY(application::SearchFusion::fuse(QList<domain::FusionInput>(), &emptyOut).isOk());
+    QCOMPARE(emptyOut.stats.inputCount, 0);
+    QVERIFY(emptyOut.records.isEmpty());
+    QVERIFY(emptyOut.groups.isEmpty());
+}
+
+void TestDiscoverySources::searchFusionPersistsResultsAndRepositoryEnforcesStateMachine()
+{
+    const qint64 subjectId = newSubject(QStringLiteral("E11-D 融合落库 %1").arg(++m_seq));
+    QVERIFY(subjectId > 0);
+    infra::DiscoveryRepository repo(*m_db);
+    domain::DiscoveryTaskRecord task;
+    task.subjectId = subjectId;
+    task.rootTopic = QStringLiteral("C++");
+    qint64 taskId = 0;
+    QVERIFY2(repo.createTask(task, &taskId).isOk(), "discovery task must be created");
+
+    QList<domain::FusionInput> inputs;
+    inputs.append(makeFusionInput(QStringLiteral("wikipedia"), QStringLiteral("维基百科"),
+                                  QStringLiteral("encyclopedia"), 0.7, QStringLiteral("Mutex"),
+                                  QStringLiteral("https://example.test/lock?utm_source=a"),
+                                  QStringLiteral("Lock snippet"),
+                                  QStringLiteral("Shared state guarded by a mutex.")));
+    inputs.append(makeFusionInput(QStringLiteral("stackexchange"),
+                                  QStringLiteral("Stack Exchange"),
+                                  QStringLiteral("community"), 0.6,
+                                  QStringLiteral("Mutex duplication"),
+                                  QStringLiteral("https://example.test/lock/"),
+                                  QStringLiteral("mirror snippet")));
+    inputs.append(makeFusionInput(QStringLiteral("crossref"), QStringLiteral("Crossref"),
+                                  QStringLiteral("academic"), 0.82,
+                                  QStringLiteral("Lock Copy"),
+                                  QStringLiteral("https://mirror.test/lock-copy"),
+                                  QStringLiteral("copy"),
+                                  QStringLiteral("Shared state guarded by a mutex.")));
+    inputs.append(makeFusionInput(QStringLiteral("brave"), QStringLiteral("Brave"),
+                                  QStringLiteral("general_web"), 0.5,
+                                  QStringLiteral("Bad"), QStringLiteral("not a url")));
+    inputs.append(makeFusionInput(QStringLiteral("arxiv"), QStringLiteral("arXiv"),
+                                  QStringLiteral("academic"), 0.8, QStringLiteral("Atomic"),
+                                  QStringLiteral("https://example.test/atomic"),
+                                  QStringLiteral("Atomic ops")));
+    for (domain::FusionInput &input : inputs)
+        input.taskId = taskId;
+
+    domain::FusionOutcome outcome;
+    QVERIFY2(application::SearchFusion::fuse(inputs, &outcome).isOk(), "fusion must succeed");
+    QVERIFY(fusionCounterInvariant(outcome.stats));
+    QCOMPARE(outcome.stats.uniqueCount, 2);
+    QCOMPARE(outcome.stats.duplicateUrlCount, 1);
+    QCOMPARE(outcome.stats.duplicateHashCount, 1);
+    QCOMPARE(outcome.stats.skippedCount, 1);
+    QCOMPARE(outcome.records.size(), 5);
+
+    QList<qint64> ids = {12345, 67890}; // addResultsBatch 必须先清空 outIds
+    domain::AppError err = repo.addResultsBatch(outcome.records, &ids);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QCOMPARE(ids.size(), 5);
+    for (qint64 id : ids)
+        QVERIFY(id > 0);
+
+    QList<domain::DiscoveryResultRecord> stored;
+    QVERIFY2(repo.listResults(taskId, &stored).isOk(), "results must be listed");
+    QCOMPARE(stored.size(), 5);
+    QCOMPARE(stored.at(0).collectionStatus, domain::DiscoveryResultStatus::New);
+    QCOMPARE(stored.at(1).collectionStatus, domain::DiscoveryResultStatus::DuplicateUrl);
+    QCOMPARE(stored.at(2).collectionStatus, domain::DiscoveryResultStatus::DuplicateHash);
+    QCOMPARE(stored.at(3).collectionStatus, domain::DiscoveryResultStatus::Skipped);
+    QCOMPARE(stored.at(4).collectionStatus, domain::DiscoveryResultStatus::New);
+
+    // 规范化字段、来源追溯字段与去重分组键完整落库。
+    QCOMPARE(stored.at(0).normalizedUrl, QStringLiteral("https://example.test/lock"));
+    QCOMPARE(stored.at(0).normalizedTitle, QStringLiteral("mutex"));
+    QCOMPARE(stored.at(0).dedupGroupKey, QStringLiteral("url:https://example.test/lock"));
+    QCOMPARE(stored.at(0).provider, QStringLiteral("wikipedia"));
+    QCOMPARE(stored.at(0).sourceName, QStringLiteral("维基百科"));
+    QCOMPARE(stored.at(0).sourceType, domain::SourceType::Encyclopedia);
+    QCOMPARE(stored.at(0).credibility, 0.7);
+    QVERIFY(!stored.at(0).contentHash.isEmpty());
+    QCOMPARE(stored.at(1).normalizedUrl, QStringLiteral("https://example.test/lock"));
+    QCOMPARE(stored.at(1).dedupGroupKey, stored.at(0).dedupGroupKey);
+    QCOMPARE(stored.at(1).provider, QStringLiteral("stackexchange"));
+    QCOMPARE(stored.at(1).sourceType, domain::SourceType::Community);
+    QCOMPARE(stored.at(1).credibility, 0.6);
+    QCOMPARE(stored.at(2).normalizedUrl, QStringLiteral("https://mirror.test/lock-copy"));
+    QCOMPARE(stored.at(2).dedupGroupKey, stored.at(0).dedupGroupKey);
+    QCOMPARE(stored.at(2).contentHash, stored.at(0).contentHash);
+    QCOMPARE(stored.at(2).sourceType, domain::SourceType::Academic);
+    QCOMPARE(stored.at(2).credibility, 0.82);
+    QVERIFY(stored.at(3).dedupGroupKey.isEmpty());
+    QVERIFY(!stored.at(3).errorMessage.isEmpty());
+    QCOMPARE(stored.at(4).dedupGroupKey, QStringLiteral("url:https://example.test/atomic"));
+
+    // 查询辅助：代表记录优先（New 优先于重复类），缺失/非法参数语义。
+    domain::DiscoveryResultRecord found;
+    QVERIFY2(repo.findResultByNormalizedUrl(taskId, QStringLiteral("https://example.test/lock"), &found).isOk(),
+             "result by url must be found");
+    QCOMPARE(found.id, ids.at(0));
+    QCOMPARE(found.collectionStatus, domain::DiscoveryResultStatus::New);
+    QVERIFY(repo.findResultByNormalizedUrl(taskId, QStringLiteral("https://example.test/atomic"), &found).isOk());
+    QCOMPARE(found.id, ids.at(4));
+    QCOMPARE(repo.findResultByNormalizedUrl(taskId, QStringLiteral("https://example.test/missing"), &found).code(),
+             domain::ErrorCode::NotFound);
+    QCOMPARE(repo.findResultByNormalizedUrl(0, QStringLiteral("https://example.test/lock"), &found).code(),
+             domain::ErrorCode::InvalidArgument);
+    QCOMPARE(repo.findResultByNormalizedUrl(taskId, QStringLiteral("  "), &found).code(),
+             domain::ErrorCode::InvalidArgument);
+    QCOMPARE(repo.findResultByNormalizedUrl(taskId, QStringLiteral("https://example.test/lock"), nullptr).code(),
+             domain::ErrorCode::InvalidArgument);
+
+    QVERIFY2(repo.findResultByContentHash(taskId, stored.at(0).contentHash, &found).isOk(),
+             "result by content hash must be found");
+    QCOMPARE(found.id, ids.at(0)); // 同哈希的 duplicate_hash 行不优先于代表行
+    QCOMPARE(repo.findResultByContentHash(taskId, QStringLiteral("no-such-hash"), &found).code(),
+             domain::ErrorCode::NotFound);
+    QCOMPARE(repo.findResultByContentHash(taskId, QString(), &found).code(),
+             domain::ErrorCode::InvalidArgument);
+    QCOMPARE(repo.findResultByContentHash(0, stored.at(0).contentHash, &found).code(),
+             domain::ErrorCode::InvalidArgument);
+    QCOMPARE(repo.findResultByContentHash(taskId, stored.at(0).contentHash, nullptr).code(),
+             domain::ErrorCode::InvalidArgument);
+
+    // 采集状态机：合法迁移通过，非法迁移拒绝；终态不可回退。
+    QVERIFY(repo.updateResultStatus(ids.at(0), domain::DiscoveryResultStatus::Fetched).isOk());
+    QVERIFY(repo.findResult(ids.at(0), &found).isOk());
+    QCOMPARE(found.collectionStatus, domain::DiscoveryResultStatus::Fetched);
+    QCOMPARE(repo.updateResultStatus(ids.at(0), domain::DiscoveryResultStatus::FetchFailed,
+                                     QStringLiteral("HTTP 500"))
+                 .code(),
+             domain::ErrorCode::InvalidArgument);
+    QCOMPARE(repo.updateResultStatus(ids.at(0), domain::DiscoveryResultStatus::DuplicateUrl).code(),
+             domain::ErrorCode::InvalidArgument);
+    QCOMPARE(repo.updateResultStatus(ids.at(1), domain::DiscoveryResultStatus::Fetched).code(),
+             domain::ErrorCode::InvalidArgument);
+    QVERIFY(repo.updateResultStatus(ids.at(1), domain::DiscoveryResultStatus::Skipped).isOk());
+    QCOMPARE(repo.updateResultStatus(ids.at(1), domain::DiscoveryResultStatus::New).code(),
+             domain::ErrorCode::InvalidArgument);
+
+    QVERIFY(repo.updateResultStatus(ids.at(4), domain::DiscoveryResultStatus::FetchFailed,
+                                    QStringLiteral("timeout"))
+                .isOk());
+    QVERIFY(repo.findResult(ids.at(4), &found).isOk());
+    QCOMPARE(found.collectionStatus, domain::DiscoveryResultStatus::FetchFailed);
+    QCOMPARE(found.errorMessage, QStringLiteral("timeout"));
+    QVERIFY(repo.updateResultStatus(ids.at(4), domain::DiscoveryResultStatus::Fetched).isOk());
+    QVERIFY(repo.updateResultStatus(ids.at(4), domain::DiscoveryResultStatus::ParseFailed,
+                                    QStringLiteral("bad html"))
+                .isOk());
+    QVERIFY(repo.updateResultStatus(ids.at(4), domain::DiscoveryResultStatus::Skipped).isOk());
+    QCOMPARE(repo.updateResultStatus(999999, domain::DiscoveryResultStatus::Skipped).code(),
+             domain::ErrorCode::NotFound);
+    QCOMPARE(repo.updateResultStatus(0, domain::DiscoveryResultStatus::Skipped).code(),
+             domain::ErrorCode::InvalidArgument);
+
+    // markResultCollection 同样遵守状态机（Fetched 幂等可更新 hash；非法迁移拒绝）。
+    QCOMPARE(repo.markResultCollection(ids.at(0), domain::DiscoveryResultStatus::FetchFailed, 0,
+                                       QString(), QStringLiteral("x"))
+                 .code(),
+             domain::ErrorCode::InvalidArgument);
+    QCOMPARE(repo.markResultCollection(ids.at(2), domain::DiscoveryResultStatus::Fetched, 0,
+                                       QStringLiteral("hash2"), QString())
+                 .code(),
+             domain::ErrorCode::InvalidArgument);
+    QVERIFY2(repo.markResultCollection(ids.at(0), domain::DiscoveryResultStatus::Fetched, 0,
+                                       QStringLiteral("hash-updated"), QString())
+                 .isOk(),
+             "same-status update must be allowed");
+    QVERIFY(repo.findResult(ids.at(0), &found).isOk());
+    QCOMPARE(found.contentHash, QStringLiteral("hash-updated"));
+
+    // 批量落库事务：任一条失败整体回滚，不留下半截数据。
+    QList<domain::DiscoveryResultRecord> batch;
+    domain::DiscoveryResultRecord good;
+    good.taskId = taskId;
+    good.provider = QStringLiteral("wikipedia");
+    good.title = QStringLiteral("Rollback candidate");
+    good.url = QStringLiteral("https://example.test/rollback");
+    good.normalizedUrl = QStringLiteral("https://example.test/rollback");
+    batch.append(good);
+    domain::DiscoveryResultRecord bad = good;
+    bad.url = QStringLiteral("https://example.test/fk-missing");
+    bad.normalizedUrl = QStringLiteral("https://example.test/fk-missing");
+    bad.taskId = 999999; // 外键失败
+    batch.append(bad);
+    QList<qint64> rollbackIds;
+    QCOMPARE(repo.addResultsBatch(batch, &rollbackIds).code(), domain::ErrorCode::DatabaseError);
+    QVERIFY(rollbackIds.isEmpty());
+    QVERIFY(repo.listResults(taskId, &stored).isOk());
+    QCOMPARE(stored.size(), 5);
+    QCOMPARE(repo.findResultByNormalizedUrl(taskId, QStringLiteral("https://example.test/rollback"),
+                                            &found)
+                 .code(),
+             domain::ErrorCode::NotFound);
+
+    QList<qint64> emptyIds = {1};
+    QVERIFY(repo.addResultsBatch(QList<domain::DiscoveryResultRecord>(), &emptyIds).isOk());
+    QVERIFY(emptyIds.isEmpty());
+}
+
+void TestDiscoverySources::htmlLinkExtractorExtractsResolvedUniqueHttpLinks()
+{
+    const QString html = QStringLiteral(
+        "<html><body>"
+        "<!-- <a href=\"https://example.test/commented\">c</a> -->"
+        "<script>var a = '<a href=\"https://example.test/script\">s</a>';</script>"
+        "<style>a { color: red; }</style>"
+        "<a href=\"/docs/intro?x=1#part\">Intro <span class=\"t\">Guide</span></a>"
+        "<a href='../guide.html'>Guide &amp; More</a>"
+        "<a href=\"https://other.test/page#frag\">Other</a>"
+        "<a href=\"//cdn.example.test/asset.txt\">CDN</a>"
+        "<a href=\"HTTPS://EXAMPLE.TEST/docs/intro?x=1\">dup</a>"
+        "<a href=\"#local\">anchor</a>"
+        "<a href=\"mailto:a@example.test\">mail</a>"
+        "<a href=\"javascript:void(0)\">js</a>"
+        "<a href=\"data:text/plain,hi\">data</a>"
+        "<a href='https://example.test/q?a=1&amp;b=2'>Q</a>"
+        "<a name=\"nohref\">no</a>"
+        "</body></html>");
+    const QUrl base(QStringLiteral("https://example.test/docs/page.html"));
+
+    const QList<infra::HtmlLink> links = infra::HtmlLinkExtractor::extract(html, base);
+    QCOMPARE(links.size(), 5);
+    QCOMPARE(links.at(0).url, QStringLiteral("https://example.test/docs/intro?x=1"));
+    QCOMPARE(links.at(0).rawHref, QStringLiteral("/docs/intro?x=1#part"));
+    QCOMPARE(links.at(0).text, QStringLiteral("Intro Guide"));
+    QVERIFY(links.at(0).internal);
+    QCOMPARE(links.at(1).url, QStringLiteral("https://example.test/guide.html"));
+    QCOMPARE(links.at(1).text, QStringLiteral("Guide & More"));
+    QVERIFY(links.at(1).internal);
+    QCOMPARE(links.at(2).url, QStringLiteral("https://other.test/page"));
+    QCOMPARE(links.at(2).text, QStringLiteral("Other"));
+    QVERIFY(!links.at(2).internal);
+    QCOMPARE(links.at(3).url, QStringLiteral("https://cdn.example.test/asset.txt"));
+    QCOMPARE(links.at(3).text, QStringLiteral("CDN"));
+    QVERIFY(!links.at(3).internal);
+    QCOMPARE(links.at(4).url, QStringLiteral("https://example.test/q?a=1&b=2"));
+    QCOMPARE(links.at(4).text, QStringLiteral("Q"));
+    QVERIFY(links.at(4).internal);
+
+    for (const infra::HtmlLink &link : links)
+    {
+        QVERIFY(!link.url.contains(QStringLiteral("commented")));
+        QVERIFY(!link.url.contains(QStringLiteral("script")));
+        QVERIFY(!link.url.contains(QLatin1Char('#')));
+        QVERIFY(link.url.startsWith(QStringLiteral("http")));
+    }
+
+    // 上限截断与默认上限。
+    const QList<infra::HtmlLink> capped = infra::HtmlLinkExtractor::extract(html, base, 2);
+    QCOMPARE(capped.size(), 2);
+    QCOMPARE(capped.at(0).url, links.at(0).url);
+    QCOMPARE(capped.at(1).url, links.at(1).url);
+    const QList<infra::HtmlLink> defaultLimit = infra::HtmlLinkExtractor::extract(html, base, 0);
+    QCOMPARE(defaultLimit.size(), links.size());
+
+    // 无 baseUrl 时只保留绝对链接；纯文本清洗。
+    const QList<infra::HtmlLink> noBase = infra::HtmlLinkExtractor::extract(
+        QStringLiteral("<a href=\"/rel\">rel</a><a href=\"https://abs.test/x\">abs</a>"), QUrl());
+    QCOMPARE(noBase.size(), 1);
+    QCOMPARE(noBase.first().url, QStringLiteral("https://abs.test/x"));
+    QVERIFY(!noBase.first().internal);
+    QCOMPARE(infra::HtmlLinkExtractor::cleanLinkText(
+                 QStringLiteral("<b>Hello</b> &amp; <i>world</i>")),
+             QStringLiteral("Hello & world"));
+    QVERIFY(infra::HtmlLinkExtractor::extract(QString(), base).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestDiscoverySources)

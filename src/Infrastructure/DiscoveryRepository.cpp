@@ -941,6 +941,30 @@ domain::AppError DiscoveryRepository::markResultCollection(
         return domain::AppError(domain::ErrorCode::DatabaseError,
                                 QStringLiteral("no thread-local sqlite connection for discovery"));
 
+    DbTransaction tx(db);
+    if (!tx.isActive())
+        return sqlError(QStringLiteral("BEGIN mark discovery result collection"), QSqlError(tx.errorText()));
+
+    {
+        QSqlQuery check(db);
+        if (!check.prepare(QStringLiteral(
+                "SELECT collection_status FROM discovery_results WHERE id=:id")))
+            return sqlError(QStringLiteral("prepare find discovery result status"), check.lastError());
+        check.bindValue(QStringLiteral(":id"), id);
+        if (!check.exec())
+            return sqlError(QStringLiteral("find discovery result status"), check.lastError());
+        if (!check.next())
+            return notFound(QStringLiteral("discovery result not found: %1").arg(id));
+        const domain::DiscoveryResultStatus current =
+            domain::discoveryResultStatusFromString(check.value(0).toString());
+        if (!domain::canTransitionDiscoveryResultStatus(current, status))
+        {
+            return invalid(QStringLiteral("invalid discovery result status transition: %1 -> %2")
+                               .arg(domain::discoveryResultStatusToString(current),
+                                    domain::discoveryResultStatusToString(status)));
+        }
+    }
+
     QSqlQuery q(db);
     if (!q.prepare(QStringLiteral(
             "UPDATE discovery_results SET collection_status=:cs, content_hash=:ch, "
@@ -956,6 +980,163 @@ domain::AppError DiscoveryRepository::markResultCollection(
         return sqlError(QStringLiteral("mark discovery result collection"), q.lastError());
     if (q.numRowsAffected() <= 0)
         return notFound(QStringLiteral("discovery result not found: %1").arg(id));
+    if (!tx.commit())
+        return sqlError(QStringLiteral("COMMIT mark discovery result collection"), QSqlError(tx.errorText()));
+    return domain::AppError::ok();
+}
+
+domain::AppError DiscoveryRepository::findResultByNormalizedUrl(
+    qint64 taskId, const QString &normalizedUrl, domain::DiscoveryResultRecord *out)
+{
+    if (!out)
+        return invalid(QStringLiteral("discovery findResultByNormalizedUrl output must not be null"));
+    if (taskId <= 0)
+        return invalid(QStringLiteral("discovery task id must be positive"));
+    const QString normalized = normalizedUrl.trimmed();
+    if (normalized.isEmpty())
+        return invalid(QStringLiteral("normalizedUrl must not be empty"));
+    *out = domain::DiscoveryResultRecord();
+
+    const QSqlDatabase db = openConnection(m_db, QStringLiteral("discovery result"));
+    if (!db.isValid())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no thread-local sqlite connection for discovery"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT %1 FROM discovery_results WHERE task_id=:t AND normalized_url=:nu "
+            "ORDER BY CASE WHEN collection_status IN "
+            "('duplicate_url','duplicate_hash','duplicate_similar') THEN 1 ELSE 0 END, id ASC "
+            "LIMIT 1")
+                       .arg(QString::fromLatin1(kResultColumns))))
+        return sqlError(QStringLiteral("prepare find discovery result by url"), q.lastError());
+    q.bindValue(QStringLiteral(":t"), taskId);
+    q.bindValue(QStringLiteral(":nu"), normalized);
+    if (!q.exec())
+        return sqlError(QStringLiteral("find discovery result by url"), q.lastError());
+    if (!q.next())
+        return notFound(QStringLiteral("discovery result not found for url: %1").arg(normalized));
+    fillResult(q, out);
+    return domain::AppError::ok();
+}
+
+domain::AppError DiscoveryRepository::findResultByContentHash(
+    qint64 taskId, const QString &contentHash, domain::DiscoveryResultRecord *out)
+{
+    if (!out)
+        return invalid(QStringLiteral("discovery findResultByContentHash output must not be null"));
+    if (taskId <= 0)
+        return invalid(QStringLiteral("discovery task id must be positive"));
+    const QString hash = contentHash.trimmed();
+    if (hash.isEmpty())
+        return invalid(QStringLiteral("contentHash must not be empty"));
+    *out = domain::DiscoveryResultRecord();
+
+    const QSqlDatabase db = openConnection(m_db, QStringLiteral("discovery result"));
+    if (!db.isValid())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no thread-local sqlite connection for discovery"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT %1 FROM discovery_results WHERE task_id=:t AND content_hash=:ch "
+            "ORDER BY CASE WHEN collection_status IN "
+            "('duplicate_url','duplicate_hash','duplicate_similar') THEN 1 ELSE 0 END, id ASC "
+            "LIMIT 1")
+                       .arg(QString::fromLatin1(kResultColumns))))
+        return sqlError(QStringLiteral("prepare find discovery result by hash"), q.lastError());
+    q.bindValue(QStringLiteral(":t"), taskId);
+    q.bindValue(QStringLiteral(":ch"), hash);
+    if (!q.exec())
+        return sqlError(QStringLiteral("find discovery result by hash"), q.lastError());
+    if (!q.next())
+        return notFound(QStringLiteral("discovery result not found for content hash: %1").arg(hash));
+    fillResult(q, out);
+    return domain::AppError::ok();
+}
+
+domain::AppError DiscoveryRepository::addResultsBatch(
+    const QList<domain::DiscoveryResultRecord> &results, QList<qint64> *outIds)
+{
+    if (outIds)
+        outIds->clear();
+    if (results.isEmpty())
+        return domain::AppError::ok();
+
+    const QSqlDatabase db = openConnection(m_db, QStringLiteral("discovery result"));
+    if (!db.isValid())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no thread-local sqlite connection for discovery"));
+
+    DbTransaction tx(db);
+    if (!tx.isActive())
+        return sqlError(QStringLiteral("BEGIN add discovery results batch"), QSqlError(tx.errorText()));
+
+    QList<qint64> ids;
+    ids.reserve(results.size());
+    for (const domain::DiscoveryResultRecord &result : results)
+    {
+        qint64 id = 0;
+        const domain::AppError err = addResult(result, &id);
+        if (!err.isOk())
+            return err; // tx 析构自动回滚
+        ids.append(id);
+    }
+    if (!tx.commit())
+        return sqlError(QStringLiteral("COMMIT add discovery results batch"), QSqlError(tx.errorText()));
+    if (outIds)
+        *outIds = ids;
+    return domain::AppError::ok();
+}
+
+domain::AppError DiscoveryRepository::updateResultStatus(qint64 id,
+                                                         domain::DiscoveryResultStatus status,
+                                                         const QString &errorMessage)
+{
+    if (id <= 0)
+        return invalid(QStringLiteral("discovery result id must be positive"));
+    const QSqlDatabase db = openConnection(m_db, QStringLiteral("discovery result"));
+    if (!db.isValid())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no thread-local sqlite connection for discovery"));
+
+    DbTransaction tx(db);
+    if (!tx.isActive())
+        return sqlError(QStringLiteral("BEGIN update discovery result status"), QSqlError(tx.errorText()));
+
+    {
+        QSqlQuery check(db);
+        if (!check.prepare(QStringLiteral(
+                "SELECT collection_status FROM discovery_results WHERE id=:id")))
+            return sqlError(QStringLiteral("prepare find discovery result status"), check.lastError());
+        check.bindValue(QStringLiteral(":id"), id);
+        if (!check.exec())
+            return sqlError(QStringLiteral("find discovery result status"), check.lastError());
+        if (!check.next())
+            return notFound(QStringLiteral("discovery result not found: %1").arg(id));
+        const domain::DiscoveryResultStatus current =
+            domain::discoveryResultStatusFromString(check.value(0).toString());
+        if (!domain::canTransitionDiscoveryResultStatus(current, status))
+        {
+            return invalid(QStringLiteral("invalid discovery result status transition: %1 -> %2")
+                               .arg(domain::discoveryResultStatusToString(current),
+                                    domain::discoveryResultStatusToString(status)));
+        }
+    }
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "UPDATE discovery_results SET collection_status=:cs, error_message=:err WHERE id=:id")))
+        return sqlError(QStringLiteral("prepare update discovery result status"), q.lastError());
+    q.bindValue(QStringLiteral(":cs"), domain::discoveryResultStatusToString(status));
+    q.bindValue(QStringLiteral(":err"), requiredText(errorMessage));
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("update discovery result status"), q.lastError());
+    if (q.numRowsAffected() <= 0)
+        return notFound(QStringLiteral("discovery result not found: %1").arg(id));
+    if (!tx.commit())
+        return sqlError(QStringLiteral("COMMIT update discovery result status"), QSqlError(tx.errorText()));
     return domain::AppError::ok();
 }
 

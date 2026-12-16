@@ -76,10 +76,29 @@ public:
     AppError addResult(const domain::DiscoveryResultRecord &result, qint64 *outId);
     AppError findResult(qint64 id, domain::DiscoveryResultRecord *out);
     AppError listResults(qint64 taskId, QList<domain::DiscoveryResultRecord> *out);
-    /// 更新采集状态/内容哈希/错误/resource_id（0→NULL）/fetched_at；不存在 → NotFound。
+    /// 更新采集状态/内容哈希/错误/resource_id（0→NULL）/fetched_at；不存在 → NotFound；
+    /// 非法状态迁移（见 Domain/Discovery.h canTransitionDiscoveryResultStatus）→ InvalidArgument。
     AppError markResultCollection(qint64 id, domain::DiscoveryResultStatus status,
                                   qint64 resourceId, const QString &contentHash,
                                   const QString &errorMessage);
+
+    // ---- E11-D 结果融合与采集状态 ----
+
+    /// 按归一 URL 查任务内结果（代表记录优先：new/fetched/parse_failed/fetch_failed，
+    /// 其次重复类；同类按 id 升序）；参数非法 → InvalidArgument；不存在 → NotFound。
+    AppError findResultByNormalizedUrl(qint64 taskId, const QString &normalizedUrl,
+                                       domain::DiscoveryResultRecord *out);
+    /// 按内容哈希查任务内结果（代表记录优先）；contentHash 为空或参数非法 → InvalidArgument；
+    /// 不存在 → NotFound。
+    AppError findResultByContentHash(qint64 taskId, const QString &contentHash,
+                                     domain::DiscoveryResultRecord *out);
+    /// 事务内批量插入融合结果（任一条失败整体回滚）；空列表为成功 no-op；outIds 可为空。
+    AppError addResultsBatch(const QList<domain::DiscoveryResultRecord> &results,
+                             QList<qint64> *outIds = nullptr);
+    /// 状态机校验后更新采集状态与错误信息（不触碰 resource/hash）；不存在 → NotFound；
+    /// 非法迁移 → InvalidArgument。
+    AppError updateResultStatus(qint64 id, domain::DiscoveryResultStatus status,
+                                const QString &errorMessage = QString());
 
     // ---- 运行记录（discovery_runs）----
 

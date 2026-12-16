@@ -250,6 +250,45 @@ inline QString discoveryResultStatusLabel(DiscoveryResultStatus status)
     return QStringLiteral("新增");
 }
 
+/// E11-D：结果采集状态机（new → fetched / fetch_failed / parse_failed / skipped；
+/// duplicate_* → skipped；fetch_failed 重试后可转 fetched / parse_failed / skipped；
+/// fetched 可在解析阶段转 parse_failed / skipped；parse_failed 仅可转 skipped；
+/// skipped 为终态；同状态更新幂等）。
+inline bool canTransitionDiscoveryResultStatus(DiscoveryResultStatus from,
+                                                DiscoveryResultStatus to)
+{
+    if (from == to)
+        return true;
+    switch (from)
+    {
+    case DiscoveryResultStatus::New:
+        return to == DiscoveryResultStatus::Fetched || to == DiscoveryResultStatus::FetchFailed ||
+               to == DiscoveryResultStatus::ParseFailed || to == DiscoveryResultStatus::Skipped;
+    case DiscoveryResultStatus::DuplicateUrl:
+    case DiscoveryResultStatus::DuplicateHash:
+    case DiscoveryResultStatus::DuplicateSimilar:
+        return to == DiscoveryResultStatus::Skipped;
+    case DiscoveryResultStatus::FetchFailed:
+        return to == DiscoveryResultStatus::Fetched || to == DiscoveryResultStatus::ParseFailed ||
+               to == DiscoveryResultStatus::Skipped;
+    case DiscoveryResultStatus::Fetched:
+        return to == DiscoveryResultStatus::ParseFailed || to == DiscoveryResultStatus::Skipped;
+    case DiscoveryResultStatus::ParseFailed:
+        return to == DiscoveryResultStatus::Skipped;
+    case DiscoveryResultStatus::Skipped:
+        return false;
+    }
+    return false;
+}
+
+/// 是否为融合判定的重复类状态（duplicate_url / duplicate_hash / duplicate_similar）。
+inline bool isDuplicateDiscoveryResultStatus(DiscoveryResultStatus status)
+{
+    return status == DiscoveryResultStatus::DuplicateUrl ||
+           status == DiscoveryResultStatus::DuplicateHash ||
+           status == DiscoveryResultStatus::DuplicateSimilar;
+}
+
 inline QString discoveryRunStatusToString(DiscoveryRunStatus status)
 {
     switch (status)
@@ -677,6 +716,101 @@ struct PlannedQuery
     double priority = 0.0;
 };
 
+// ---- E11-D：结果融合与内容分析值对象 ----
+
+/**
+ * @brief 融合输入：一条来自 Provider 的搜索结果（尚未规范化/去重）。
+ *
+ * 与 discovery_results 记录对应但不含 id；来源追溯字段（provider/sourceName/
+ * sourceType/credibility）原样保留到输出记录与证据里。
+ */
+struct FusionInput
+{
+    qint64 taskId = 0;
+    qint64 nodeId = 0;
+    qint64 queryId = 0;
+    QString provider;
+    QString sourceName;
+    QString sourceType = QStringLiteral("other");
+    double credibility = 0.0;
+    QString title;
+    QString url;
+    QString snippet;
+    QString language;
+    QString publishedAt;
+    /// 可选：可用的正文/摘要全文（优先用于内容哈希与内容相似）；为空时回退 snippet。
+    QString contentText;
+    /// 可选：触发该结果的查询关键词与维度（只做追溯，不参与去重）。
+    QString queryKeyword;
+    QString dimension;
+};
+
+/// 融合后保留的一条来源证据（同 URL / 同内容 / 高相似被归并的多来源结果）。
+struct FusedEvidence
+{
+    qint64 nodeId = 0;
+    qint64 queryId = 0;
+    QString provider;
+    QString sourceName;
+    QString sourceType = QStringLiteral("other");
+    double credibility = 0.0;
+    QString url;
+    QString normalizedUrl;
+    QString title;
+    QString snippet;
+    QString language;
+    QString publishedAt;
+    QString queryKeyword;
+    QString dimension;
+    /// 该证据在融合中的判定：New（代表）/ DuplicateUrl / DuplicateHash / DuplicateSimilar。
+    DiscoveryResultStatus status = DiscoveryResultStatus::New;
+};
+
+/// 融合后的唯一结果组：一个 dedup_group_key 对应的代表结果 + 合并的多来源证据。
+struct FusedResult
+{
+    QString dedupGroupKey;       ///< 稳定分组键（"url:" + 代表归一 URL）
+    QString url;                 ///< 代表 URL（原始，来自主证据）
+    QString normalizedUrl;
+    QString title;
+    QString normalizedTitle;
+    QString snippet;
+    QString language;
+    QString publishedAt;
+    QString contentHash;         ///< 正文/摘要内容哈希（无文本时为空）
+    QString sourceType = QStringLiteral("other"); ///< 合并后代表来源类型（最高可信度证据）
+    double credibility = 0.0;    ///< 合并可信度 = max(各证据可信度)
+    int primaryIndex = 0;        ///< 主证据在 evidences 中的下标
+    QList<FusedEvidence> evidences;
+    /// 是否与传入的已落库结果重复（true 时不会新建可采集组，仅标记重复）。
+    bool duplicateOfExisting = false;
+    /// 与已落库结果重复时的类型（New 表示不重复）。
+    DiscoveryResultStatus duplicateStatus = DiscoveryResultStatus::New;
+};
+
+/// 融合统计（用于融合前后计数断言与界面展示）。
+struct FusionStats
+{
+    int inputCount = 0;
+    int uniqueCount = 0;            ///< 新建的唯一组数（不含与既有结果重复的输入）
+    int duplicateUrlCount = 0;
+    int duplicateHashCount = 0;
+    int duplicateSimilarCount = 0;
+    int synonymMergedCount = 0;     ///< 因别名/同义词归一而判定为重复的数量（含在 duplicateSimilar 中）
+    int skippedCount = 0;           ///< 非法/非 http(s) URL 被跳过
+    int existingDuplicateCount = 0; ///< 命中已有结果（跨批次/跨轮次）的重复数
+    int multiSourceGroupCount = 0;  ///< 合并了 >= 2 条来源证据的组数
+};
+
+struct FusionOptions
+{
+    bool aliasesEnabled = true;         ///< 标题归一启用术语别名表（互斥锁 ↔ mutex）
+    bool matchSimilarTitles = true;     ///< 标题相似度达到阈值时归并
+    bool matchSimilarContent = true;    ///< 摘要/正文相似度达到阈值时归并
+    double similarThreshold = 0.82;     ///< 自动归并相似度阈值（0,1]；保守高于 B01 建议阈值
+    int minContentSimilarChars = 30;    ///< 内容相似度比较的最小归一文本长度
+};
+
 // ---- 记录结构（字段与 v20 表列一一对应）----
 
 /// discovery_tasks 的六个计数字段聚合。
@@ -791,6 +925,17 @@ struct DiscoveryRunRecord
     QString errorMessage;
     QString startedAt;
     QString finishedAt;
+};
+
+/// 融合输出：逐输入结果记录 + 新建唯一组（含多来源证据）+ 统计。
+struct FusionOutcome
+{
+    /// 与输入一一对应的结果记录（已填 normalizedUrl/normalizedTitle/contentHash/
+    /// dedupGroupKey/collectionStatus；重复项 marked 为 duplicate_*，非法 URL 为 skipped）。
+    QList<DiscoveryResultRecord> records;
+    /// 新建的唯一结果组（含合并后的多来源证据）；与既有结果重复的输入不进入此列表。
+    QList<FusedResult> groups;
+    FusionStats stats;
 };
 
 } // namespace domain

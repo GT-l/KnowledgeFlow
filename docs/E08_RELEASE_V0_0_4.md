@@ -34,7 +34,20 @@
 
 ## 4. CI 与 GitHub Release
 
-> 待 push + tag `v0.0.4` 后回填：tag run 号、三车道结论、release job 结论与 Release 资产清单。未全绿不宣称已发布。
+- 提交：commit `3d3dc14`（`feat(E10)+release(E09): 知识点展开（维基条目结构→候选知识点树）+ 合并发布 v0.0.4（含 E08）`）+ tag `v0.0.4`；main 已同步至 `3d3dc14`。
+- tag `v0.0.4` 触发 CI run [`49698415976`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49698415976)（event `push`，2026-12-16T02:05:30Z ~ 02:15:16Z）：三车道 + release job **全 success**——
+  - `macos-latest (arm64)`：Full regression gate → Package macOS (DMG) → Upload artifacts success（含 `Verify arm64 lane outcome` success）；
+  - `macos-15-intel (x64)`：Full regression gate → Package macOS (DMG) → Upload artifacts success；
+  - `windows-latest (x64)`：Full regression gate → Package Windows (portable zip) → Upload artifacts success；
+  - `release`：Check build lane results → Download artifacts → Clean non-release files from dist → Create GitHub Release 全 success。
+- main 分支 run [`49698752289`](https://github.com/GT-l/KnowledgeFlow/actions/runs/49698752289)（2026-12-16T02:07:47Z ~ 02:15:57Z）：三车道 success、release skipped（非 tag）。
+- [Release v0.0.4](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.4) 于 2026-12-16T02:15:13Z 创建，资产仅 3 个安装包：
+
+| 资产 | 字节数 |
+| --- | ---: |
+| `KnowledgeFlow-0.0.4-macOS-arm64.dmg` | 28,496,972 |
+| `KnowledgeFlow-0.0.4-macOS-x64.dmg` | 28,564,615 |
+| `KnowledgeFlow-0.0.4-Windows-x64.zip` | 40,023,579 |
 
 ## 5. 下载与验证
 

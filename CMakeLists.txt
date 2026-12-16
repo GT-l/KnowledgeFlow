@@ -83,6 +83,8 @@ add_library(kf_core STATIC
     src/Application/KnowledgeCandidateExtractor.cpp
     src/Application/KnowledgeDiscoveryEngine.h
     src/Application/KnowledgeDiscoveryEngine.cpp
+    src/Application/KnowledgeDiscoveryJob.h
+    src/Application/KnowledgeDiscoveryJob.cpp
     src/Application/KnowledgeTreeBuilder.h
     src/Application/KnowledgeTreeBuilder.cpp
     src/Application/DiscoveryRelationInferrer.h
@@ -510,6 +512,16 @@ add_executable(kf_discovery_llm_tests
 target_link_libraries(kf_discovery_llm_tests PRIVATE kf_core Qt6::Test Qt6::Sql Qt6::Network)
 
 add_test(NAME kf_discovery_llm COMMAND kf_discovery_llm_tests)
+
+# ---------------------------------------------------------------
+# kf_discovery_async_tests：E11-I 异步发现任务、暂停/继续/取消与断点续跑
+# ---------------------------------------------------------------
+add_executable(kf_discovery_async_tests
+    src/tests/test_discovery_async.cpp
+)
+target_link_libraries(kf_discovery_async_tests PRIVATE kf_core Qt6::Test Qt6::Sql Qt6::Concurrent)
+
+add_test(NAME kf_discovery_async COMMAND kf_discovery_async_tests)
 
 # ---------------------------------------------------------------
 # kf_parsing_tests：A06 正文解析与内容清洗（固定 HTML fixture）

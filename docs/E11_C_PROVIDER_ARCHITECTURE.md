@@ -4,7 +4,7 @@
 > 代码基线：`aca5705`（E11-B 文档回填后）；版本仍 **0.0.4**（D-E11-7/9：不提前改版本、不打 tag、不发 Release）
 > 依据：`docs/E11_MASTER_PLAN.md`（D-E11-1~9，尤其 D-E11-2 无 Key 搜索边界）、E11-B 下一步
 > 范围：**仅 E11-C**（多来源 Provider 实现、统一注册表、共享 HTTP 客户端、robots.txt 缓存、多来源搜索调度与 `main.cpp` 装配）
-> 状态：**本地验收通过**（46/46 套件、0 warning、678 项用例、`build-e11c`；4/4 变异测试被捕获；CI 待回填）
+> 状态：**本地 + CI 双验收通过**（46/46 套件、0 warning、678 项用例、`build-e11c`；4/4 变异测试被捕获；CI run `49735514053`（head `ffd9a21`，2026-12-16T06:30:57Z ~ 06:40:30Z）三车道（macOS arm64 / macOS Intel x64 / Windows x64）全 success、release skipped（非 tag，版本保持 0.0.4））
 
 ---
 
@@ -180,10 +180,12 @@ QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-e11c bash scripts/run_tests.sh
 
 ### 7.4 CI
 
-- commit：待回填
-- main run：待回填
-- 三车道（macOS arm64 / macOS Intel x64 / Windows x64）：待回填
-- release job：skipped（非 tag，本批不打 tag、不发 Release，版本保持 0.0.4）
+- commit：`ffd9a21`（`feat(E11-C): 多来源 Provider 架构 + 注册表 + 多来源检索 + robots 缓存`）
+- main run：`49735514053`（event `push`，head_branch `main`，2026-12-16T06:30:57Z ~ 06:40:30Z）→ **completed success**
+  - `windows-latest (x64)`：06:30:59Z ~ 06:39:07Z success
+  - `macos-latest (arm64)`：06:31:00Z ~ 06:36:20Z success
+  - `macos-15-intel (x64)`：06:31:00Z ~ 06:40:29Z success
+  - `release` job：skipped（非 tag；本批不打 tag、不发 Release，版本保持 0.0.4）
 
 ---
 

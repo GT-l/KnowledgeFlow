@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QHash>
 #include <QLabel>
 #include <QLineEdit>
@@ -50,6 +51,20 @@ namespace
 QString pageUrl(const QString &slug)
 {
     return QStringLiteral("https://docs.test/") + slug;
+}
+
+// macOS 使用 QPA 鼠标事件路由：位于 QScrollArea 可视区域外的控件收不到点击，
+// 点击前先把目标滚动到视口内（各平台一致行为）。
+void clickInScrollArea(QWidget *scrollOwner, QWidget *target)
+{
+    QVERIFY(target != nullptr);
+    if (auto *scroll = scrollOwner->findChild<QScrollArea *>(QStringLiteral("acquisitionScroll")))
+    {
+        scroll->ensureWidgetVisible(target, 24, 24);
+        QCoreApplication::processEvents();
+        QTest::qWait(10);
+    }
+    QTest::mouseClick(target, Qt::LeftButton);
 }
 
 QString slugFor(const QString &keyword)
@@ -316,7 +331,7 @@ void TestDiscoveryUi::analyzeTopicShowsDomainAndKeywordPlanWithMetadata()
     QVERIFY(page && topic && analyzeBtn && domainLabel && keywordList && detail);
 
     topic->setText(QStringLiteral("C++"));
-    QTest::mouseClick(analyzeBtn, Qt::LeftButton);
+    clickInScrollArea(page, analyzeBtn);
     QVERIFY2(domainLabel->text().contains(QStringLiteral("领域识别")), qPrintable(domainLabel->text()));
     QVERIFY(domainLabel->text().contains(QStringLiteral("置信度")));
     QVERIFY(page->discoveryKeywordCount() > 0);
@@ -350,7 +365,7 @@ void TestDiscoveryUi::analyzeTopicShowsDomainAndKeywordPlanWithMetadata()
     auto *addBtn = win.findChild<QPushButton *>(QStringLiteral("discAddKeywordButton"));
     QVERIFY(kwEdit && addBtn);
     kwEdit->setText(QStringLiteral("界面手动关键词XYZ"));
-    QTest::mouseClick(addBtn, Qt::LeftButton);
+    clickInScrollArea(page, addBtn);
     QCOMPARE(keywordList->count(), before + 1);
 }
 
@@ -381,7 +396,7 @@ void TestDiscoveryUi::startDiscoveryShowsProgressAndCompletesWithCandidates()
     QVERIFY(page && combo && topic && startBtn && progressLabel && countersLabel && progressBar);
     combo->setCurrentIndex(combo->findData(subjectId));
     topic->setText(QStringLiteral("C++"));
-    QTest::mouseClick(startBtn, Qt::LeftButton);
+    clickInScrollArea(page, startBtn);
     QVERIFY2(page->discoveryRunning(), qPrintable(page->discoveryStatusText()));
     QVERIFY(page->currentDiscoveryTaskId() > 0);
 
@@ -451,16 +466,16 @@ void TestDiscoveryUi::pauseResumeAndCancelFromButtons()
     QVERIFY(page && combo && topic && startBtn && pauseBtn && resumeBtn && cancelBtn);
     combo->setCurrentIndex(combo->findData(subjectId));
     topic->setText(QStringLiteral("C++"));
-    QTest::mouseClick(startBtn, Qt::LeftButton);
+    clickInScrollArea(page, startBtn);
     QVERIFY(page->discoveryRunning());
-    QTest::mouseClick(pauseBtn, Qt::LeftButton);
+    clickInScrollArea(page, pauseBtn);
     QTRY_VERIFY_WITH_TIMEOUT(page->discoveryPaused(), 2000);
     QTest::qWait(120);
     const int frozen = searches.load();
     QTest::qWait(150);
     QCOMPARE(searches.load(), frozen);
     QVERIFY(page->discoveryRunning());
-    QTest::mouseClick(resumeBtn, Qt::LeftButton);
+    clickInScrollArea(page, resumeBtn);
     QTRY_VERIFY_WITH_TIMEOUT(!page->discoveryPaused(), 2000);
     QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
     QVERIFY2(page->discoveryStatusText().contains(QStringLiteral("completed")),
@@ -468,10 +483,10 @@ void TestDiscoveryUi::pauseResumeAndCancelFromButtons()
     QCOMPARE(searches.load(), 5);
 
     // 再启动一个新任务并取消：保留结果与 pending 节点，状态 cancelled。
-    QTest::mouseClick(startBtn, Qt::LeftButton);
+    clickInScrollArea(page, startBtn);
     QVERIFY(page->discoveryRunning());
     QTest::qWait(60);
-    QTest::mouseClick(cancelBtn, Qt::LeftButton);
+    clickInScrollArea(page, cancelBtn);
     QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 5000);
     const QString status = page->discoveryStatusText();
     QVERIFY2(status.contains(QStringLiteral("cancelled")) || status.contains(QStringLiteral("取消")),
@@ -556,7 +571,7 @@ void TestDiscoveryUi::treePreviewShowsDetailEvidenceAndRelations()
     combo->setCurrentIndex(combo->findData(subjectId));
     topic->setText(QStringLiteral("C++"));
     // 已有主题内容：引擎会基于现有知识点再次运行（幂等/受保护），随后刷新树预览。
-    QTest::mouseClick(startBtn, Qt::LeftButton);
+    clickInScrollArea(page, startBtn);
     QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
     QTRY_VERIFY_WITH_TIMEOUT(page->discoveryTreeItemCount() >= 5, 3000);
 
@@ -595,7 +610,7 @@ void TestDiscoveryUi::manualInterventionsReexpandMergeReparent()
     QVERIFY(page && combo && topic && startBtn);
     combo->setCurrentIndex(combo->findData(subjectId));
     topic->setText(QStringLiteral("C++"));
-    QTest::mouseClick(startBtn, Qt::LeftButton);
+    clickInScrollArea(page, startBtn);
     QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
     QTRY_VERIFY_WITH_TIMEOUT(page->discoveryTreeItemCount() == 5, 3000);
 
@@ -655,9 +670,9 @@ void TestDiscoveryUi::coverageAssessmentShowsEstimateAndGaps()
     QVERIFY(page && combo && topic && startBtn && coverageBtn && coverageLabel);
     combo->setCurrentIndex(combo->findData(subjectId));
     topic->setText(QStringLiteral("C++"));
-    QTest::mouseClick(startBtn, Qt::LeftButton);
+    clickInScrollArea(page, startBtn);
     QTRY_VERIFY_WITH_TIMEOUT(page->discoveryStatusText().contains(QStringLiteral("发现任务结束")), 8000);
-    QTest::mouseClick(coverageBtn, Qt::LeftButton);
+    clickInScrollArea(page, coverageBtn);
     const QString text = coverageLabel->text();
     QVERIFY2(text.contains(QStringLiteral("估计覆盖度")), qPrintable(text));
     QVERIFY2(text.contains(QStringLiteral("/ 100")), qPrintable(text));

@@ -33,14 +33,19 @@
 - offscreen 实渲染截图核对：首页字体层级、计划页按钮组与样式一致。
 
 ## 4. CI 与 GitHub Release（回填）
-- 提交：待回填。
-- tag：`v0.0.10`（附注 tag）→ 待回填。
-- main run：待回填。
-- tag run：待回填。
-- Release v0.0.10 安装包：待回填。
-- 产物验证：以 CI 三车道（macOS arm64 / macOS Intel x64 / Windows x64）编译 + 0 warning + 全量回归门禁结果为准。
+- 提交：`794a023`（fix(UX)，v0.0.10 六项修复 + 版本升级 + 图标资源）。
+- tag：`v0.0.10`（附注 tag，对象 `b646016`）→ `794a023`（解引用 `v0.0.10^{commit}` 已核对）。
+- main push run：`50083101712`（head `794a023`）：macOS Intel x64 success、Windows x64 success、macOS arm64 **cancelled**（D30 runner 容量排队，0 步执行，非代码失败），整体 failure。
+- tag push run：`50083124331`（head `794a023`，event push）：同上三车道，release job 走到「Skip release because arm64 lane is not verified」→ 未建 Release（F-10 门禁：arm64 未验证且未 force）。
+- 放行 run：`50086620935`（event **workflow_dispatch**，ref `v0.0.10`，inputs `force_release_without_arm64=true`）：Windows x64 success、macOS Intel x64 success、macOS arm64 仍被 runner 容量取消；release job 的「Create GitHub Release」步骤 **success**（force 放行 arm64 跳过）。run 整体因 arm64 job cancelled 判 failure，但 Release 已成功创建。
+- **Release v0.0.10**（2026-12-17T15:39:34Z 发布，仅 2 个安装包）：
+  - `KnowledgeFlow-0.0.10-macOS-x64.dmg` — 28,796,871 字节
+  - `KnowledgeFlow-0.0.10-Windows-x64.zip` — 40,418,465 字节
+  - **本版无 macOS arm64 DMG**：arm64 车道连续 3 次被 GitHub runner 容量取消（D30 已知风险），按 FIX-02 F-10 经人工确认 force 放行；Release 说明已自动标注「本次 arm64 产物未验证」。Apple Silicon 用户请下载 macOS x64 DMG（Rosetta 2 可运行）或等待 arm64 容量恢复后补发。
+- 产物验证：macOS x64 与 Windows x64 两车道均通过编译 + 0 warning + 全量回归门禁；本地 `BUILD_DIR=build-release` 门禁 0 warning + 54/54；本地 DMG（`package_mac.sh`）产出成功且 bundle 内含 `appicon.icns`。
 
 ## 5. 已知限制
+- **本版无 macOS arm64 DMG**：arm64 车道连续 3 次被 GitHub runner 容量取消（非代码失败），按 F-10 人工 force 放行；Apple Silicon 请用 x64 DMG（Rosetta 2）或等后续补发。
 - macOS 安装包未签名 / 未公证（首次打开需右键 → 打开）；Windows 便携包未做真机人工验收。
 - Windows 浅色标题栏经 DWM 实现，本机 macOS 无法真机验证，需 Windows 包上人工确认。
 - macOS 标题栏跟随系统外观（浅色模式下即为浅色），不做强制改写。

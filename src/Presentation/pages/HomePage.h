@@ -73,6 +73,8 @@ signals:
     void requestOpenDiscovery();
     /// 结果卡片「在知识体系中打开」：MainWindow 接回首主题。
     void requestOpenKnowledge(qint64 subjectId);
+    /// 结果卡片「生成学习计划 →」：MainWindow 接到计划页并立即为刚生成的主题生成计划。
+    void requestGeneratePlan(qint64 subjectId);
     /// FIX-04 F-27：读取失败时的「重试」入口（由 MainWindow 接回 refresh）。
     void requestRetry();
 
@@ -111,6 +113,7 @@ private:
     QProgressBar *m_progressBar = nullptr;
     QPushButton *m_cancelButton = nullptr;
     QPushButton *m_openKnowledgeButton = nullptr;
+    QPushButton *m_goPlanButton = nullptr;
     QTreeWidget *m_resultTree = nullptr;
 
     QVBoxLayout *m_contentLay = nullptr;

@@ -3,21 +3,26 @@
 #include <QHash>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QUrl>
 
 #include <memory>
 
+#include "Application/AdaptivePlanService.h"
 #include "Application/KnowledgeCandidateExtractor.h"
 #include "Application/KnowledgeService.h"
+#include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AppPaths.h"
 #include "Domain/Discovery.h"
 #include "Domain/Knowledge.h"
 #include "Infrastructure/Database.h"
 #include "Presentation/pages/HomePage.h"
+#include "Presentation/pages/PlanPage.h"
 
 using namespace kf;
 using namespace kf::domain;
@@ -106,6 +111,8 @@ class TestQuickDiscovery : public QObject
 private slots:
     void initTestCase();
     void oneClickBuildsCppKnowledgeSystem();
+    void resultCardOffersPlanShortcut();
+    void generateForSubjectCreatesVisiblePlan();
 
 private:
     QTemporaryDir m_dir;
@@ -180,6 +187,61 @@ void TestQuickDiscovery::oneClickBuildsCppKnowledgeSystem()
             ++confirmed;
     }
     QVERIFY2(confirmed >= 3, "generated knowledge points must be accepted automatically");
+
+    // UX v0.0.8：结果卡必须给出「生成学习计划」下一步入口，且点击后带出刚生成的主题 id。
+    auto *goPlan = page.findChild<QPushButton *>(QStringLiteral("homeGoPlanButton"));
+    QVERIFY2(goPlan != nullptr, "result card must offer a next-step shortcut to study plan");
+    QVERIFY(goPlan->isVisible());
+    QSignalSpy spy(&page, &HomePage::requestGeneratePlan);
+    QTest::mouseClick(goPlan, Qt::LeftButton);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.at(0).at(0).toLongLong(), subjectId);
+}
+
+void TestQuickDiscovery::resultCardOffersPlanShortcut()
+{
+    // 独立核对：未生成前不显示下一步入口，生成后才出现（避免空结果给错误引导）。
+    QuickDiscoveryServices services;
+    services.subjects = m_subjects.get();
+    services.knowledge = m_knowledge.get();
+    services.database = m_db.get();
+    HomePage page(services);
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    auto *goPlan = page.findChild<QPushButton *>(QStringLiteral("homeGoPlanButton"));
+    QVERIFY(goPlan != nullptr);
+    QVERIFY(!goPlan->isVisible());
+}
+
+void TestQuickDiscovery::generateForSubjectCreatesVisiblePlan()
+{
+    // 造一个带已确认知识点的主题，验证一步式直达入口能选中它并立刻生成可见计划。
+    qint64 sid = 0;
+    QVERIFY(m_subjects->create(QStringLiteral("PlanDirect"), QString(), QString(), &sid).isOk());
+    QVERIFY(sid > 0);
+    for (int i = 1; i <= 4; ++i)
+    {
+        qint64 kid = 0;
+        QVERIFY(m_knowledge->create(sid, QStringLiteral("直接生成知识点%1").arg(i),
+                                    QString(), QString(), &kid).isOk());
+        // manual 创建的知识点默认即 confirmed，无需再次 confirm。
+    }
+
+    StudyPlanService plans(*m_db);
+    AdaptivePlanService adaptive(*m_db);
+    PlanPage page(m_subjects.get(), &plans, &adaptive);
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
+
+    QVERIFY2(page.generateForSubject(sid), "direct plan generation from result card must succeed");
+
+    auto *list = page.findChild<QListWidget *>(QStringLiteral("planList"));
+    auto *note = page.findChild<QLabel *>(QStringLiteral("planNote"));
+    QVERIFY(list != nullptr);
+    QVERIFY(note != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(list->count() > 0, 3000);
+    QVERIFY2(note->text().contains(QStringLiteral("计划已生成")),
+             "success feedback must be visible on the plan page");
 }
 
 QTEST_MAIN(TestQuickDiscovery)

@@ -228,12 +228,17 @@ void HomePage::buildUi()
     resultLay->addWidget(m_resultSummary);
     resultLay->addWidget(m_resultTree);
     auto *resultBtnRow = new QHBoxLayout();
-    m_openKnowledgeButton = new QPushButton(QStringLiteral("在知识体系中打开 →"), m_resultCard);
+    // 下一步主入口：直接把刚生成的知识体系排成学习计划，避免用户自己翻页找按钮。
+    m_goPlanButton = new QPushButton(QStringLiteral("生成学习计划 →"), m_resultCard);
+    m_goPlanButton->setObjectName(QStringLiteral("homeGoPlanButton"));
+    m_goPlanButton->setCursor(Qt::PointingHandCursor);
+    resultBtnRow->addWidget(m_goPlanButton);
+    m_openKnowledgeButton = new QPushButton(QStringLiteral("查看/编辑知识点"), m_resultCard);
     m_openKnowledgeButton->setObjectName(QStringLiteral("quickOpenKnowledgeButton"));
     m_openKnowledgeButton->setCursor(Qt::PointingHandCursor);
     resultBtnRow->addWidget(m_openKnowledgeButton);
     auto *resultHint = new QLabel(
-        QStringLiteral("已自动收录为正式知识点；可继续编辑、合并或归档。"), m_resultCard);
+        QStringLiteral("知识点已自动收录；可继续编辑，或直接排成每天的学习计划。"), m_resultCard);
     resultHint->setObjectName(QStringLiteral("hint"));
     resultBtnRow->addWidget(resultHint, 1);
     resultLay->addLayout(resultBtnRow);
@@ -259,6 +264,10 @@ void HomePage::buildUi()
     connect(m_openKnowledgeButton, &QPushButton::clicked, this, [this]() {
         if (m_subjectId > 0)
             emit requestOpenKnowledge(m_subjectId);
+    });
+    connect(m_goPlanButton, &QPushButton::clicked, this, [this]() {
+        if (m_subjectId > 0)
+            emit requestGeneratePlan(m_subjectId);
     });
     connect(advancedButton, &QPushButton::clicked, this, &HomePage::requestOpenDiscovery);
 

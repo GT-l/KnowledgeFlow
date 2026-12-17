@@ -315,6 +315,25 @@ void PlanPage::reloadPlans()
         m_planList->setCurrentRow(0);
 }
 
+bool PlanPage::generateForSubject(qint64 subjectId)
+{
+    if (!m_subjects || !m_plans || subjectId <= 0)
+        return false;
+    // 先刷新主题下拉框再选中目标主题（一步式发现刚创建的主题可能还没进列表）。
+    reloadSubjects();
+    if (!m_subjectCombo)
+        return false;
+    const int idx = m_subjectCombo->findData(subjectId);
+    if (idx < 0)
+    {
+        setNote(QStringLiteral("找不到刚生成知识体系的主题，请在下拉框里手动选择后重试。"), true);
+        return false;
+    }
+    m_subjectCombo->setCurrentIndex(idx);
+    generatePlan(false);
+    return true;
+}
+
 void PlanPage::generatePlan(bool regenerate)
 {
     if (!m_plans)
@@ -391,9 +410,9 @@ void PlanPage::renderResult(const domain::PlanGenerationResult &result)
 {
     if (!result.errorMessage.isEmpty())
     {
-        setNote(QStringLiteral("未生成任务：该主题没有已确认的知识点。先在「知识体系」确认候选知识点。"),
+        setNote(QStringLiteral("未生成任务：该主题还没有已确认的知识点。请先在「知识体系」页确认候选知识点，或直接回首页重新生成一次知识体系。"),
                 true);
-        m_metricsLabel->setText(QString());
+        m_metricsLabel->setText(QStringLiteral("⚠ 没有可排课的知识点")) ;
         m_taskList->clear();
         return;
     }
@@ -423,7 +442,7 @@ void PlanPage::renderResult(const domain::PlanGenerationResult &result)
                        .arg(result.dailyMinutesNeeded);
     }
     m_metricsLabel->setText(metrics);
-    setNote(QStringLiteral("计划已保存。已完成任务与历史记录不会被重排覆盖。"), false);
+    setNote(QStringLiteral("✓ 计划已生成并保存：下方「本次生成的任务」是每天要学的内容，左侧列表可切换/取消计划。已完成任务不会被覆盖。"), false);
 
     if (result.tasks.isEmpty())
         m_taskList->clear();

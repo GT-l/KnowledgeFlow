@@ -2,7 +2,7 @@
 
 **不依赖生成式 AI 的本地知识学习软件。** 输入学习主题，用传统 NLP、规则引擎与可解释算法整理知识体系，生成学习路径、学习计划与测试，并按表现安排复习。全部判定可追溯、可离线复现；生成式模型仅作**默认关闭**的可选增强。
 
-**v0.0.7** · C++17 / Qt 6 Widgets / CMake / SQLite · macOS（arm64 / x64）+ Windows x64
+**v0.0.8** · C++17 / Qt 6 Widgets / CMake / SQLite · macOS（arm64 / x64）+ Windows x64
 
 ## 主要能力
 
@@ -17,10 +17,10 @@
 
 ## 下载与运行
 
-到 [Releases · v0.0.7](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.7) 下载（**v0.0.5 新增 E11 智能知识发现与知识体系构建引擎；v0.0.6 修启动控制台与基础交互；v0.0.7 改为一步式知识发现：首页输入主题即自动生成知识体系，并整体重做视觉与导航** ：主题理解与关键词计划、多来源检索、结果融合、递归发现、分类/关系推理与树构建、估计覆盖度与缺口、可选 LLM 增强（默认关闭）、知识发现界面与离线基准；schema 自动迁移 v19 → v22；沿用 16 个导航页；仅提供 macOS DMG 与 Windows 便携 zip。版本号自 2026-12-15 起从 v0.0.1 起版，v0.0.4 含 E08 关键词细化 + E10 知识点展开，v0.0.3 含 E06 修复，v0.0.2 起含「网络采集」页）：
+到 [Releases · v0.0.8](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.8) 下载（**v0.0.5 新增 E11 智能知识发现与知识体系构建引擎；v0.0.6 修启动控制台与基础交互；v0.0.7 改为一步式知识发现：首页输入主题即自动生成知识体系；v0.0.8 重做界面审查：统一浅色视觉消除深浅交替、全套控件自有风格，并打通「生成知识体系 → 生成学习计划」一步直达**：主题理解与关键词计划、多来源检索、结果融合、递归发现、分类/关系推理与树构建、估计覆盖度与缺口、可选 LLM 增强（默认关闭）、知识发现界面与离线基准；schema 自动迁移 v19 → v22；沿用 16 个导航页；仅提供 macOS DMG 与 Windows 便携 zip。版本号自 2026-12-15 起从 v0.0.1 起版，v0.0.4 含 E08 关键词细化 + E10 知识点展开，v0.0.3 含 E06 修复，v0.0.2 起含「网络采集」页）：
 
-- **macOS**：打开 `KnowledgeFlow-0.0.7-macOS-{arm64,x64}.dmg` → 拖入「应用程序」→ 从启动台运行（不要直接从 DMG 运行）。未签名 / 未公证，首次打开请**右键 → 打开**。
-- **Windows x64**：解压 `KnowledgeFlow-0.0.7-Windows-x64.zip` 到可写目录，解压后进入文件夹运行 `KnowledgeFlow.exe`（便携版，免安装；请保留同目录的 Qt 插件目录 `platforms/`、`sqldrivers/` 等，勿单独拷贝 exe）。
+- **macOS**：打开 `KnowledgeFlow-0.0.8-macOS-{arm64,x64}.dmg` → 拖入「应用程序」→ 从启动台运行（不要直接从 DMG 运行）。未签名 / 未公证，首次打开请**右键 → 打开**。
+- **Windows x64**：解压 `KnowledgeFlow-0.0.8-Windows-x64.zip` 到可写目录，解压后进入文件夹运行 `KnowledgeFlow.exe`（便携版，免安装；请保留同目录的 Qt 插件目录 `platforms/`、`sqldrivers/` 等，勿单独拷贝 exe）。
 
 ## 可用界面
 
@@ -60,7 +60,7 @@ Windows：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<Qt/msvc>` 后 `cmak
 |---|---|
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | 使用说明与常见问题 |
 | [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md) | 已知限制完整清单 |
-| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（54 套件 / 755 项用例） |
+| [`docs/TEST_AUTOMATION.md`](docs/TEST_AUTOMATION.md) | 测试分层、套件与执行记录（54 套件 / 757 项用例） |
 | [`docs/E04_ONLINE_ACQUISITION.md`](docs/E04_ONLINE_ACQUISITION.md) | E04 联网获取知识链路（网络采集页）与限制 |
 | [`docs/E06_FUNCTION_FLOW_TEST_CASES.md`](docs/E06_FUNCTION_FLOW_TEST_CASES.md) | E06 功能流程测试用例与实测报告（搜索→采集→解析→候选→知识体系，含失败与重复采集） |
 | [`docs/E08_KEYWORD_REFINEMENT.md`](docs/E08_KEYWORD_REFINEMENT.md) | E08 关键词细化流程（输入简单词→opensearch 候选→用户确认→正式搜索）与限制 |
@@ -72,6 +72,7 @@ Windows：`cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=<Qt/msvc>` 后 `cmak
 | [`docs/E11_RELEASE_V0_0_5.md`](docs/E11_RELEASE_V0_0_5.md) | v0.0.5 发布说明（E11 全部批次 + 下载验证） |
 | [`docs/UX_PATCH_V0_0_6.md`](docs/UX_PATCH_V0_0_6.md) | v0.0.6 用户体验补丁说明（启动窗 / 快速上手 / 勾选交互 / 视觉样式） |
 | [`docs/UX_ONE_CLICK_V0_0_7.md`](docs/UX_ONE_CLICK_V0_0_7.md) | v0.0.7 一步式知识发现与界面重做说明（输入主题 → 自动生成知识体系） |
+| [`docs/UX_REVIEW_V0_0_8.md`](docs/UX_REVIEW_V0_0_8.md) | v0.0.8 界面验证审查与修复说明（统一视觉 / 控件风格 / 知识体系直达学习计划） |
 | [`PROJECT_PLAN.md`](PROJECT_PLAN.md) | 批次计划、验收记录与决策 |
 | [`README_FIRST.md`](README_FIRST.md) | 给 AI 开发者的仓库说明 |
 

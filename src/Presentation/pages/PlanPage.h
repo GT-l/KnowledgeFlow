@@ -43,6 +43,10 @@ public:
                       application::AdaptivePlanService *adaptive,
                       QWidget *parent = nullptr);
 
+    /// 一步式发现完成后直达：选中指定主题并立即生成计划（无需用户再找主题/点按钮）。
+    /// 返回是否成功启动生成。
+    bool generateForSubject(qint64 subjectId);
+
 protected:
     void showEvent(QShowEvent *event) override;
 

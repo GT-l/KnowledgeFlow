@@ -204,6 +204,12 @@ void MainWindow::buildPages()
         if (m_knowledgePage)
             m_knowledgePage->focusSubject(subjectId);
     });
+    // 一步式发现「生成学习计划 →」：跳到计划页并立即为刚生成的主题生成计划。
+    connect(m_homePage, &HomePage::requestGeneratePlan, this, [this](qint64 subjectId) {
+        navigateTo(PagePlan);
+        if (m_planPage)
+            m_planPage->generateForSubject(subjectId);
+    });
 
     m_subjectsPage = new SubjectsPage(live.subjects, m_stack);
     connect(m_subjectsPage, &SubjectsPage::dataChanged, this, [this] {
@@ -305,8 +311,8 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
     sidebar->setObjectName(QStringLiteral("sidebar"));
 
     auto *lay = new QVBoxLayout(sidebar);
-    lay->setContentsMargins(12, 16, 12, 16);
-    lay->setSpacing(2);
+    lay->setContentsMargins(10, 14, 10, 14);
+    lay->setSpacing(3);
 
     auto *brand = new QLabel(QStringLiteral("KnowledgeFlow"), sidebar);
     brand->setObjectName(QStringLiteral("appBrand"));

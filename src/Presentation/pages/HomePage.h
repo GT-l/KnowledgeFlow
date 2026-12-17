@@ -2,16 +2,29 @@
 
 #include <QWidget>
 
+#include "Application/KnowledgeDiscoveryEngine.h"
+
+class QFrame;
 class QLabel;
+class QLineEdit;
 class QListWidget;
+class QProgressBar;
 class QPushButton;
+class QTreeWidget;
 class QVBoxLayout;
 
 namespace kf
 {
 namespace application
 {
+class AcquisitionService;
+class KnowledgeDiscoveryJob;
+class KnowledgeService;
 class SubjectService;
+}
+namespace infra
+{
+class Database;
 }
 }
 
@@ -21,37 +34,85 @@ namespace presentation
 {
 
 /**
- * @brief 首页（UI_UX_SPEC §4.1）。
+ * @brief 首页 = 一步式知识发现入口。
  *
- * A03/A04 状态：无主题 → 空状态 + "创建学习主题"入口；有主题 → 真实主题概览。
- * UX 修订：顶部常驻「3 步开始」卡片，直接告诉用户下一步点哪里（用户反馈找不到重点和用法）。
- * 规范红线：不显示任何虚假统计（今日任务数、连续天数、掌握率等均无真实数据来源，
- * 对应批次完成后才出现）。
+ * 用户只需要输入主题（例如 C++）并点击「生成知识体系」，页面会自动完成：
+ * 主题理解 → 领域包关键词计划 → 多来源检索 → 知识点抽取 → 知识树构建 → 采纳为正式知识点，
+ * 并在同一页展示「发生了什么 / 得到什么 / 下一步做什么」。
+ *
+ * 数据库不可用时必须显示原因与重试入口，不得伪装成空数据（FIX-04 F-27）。
  */
+struct QuickDiscoveryServices
+{
+    application::SubjectService *subjects = nullptr;
+    application::KnowledgeService *knowledge = nullptr;
+    application::AcquisitionService *acquisition = nullptr;
+    infra::Database *database = nullptr;
+    application::DiscoverySourceCallbacks discoveryCallbacks;
+};
+
 class HomePage : public QWidget
 {
     Q_OBJECT
 
 public:
+    /// 完整装配（MainWindow 使用）。
+    explicit HomePage(const QuickDiscoveryServices &services, QWidget *parent = nullptr);
+    /// 兼容旧签名（仅主题服务；一步式发现显示不可用但仍保留主题列表与入口）。
     explicit HomePage(application::SubjectService *subjectService, QWidget *parent = nullptr);
 
     /// 从 SubjectService 重新加载主题列表（数据变化时由 MainWindow 调用）。
     void refresh();
 
+    /// 供 UI 测试/调用方直接触发一步式发现；返回是否已启动。
+    bool generateKnowledgeSystem(const QString &topic);
+
 signals:
     void requestCreateSubject();
-    /// UX：快速上手的第 2 步按钮，由 MainWindow 接回「网络采集」页。
+    /// 旧入口保留：打开「网络采集」高级工具页。
     void requestOpenDiscovery();
+    /// 结果卡片「在知识体系中打开」：MainWindow 接回首主题。
+    void requestOpenKnowledge(qint64 subjectId);
     /// FIX-04 F-27：读取失败时的「重试」入口（由 MainWindow 接回 refresh）。
     void requestRetry();
 
-private:
-    void rebuild();
-    /// 渲染「读不到数据」状态：原因可见 + 重试按钮，绝不降级成空状态。
-    void renderDataError(const QString &reason);
+private slots:
+    void onGenerateClicked();
+    void onChipClicked();
+    void onDiscoveryFinished(int errorCode, const QString &errorMessage,
+                             const QString &stopReason, int nodesAdded, int nodesDuplicate,
+                             int pagesFetched, int pagesFailed, int queriesExecuted,
+                             int candidatesCreated);
 
-    application::SubjectService *m_service = nullptr;
-    QLabel *m_greeting = nullptr;
+private:
+    void buildUi();
+    void rebuildSubjects();
+    void renderDataError(const QString &reason);
+    void setStage(const QString &stage, const QString &detail, int percent);
+    void showResult(const QString &topic, int nodeCount, int uniqueSources, int confirmed,
+                    const QString &stopReason);
+    void refreshResultTree();
+    void setBusy(bool busy);
+
+    QuickDiscoveryServices m_services;
+    application::KnowledgeDiscoveryJob *m_job = nullptr;
+    qint64 m_taskId = 0;
+    qint64 m_subjectId = 0;
+
+    QLineEdit *m_topicInput = nullptr;
+    QPushButton *m_generateButton = nullptr;
+    QFrame *m_progressCard = nullptr;
+    QFrame *m_resultCard = nullptr;
+    QLabel *m_stageLabel = nullptr;
+    QLabel *m_detailLabel = nullptr;
+    QLabel *m_domainLabel = nullptr;
+    QLabel *m_resultTitle = nullptr;
+    QLabel *m_resultSummary = nullptr;
+    QProgressBar *m_progressBar = nullptr;
+    QPushButton *m_cancelButton = nullptr;
+    QPushButton *m_openKnowledgeButton = nullptr;
+    QTreeWidget *m_resultTree = nullptr;
+
     QVBoxLayout *m_contentLay = nullptr;
     QLabel *m_emptyLabel = nullptr;
     QLabel *m_errorState = nullptr;

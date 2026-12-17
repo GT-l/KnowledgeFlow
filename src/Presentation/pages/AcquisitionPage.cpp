@@ -136,10 +136,17 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
         return;
     }
 
-    // UX：知识发现是用户真正想要的主流程，放在页面最上方；旧采集工具在其下方。
+    // UX：本页定位为高级工具；首页的一步式发现才是默认路径。
+    auto *advancedNotice = new QLabel(
+        QStringLiteral("这里是高级工具：可以手动选择来源、调整关键词并观察每一步。"
+                       "多数情况下请回到首页输入主题，一键生成知识体系。"), this);
+    advancedNotice->setObjectName(QStringLiteral("hint"));
+    advancedNotice->setWordWrap(true);
+    outer->addWidget(advancedNotice);
+
     buildDiscoverySection(outer);
 
-    auto *legacyTitle = new QLabel(QStringLiteral("旧版资料采集工具（可选，按关键词/网址抓取）"), this);
+    auto *legacyTitle = new QLabel(QStringLiteral("手动资料采集（可选：按关键词或网址逐条抓取）"), this);
     legacyTitle->setObjectName(QStringLiteral("acqLegacyTitle"));
     legacyTitle->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: 600; margin-top: 8px;"));
     outer->addWidget(legacyTitle);

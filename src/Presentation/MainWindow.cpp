@@ -52,6 +52,22 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     m_banner = makeErrorBanner(central);
     outer->addWidget(m_banner);
 
+    // ---- 顶部上下文栏：始终说明「现在在哪 / 这页能做什么」 ----
+    auto *topBar = new QWidget(central);
+    topBar->setObjectName(QStringLiteral("topBar"));
+    topBar->setFixedHeight(58);
+    auto *topLay = new QHBoxLayout(topBar);
+    topLay->setContentsMargins(28, 8, 28, 8);
+    topLay->setSpacing(12);
+    m_topTitle = new QLabel(topBar);
+    m_topTitle->setObjectName(QStringLiteral("topBarTitle"));
+    m_topSub = new QLabel(topBar);
+    m_topSub->setObjectName(QStringLiteral("topBarSub"));
+    topLay->addWidget(m_topTitle);
+    topLay->addSpacing(12);
+    topLay->addWidget(m_topSub, 1);
+    outer->addWidget(topBar);
+
     auto *body = new QWidget(central);
     auto *lay = new QHBoxLayout(body);
     lay->setContentsMargins(0, 0, 0, 0);
@@ -167,16 +183,27 @@ void MainWindow::buildPages()
     m_reportPage = nullptr;
     m_settingsPage = nullptr;
 
-    m_homePage = new HomePage(live.subjects, m_stack);
+    QuickDiscoveryServices quick;
+    quick.subjects = live.subjects;
+    quick.knowledge = live.knowledge;
+    quick.acquisition = live.acquisition;
+    quick.database = live.database;
+    quick.discoveryCallbacks = live.discoveryCallbacks;
+    m_homePage = new HomePage(quick, m_stack);
     connect(m_homePage, &HomePage::requestCreateSubject, this, [this] {
         navigateTo(PageSubjects);
         if (m_subjectsPage)
             m_subjectsPage->openCreateDialog();
     });
     connect(m_homePage, &HomePage::requestRetry, this, &MainWindow::onRetryClicked);
-    // UX：首页「打开网络采集」直接跳到知识发现所在的页面。
+    // 高级工具入口：手动选择来源与关键词（一步式发现不够用时）。
     connect(m_homePage, &HomePage::requestOpenDiscovery, this,
             [this] { navigateTo(PageAcquisition); });
+    connect(m_homePage, &HomePage::requestOpenKnowledge, this, [this](qint64 subjectId) {
+        navigateTo(PageKnowledge);
+        if (m_knowledgePage)
+            m_knowledgePage->focusSubject(subjectId);
+    });
 
     m_subjectsPage = new SubjectsPage(live.subjects, m_stack);
     connect(m_subjectsPage, &SubjectsPage::dataChanged, this, [this] {
@@ -279,29 +306,49 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
 
     auto *lay = new QVBoxLayout(sidebar);
     lay->setContentsMargins(12, 16, 12, 16);
-    lay->setSpacing(4);
+    lay->setSpacing(2);
 
-    const struct { const char *text; int page; } items[] = {
-        {"首页", PageHome},
-        {"学习主题", PageSubjects},
-        {"资料导入", PageImport},
-        {"网络采集", PageAcquisition},
-        {"我的学习", PageMyLearning},
-        {"知识体系", PageKnowledge},
-        {"知识依赖图", PageDependency},
-        {"学习路径", PageLearningPath},
-        {"学习计划", PagePlan},
-        {"今日任务", PageToday},
-        {"组卷测试", PageQuiz},
-        {"限时考试", PageExam},
-        {"错题本", PageWrong},
-        {"学习统计", PageStats},
-        {"学习报告", PageReport},
+    auto *brand = new QLabel(QStringLiteral("KnowledgeFlow"), sidebar);
+    brand->setObjectName(QStringLiteral("appBrand"));
+    lay->addWidget(brand);
+    auto *brandSub = new QLabel(QStringLiteral("把主题变成知识体系"), sidebar);
+    brandSub->setObjectName(QStringLiteral("appBrandSub"));
+    lay->addWidget(brandSub);
+
+    // 分组标题只做视觉分层，不参与导航；导航按钮数量/顺序仍与 PageId 一一对应。
+    auto addNavSection = [lay, sidebar](const QString &text) {
+        auto *label = new QLabel(text, sidebar);
+        label->setObjectName(QStringLiteral("navSection"));
+        lay->addWidget(label);
     };
-    for (const auto &it : items)
-        addNavButton(lay, QString::fromUtf8(it.text), it.page);
+
+    addNavSection(QStringLiteral("开始"));
+    addNavButton(lay, QStringLiteral("首页"), PageHome);
+
+    addNavSection(QStringLiteral("输入"));
+    addNavButton(lay, QStringLiteral("学习主题"), PageSubjects);
+    addNavButton(lay, QStringLiteral("资料导入"), PageImport);
+    addNavButton(lay, QStringLiteral("网络采集"), PageAcquisition);
+
+    addNavSection(QStringLiteral("组织"));
+    addNavButton(lay, QStringLiteral("我的学习"), PageMyLearning);
+    addNavButton(lay, QStringLiteral("知识体系"), PageKnowledge);
+    addNavButton(lay, QStringLiteral("知识依赖图"), PageDependency);
+    addNavButton(lay, QStringLiteral("学习路径"), PageLearningPath);
+
+    addNavSection(QStringLiteral("学习与练习"));
+    addNavButton(lay, QStringLiteral("学习计划"), PagePlan);
+    addNavButton(lay, QStringLiteral("今日任务"), PageToday);
+    addNavButton(lay, QStringLiteral("组卷测试"), PageQuiz);
+    addNavButton(lay, QStringLiteral("限时考试"), PageExam);
+    addNavButton(lay, QStringLiteral("错题本"), PageWrong);
+
+    addNavSection(QStringLiteral("复盘"));
+    addNavButton(lay, QStringLiteral("学习统计"), PageStats);
+    addNavButton(lay, QStringLiteral("学习报告"), PageReport);
 
     lay->addStretch(1);
+    addNavSection(QStringLiteral("系统"));
     addNavButton(lay, QStringLiteral("设置"), PageSettings);
 
     return sidebar;
@@ -337,6 +384,32 @@ void MainWindow::navigateTo(int pageIndex)
     m_stack->setCurrentIndex(pageIndex);
     for (int i = 0; i < m_navButtons.size(); ++i)
         m_navButtons[i]->setChecked(i == pageIndex);
+
+    const struct { const char *title; const char *sub; } context[] = {
+        {"知识发现", "输入一个主题，自动生成知识体系"},
+        {"学习主题", "管理你要长期跟进的主题"},
+        {"资料导入", "从本地文件补充资料"},
+        {"网络采集", "高级采集工具：手动选择来源与关键词"},
+        {"我的学习", "查看已掌握与待学内容"},
+        {"知识体系", "整理、确认与浏览知识点"},
+        {"知识依赖图", "查看知识点之间的先后关系"},
+        {"学习路径", "按目标组织学习顺序"},
+        {"学习计划", "安排每天学什么"},
+        {"今日任务", "今天要完成的学习"},
+        {"组卷测试", "按知识点组卷练习"},
+        {"限时考试", "模拟真实考试节奏"},
+        {"错题本", "只复习错过的内容"},
+        {"学习统计", "用真实数据回顾进度"},
+        {"学习报告", "导出学习总结"},
+        {"设置", "备份、恢复与数据存储"},
+    };
+    if (pageIndex >= 0 && pageIndex < static_cast<int>(sizeof(context) / sizeof(context[0])))
+    {
+        if (m_topTitle)
+            m_topTitle->setText(QString::fromUtf8(context[pageIndex].title));
+        if (m_topSub)
+            m_topSub->setText(QString::fromUtf8(context[pageIndex].sub));
+    }
 }
 
 } // namespace presentation

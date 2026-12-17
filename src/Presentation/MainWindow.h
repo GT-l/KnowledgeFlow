@@ -181,6 +181,8 @@ private:
 
     QStackedWidget *m_stack = nullptr;
     QWidget *m_banner = nullptr;
+    QLabel *m_topTitle = nullptr;
+    QLabel *m_topSub = nullptr;
     QLabel *m_bannerText = nullptr;
     QPushButton *m_retryButton = nullptr;
     QList<QPushButton *> m_navButtons;

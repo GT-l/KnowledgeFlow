@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.0.6 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.0.7 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -839,6 +839,16 @@ add_executable(kf_discovery_ui_tests
 target_link_libraries(kf_discovery_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 
 add_test(NAME kf_discovery_ui COMMAND kf_discovery_ui_tests)
+
+# ---------------------------------------------------------------
+# kf_quick_discovery_tests：一步式知识发现验收（输入主题 → 自动生成知识体系）
+# ---------------------------------------------------------------
+add_executable(kf_quick_discovery_tests
+    src/tests/test_quick_discovery.cpp
+)
+target_link_libraries(kf_quick_discovery_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_quick_discovery COMMAND kf_quick_discovery_tests)
 
 # ---------------------------------------------------------------
 # kf_discovery_benchmark_tests：E11-J 离线发现质量基准（C++ 21 节点 + 7 主题）

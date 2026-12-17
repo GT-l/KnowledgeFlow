@@ -21,9 +21,16 @@
 - 审查明细见 `docs/CODE_REVIEW_2026-12-17.md`。
 
 ## 4. CI 与 GitHub Release（回填）
-- 提交：见下方 CI 回填。
-- tag：`v0.0.9`。
-- main run / tag run / Release 资产：待 CI 执行后回填（本节在发版流程最后一步补全）。
+- 提交：`5850231`（fix(UX)，API 推送等价提交）。
+- tag：`v0.0.9` → `5850231`（附注 tag）。
+- main run：`50068525902`（2026-12-17T13:51:53Z，head `5850231`，branch main）三构建车道 success、release skipped。
+- tag run：`50068544871`（2026-12-17T13:51Z ~ 14:09Z，总 17m28s）三车道 + release job 全 success。
+- Release v0.0.9（2026-12-17T14:09:25Z 发布）仅 3 个安装包：
+  - `KnowledgeFlow-0.0.9-macOS-arm64.dmg` — 29057269 字节
+  - `KnowledgeFlow-0.0.9-macOS-x64.dmg` — 29121709 字节
+  - `KnowledgeFlow-0.0.9-Windows-x64.zip` — 40357298 字节
+- 产物验证：Release 说明标注 macOS x64 / Windows x64 / arm64 均已通过编译 + 0 warning + 全量回归门禁。
+- 备注：arm64 runner 出现容量排队提示（D30 已知风险，不阻断）；三车道最终均 success。
 
 ## 5. 已知限制
 - macOS 安装包未签名 / 未公证（首次打开需右键 → 打开）；Windows 便携包未做真机人工验收。

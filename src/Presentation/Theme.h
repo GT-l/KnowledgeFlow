@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QMargins>
 #include <QString>
 
 class QApplication;
@@ -42,6 +43,13 @@ public:
     static int radiusPx();           ///< 卡片圆角统一值
     static int controlHeight();      ///< 按钮/输入框统一高度
     static int spacingUnit();        ///< 基础间距
+
+    /// 页面内容区统一外边距（左右 24 / 上下 20）。所有页面必须用它，禁止各页自定，
+    /// 否则切换页面时内容会左右跳动（v0.0.9 统一布局口径）。
+    static QMargins pageMargins();
+
+    /// 列表类控件按行数折算的最大高度（行高 24px + 间距 4px）。
+    static int listHeight(int rows);
 
     /// 全局应用：palette + 统一 QSS。在 main() 创建 QApplication 后调用一次。
     static void apply();

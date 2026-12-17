@@ -45,6 +45,11 @@ public:
     AppError listPlansBySubject(qint64 subjectId, QList<domain::StudyPlan> *out);
     AppError updatePlanStatus(qint64 id, domain::PlanStatus status);
 
+    /// 按新配置覆盖计划行上的用户设置（起止日期 / 每日分钟 / 复习比例 / 学习日 / 周末 / 每日新知识点上限）。
+    /// 重新生成计划时必须调用，否则任务按新设置排好了，计划行却还是旧设置，
+    /// 界面上「每日 45 分钟」会与实际排课对不上。
+    AppError updatePlanSettings(qint64 planId, const domain::PlanConfig &config);
+
     /// B12：按学习状态建议调整每日分钟数（只改计划表，**不动**任何已完成任务与历史记录），
     /// 并写一条 plan_revisions 说明「为什么改」，可复查可撤销。
     AppError updateDailyMinutes(qint64 planId, int dailyMinutes, const QString &summary,
@@ -73,7 +78,8 @@ public:
     /// 重新生成时若只做 deleteIncompleteTasks 再 addTasks，第二步失败会让
     /// 用户的未完成任务凭空消失。
     AppError replaceIncompleteTasks(qint64 planId,
-                                    const QList<domain::DailyTask> &tasks);
+                                    const QList<domain::DailyTask> &tasks,
+                                    const domain::PlanConfig *settings = nullptr);
 
     /// 取计划内**已完成**任务涉及的知识点 ID 集合（重新生成时用于计划内去重）。
     AppError listCompletedKnowledgeIds(qint64 planId, QList<qint64> *out);
@@ -94,6 +100,8 @@ public:
     AppError countConfirmedKnowledge(qint64 subjectId, int *out);
 
 private:
+    /// 仅更新 study_plans 的用户设置列（不开事务，供事务内调用）。
+    AppError updatePlanSettingsRow(qint64 planId, const domain::PlanConfig &config);
     /// 仅插入 study_plans 单行（不开事务，供 createPlan / createPlanWithTasks 复用）。
     AppError insertPlanRow(const domain::PlanConfig &config, qint64 *outId);
     /// 仅批量插入 daily_tasks（不开事务，供 addTasks / createPlanWithTasks 复用）。

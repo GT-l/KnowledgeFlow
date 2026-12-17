@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QWidget>
 
 #include "Domain/StudyPlan.h"
@@ -17,6 +18,8 @@ namespace kf
 namespace application
 {
 class AdaptivePlanService;
+class KnowledgeService;
+class LearningContentService;
 class StudyPlanService;
 class SubjectService;
 }
@@ -27,11 +30,14 @@ namespace kf
 namespace presentation
 {
 
+class LearningContentPanel;
+
 /**
- * @brief B10 学习计划页（A09 生成 / 重排保护 / B08 自适应重排入口）。
+ * @brief 学习计划页（A09 生成 / 重排保护 / B08 自适应重排入口）。
  *
  * 页面只做三件事：把用户设置交给 Service、把回执**原样**展示（含未排数与超载日期）、
  * 把错误原样展示。容量不足时不允许显示成「计划已全部安排」。
+ * 任务列表以「标题 + 预计时间」呈现，选中后展示「标题 / 内容 / 示例」任务细节。
  */
 class PlanPage : public QWidget
 {
@@ -41,6 +47,8 @@ public:
     explicit PlanPage(application::SubjectService *subjects,
                       application::StudyPlanService *plans,
                       application::AdaptivePlanService *adaptive,
+                      application::KnowledgeService *knowledge = nullptr,
+                      application::LearningContentService *content = nullptr,
                       QWidget *parent = nullptr);
 
     /// 一步式发现完成后直达：选中指定主题并立即生成计划（无需用户再找主题/点按钮）。
@@ -67,6 +75,8 @@ private:
     void applyAdaptive();
     void renderResult(const domain::PlanGenerationResult &result);
     void renderTasks(const QList<domain::DailyTask> &tasks, const QString &title);
+    void showContentForTask(qint64 taskId);
+    QString taskTitle(const domain::DailyTask &task) const;
     void setNote(const QString &text, bool isError);
     qint64 selectedSubjectId() const;
     qint64 selectedPlanId() const;
@@ -74,6 +84,8 @@ private:
     application::SubjectService *m_subjects = nullptr;
     application::StudyPlanService *m_plans = nullptr;
     application::AdaptivePlanService *m_adaptive = nullptr;
+    application::KnowledgeService *m_knowledge = nullptr;
+    application::LearningContentService *m_content = nullptr;
 
     QComboBox *m_subjectCombo = nullptr;
     QDateEdit *m_startDate = nullptr;
@@ -93,6 +105,9 @@ private:
     QLabel *m_metricsLabel = nullptr;
     QLabel *m_noteLabel = nullptr;
     QListWidget *m_taskList = nullptr;
+    LearningContentPanel *m_contentPanel = nullptr;
+    QList<domain::DailyTask> m_tasks;
+    qint64 m_currentTaskId = 0;
 };
 
 } // namespace presentation

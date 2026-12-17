@@ -1,23 +1,25 @@
 #include "MainWindow.h"
 
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QShowEvent>
+#include <QSizeGrip>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QWidget>
-
 #include <QWindow>
 
-#if defined(Q_OS_WIN)
-#include <dwmapi.h>
-#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
-#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
 #endif
+#include <windows.h>
+#include <windowsx.h>
 #endif
 
 #include "Theme.h"
@@ -52,15 +54,24 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     , m_dataReason(dataError)
     , m_dataAvailable(dataError.isEmpty() && services.subjects != nullptr)
 {
+    setObjectName(QStringLiteral("mainWindow"));
     setWindowTitle(QStringLiteral("KnowledgeFlow"));
     setWindowIcon(QIcon(QStringLiteral(":/icons/appicon.png")));
+    // 自绘标题栏：去掉系统边框（Windows 深色标题栏/关闭按钮与浅色主题割裂），
+    // 标题、最小化、最大化、关闭全部由 makeTitleBar 提供并走同一套 QSS。
+    setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
     resize(1280, 800);
     setMinimumSize(960, 600);
 
     auto *central = new QWidget(this);
+    central->setObjectName(QStringLiteral("centralRoot"));
     auto *outer = new QVBoxLayout(central);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
+
+    // 自绘标题栏置顶（软件名 + 最小化/最大化/关闭）。
+    m_titleBar = makeTitleBar(central);
+    outer->addWidget(m_titleBar);
 
     // FIX-04 F-26：数据层不可用时的持续可见横幅（含失败原因与「重试」）。
     m_banner = makeErrorBanner(central);
@@ -91,18 +102,8 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     // ---- 主内容区（先建，sidebar 需要引用其作为联动容器） ----
     m_stack = new QStackedWidget(body);
 
-    // UX 修复：16 个导航项 + 6 个分组标题在 960x600 最小窗口下会超出侧栏高度，
-    // 底部「设置」项被裁剪且无法点击。用无边框 QScrollArea 承载侧栏，空间不足时可滚动，
-    // 正常尺寸下与原来完全一致（widgetResizable 让侧栏铺满可视宽度，无滚动条出现）。
-    auto *sidebarScroll = new QScrollArea(body);
-    sidebarScroll->setObjectName(QStringLiteral("sidebarScroll"));
-    sidebarScroll->setFixedWidth(Theme::sidebarWidth());
-    sidebarScroll->setWidget(makeSidebar(m_stack));
-    sidebarScroll->setWidgetResizable(true);
-    sidebarScroll->setFrameShape(QFrame::NoFrame);
-    sidebarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    sidebarScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    lay->addWidget(sidebarScroll);
+    // 侧栏滚动区已内置于 makeSidebar（小窗口下导航项可滚动、不堆叠）。
+    lay->addWidget(makeSidebar(m_stack));
     lay->addWidget(m_stack, 1);
     setCentralWidget(central);
 
@@ -130,31 +131,6 @@ MainWindow::MainWindow(application::SubjectService *subjectService,
       }(),
       dataError, std::move(retry), parent)
 {
-}
-
-void MainWindow::showEvent(QShowEvent *event)
-{
-    QMainWindow::showEvent(event);
-    applyLightTitleBar();
-}
-
-void MainWindow::applyLightTitleBar()
-{
-#if defined(Q_OS_WIN)
-    // 系统原生标题栏默认跟随 Windows 深色模式，会与应用浅色主题割裂。
-    // DWMWA_USE_IMMERSIVE_DARK_MODE=FALSE 强制浅色标题栏，保留原生拖动/贴靠/系统菜单。
-    // winId() 触发原生窗口句柄创建；showEvent 后调用确保句柄就绪。失败则不阻断（保持系统默认）。
-    const WId hwnd = winId();
-    if (hwnd)
-    {
-        const BOOL useLight = FALSE;
-        DwmSetWindowAttribute(reinterpret_cast<HWND>(hwnd),
-                              DWMWA_USE_IMMERSIVE_DARK_MODE,
-                              &useLight, sizeof(useLight));
-    }
-#else
-    // macOS / Linux：标题栏由系统外观管理，无需处理。
-#endif
 }
 
 QWidget *MainWindow::makeErrorBanner(QWidget *parent)
@@ -194,6 +170,7 @@ void MainWindow::buildPages()
         live.quiz = nullptr;
         live.plans = nullptr;
         live.learning = nullptr;
+        live.learningContent = nullptr;
         live.stats = nullptr;
         live.review = nullptr;
         live.mastery = nullptr;
@@ -260,6 +237,8 @@ void MainWindow::buildPages()
         if (m_planPage)
             m_planPage->generateForSubject(subjectId);
     });
+    // 「开始今天的学习 →」：直达今日任务页，自动选中今天的第一个任务并展示学习内容。
+    connect(m_homePage, &HomePage::requestStartToday, this, &MainWindow::startTodayLearning);
 
     m_subjectsPage = new SubjectsPage(live.subjects, m_stack);
     connect(m_subjectsPage, &SubjectsPage::dataChanged, this, [this] {
@@ -283,16 +262,18 @@ void MainWindow::buildPages()
     m_dependencyPage = new DependencyPage(live.subjects, live.dependencies, m_stack);
     m_learningPathPage = new LearningPathPage(live.learningPath, live.subjects, live.knowledge,
                                               m_stack);
-    m_planPage = new PlanPage(live.subjects, live.plans, live.adaptive, m_stack);
+    m_planPage = new PlanPage(live.subjects, live.plans, live.adaptive, live.knowledge,
+                              live.learningContent, m_stack);
     // 计划页「开始今天的学习 →」：跳到今日任务页并预选刚生成的主题与计划，
-    // 打通「生成计划 → 开始学习」的闭环（此前生成后没有任何下一步入口）。
+    // 打通「生成计划 → 开始学习」的闭环。
     connect(m_planPage, &PlanPage::requestStartLearning, this,
             [this](qint64 subjectId, qint64 planId) {
                 navigateTo(PageToday);
                 if (m_todayPage)
                     m_todayPage->focusPlan(subjectId, planId);
             });
-    m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, live.pacing, m_stack);
+    m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, live.pacing,
+                                live.knowledge, live.learningContent, m_stack);
     m_quizPage = new QuizPage(live.subjects, live.knowledge, live.quizComposition, live.quiz,
                               m_stack);
     m_examPage = new ExamPage(live.exam, live.subjects, live.quiz, live.knowledge, m_stack);
@@ -361,6 +342,169 @@ void MainWindow::onRetryClicked()
     emit dataAvailabilityChanged(false);
 }
 
+QWidget *MainWindow::makeTitleBar(QWidget *parent)
+{
+    auto *bar = new QWidget(parent);
+    bar->setObjectName(QStringLiteral("titleBar"));
+    bar->setFixedHeight(40);
+    bar->installEventFilter(this);
+
+    auto *lay = new QHBoxLayout(bar);
+    lay->setContentsMargins(12, 0, 6, 0);
+    lay->setSpacing(8);
+
+    auto *badge = new QLabel(QStringLiteral("KF"), bar);
+    badge->setObjectName(QStringLiteral("titleBarBadge"));
+    badge->setAlignment(Qt::AlignCenter);
+    badge->setFixedSize(24, 24);
+    lay->addWidget(badge);
+
+    auto *title = new QLabel(QStringLiteral("KnowledgeFlow"), bar);
+    title->setObjectName(QStringLiteral("titleBarTitle"));
+    lay->addWidget(title);
+
+    auto *sub = new QLabel(QStringLiteral("把主题变成知识体系"), bar);
+    sub->setObjectName(QStringLiteral("titleBarSub"));
+    lay->addWidget(sub);
+
+    lay->addStretch(1);
+
+    auto makeButton = [bar](const QString &text, const QString &name) {
+        auto *button = new QPushButton(text, bar);
+        button->setObjectName(name);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setFixedSize(36, 28);
+        return button;
+    };
+    m_minButton = makeButton(QStringLiteral("—"), QStringLiteral("titleBarMinButton"));
+    m_minButton->setToolTip(QStringLiteral("最小化"));
+    m_maxButton = makeButton(QStringLiteral("□"), QStringLiteral("titleBarMaxButton"));
+    m_maxButton->setToolTip(QStringLiteral("最大化"));
+    m_closeButton = makeButton(QStringLiteral("✕"), QStringLiteral("titleBarCloseButton"));
+    m_closeButton->setToolTip(QStringLiteral("关闭"));
+    lay->addWidget(m_minButton);
+    lay->addWidget(m_maxButton);
+    lay->addWidget(m_closeButton);
+
+    connect(m_minButton, &QPushButton::clicked, this, &QWidget::showMinimized);
+    connect(m_maxButton, &QPushButton::clicked, this, &MainWindow::toggleMaximized);
+    connect(m_closeButton, &QPushButton::clicked, this, &QWidget::close);
+    return bar;
+}
+
+void MainWindow::toggleMaximized()
+{
+    if (isMaximized())
+        showNormal();
+    else
+        showMaximized();
+    updateWindowButtons();
+}
+
+void MainWindow::updateWindowButtons()
+{
+    if (m_maxButton)
+    {
+        const bool maximized = isMaximized();
+        m_maxButton->setText(maximized ? QStringLiteral("❐") : QStringLiteral("□"));
+        m_maxButton->setToolTip(maximized ? QStringLiteral("还原") : QStringLiteral("最大化"));
+    }
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_titleBar)
+    {
+        if (event->type() == QEvent::MouseButtonDblClick)
+        {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() == Qt::LeftButton)
+            {
+                toggleMaximized();
+                return true;
+            }
+        }
+        else if (event->type() == QEvent::MouseButtonPress)
+        {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() == Qt::LeftButton)
+            {
+                if (QWindow *handle = windowHandle())
+                {
+                    if (handle->startSystemMove())
+                        return true;
+                }
+                // 兜底（无窗口句柄/平台不支持 startSystemMove）：手动拖动。
+                m_dragOffset = mouse->globalPosition().toPoint() - frameGeometry().topLeft();
+                m_dragging = true;
+                return true;
+            }
+        }
+        else if (event->type() == QEvent::MouseMove && m_dragging)
+        {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->buttons() & Qt::LeftButton)
+            {
+                if (!isMaximized())
+                    move(mouse->globalPosition().toPoint() - m_dragOffset);
+                return true;
+            }
+        }
+        else if (event->type() == QEvent::MouseButtonRelease)
+        {
+            m_dragging = false;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange)
+        updateWindowButtons();
+}
+
+#ifdef Q_OS_WIN
+bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+{
+    // 无边框窗口失去系统自带的边缘缩放：用 WM_NCHITTEST 把边缘 6px 命中区
+    // 交还给系统（支持拖动缩放、贴边、Aero Snap），最大化时不启用。
+    if ((eventType == "windows_generic_MSG" || eventType == "windows_dispatcher_MSG")
+        && !isMaximized() && !isFullScreen())
+    {
+        MSG *msg = static_cast<MSG *>(message);
+        if (msg->message == WM_NCHITTEST && result)
+        {
+            const QPoint local = mapFromGlobal(QPoint(GET_X_LPARAM(msg->lParam),
+                                                      GET_Y_LPARAM(msg->lParam)));
+            const int border = 6;
+            const bool left = local.x() >= 0 && local.x() < border;
+            const bool right = local.x() <= width() && local.x() >= width() - border;
+            const bool top = local.y() >= 0 && local.y() < border;
+            const bool bottom = local.y() <= height() && local.y() >= height() - border;
+            if (top && left)    { *result = HTTOPLEFT; return true; }
+            if (top && right)   { *result = HTTOPRIGHT; return true; }
+            if (bottom && left) { *result = HTBOTTOMLEFT; return true; }
+            if (bottom && right){ *result = HTBOTTOMRIGHT; return true; }
+            if (left)           { *result = HTLEFT; return true; }
+            if (right)          { *result = HTRIGHT; return true; }
+            if (top)            { *result = HTTOP; return true; }
+            if (bottom)         { *result = HTBOTTOM; return true; }
+        }
+    }
+    return QMainWindow::nativeEvent(eventType, message, result);
+}
+#endif
+
+void MainWindow::startTodayLearning()
+{
+    navigateTo(PageToday);
+    if (m_todayPage)
+        m_todayPage->focusToday();
+}
+
 QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
 {
     Q_UNUSED(pageContainer);
@@ -368,20 +512,38 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
     sidebar->setFixedWidth(Theme::sidebarWidth());
     sidebar->setObjectName(QStringLiteral("sidebar"));
 
-    auto *lay = new QVBoxLayout(sidebar);
-    lay->setContentsMargins(10, 14, 10, 14);
+    auto *sidebarOuter = new QVBoxLayout(sidebar);
+    sidebarOuter->setContentsMargins(0, 0, 0, 0);
+    sidebarOuter->setSpacing(0);
+
+    // 16 个导航项 + 分组标题在 600px 高的最小窗口里放不下：放进滚动区，
+    // 否则 QVBoxLayout 会把导航项和分组标题压在一起（用户看到的「组件堆叠」）。
+    auto *scroll = new QScrollArea(sidebar);
+    scroll->setObjectName(QStringLiteral("sidebarScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    sidebarOuter->addWidget(scroll);
+
+    auto *inner = new QWidget(scroll);
+    inner->setObjectName(QStringLiteral("sidebarContent"));
+    scroll->setWidget(inner);
+
+    auto *lay = new QVBoxLayout(inner);
+    lay->setContentsMargins(10, 12, 10, 12);
     lay->setSpacing(3);
 
-    auto *brand = new QLabel(QStringLiteral("KnowledgeFlow"), sidebar);
+    auto *brand = new QLabel(QStringLiteral("KnowledgeFlow"), inner);
     brand->setObjectName(QStringLiteral("appBrand"));
     lay->addWidget(brand);
-    auto *brandSub = new QLabel(QStringLiteral("把主题变成知识体系"), sidebar);
+    auto *brandSub = new QLabel(QStringLiteral("把主题变成知识体系"), inner);
     brandSub->setObjectName(QStringLiteral("appBrandSub"));
     lay->addWidget(brandSub);
 
     // 分组标题只做视觉分层，不参与导航；导航按钮数量/顺序仍与 PageId 一一对应。
-    auto addNavSection = [lay, sidebar](const QString &text) {
-        auto *label = new QLabel(text, sidebar);
+    auto addNavSection = [lay, inner](const QString &text) {
+        auto *label = new QLabel(text, inner);
         label->setObjectName(QStringLiteral("navSection"));
         lay->addWidget(label);
     };

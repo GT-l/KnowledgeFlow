@@ -29,6 +29,7 @@ class DependencyService;
 class ExamService;
 class ImportService;
 class KnowledgeService;
+class LearningContentService;
 class LearningPathService;
 class LearningService;
 class MasteryService;
@@ -80,6 +81,7 @@ struct AppServices
     application::QuizService *quiz = nullptr;
     application::StudyPlanService *plans = nullptr;
     application::LearningService *learning = nullptr;
+    application::LearningContentService *learningContent = nullptr;
     application::StatsService *stats = nullptr;
     application::ReviewService *review = nullptr;
     application::MasteryService *mastery = nullptr;
@@ -158,6 +160,9 @@ public:
     int currentPageIndex() const;
     void navigateTo(int pageIndex);
 
+    /// 自绘标题栏（与软件主题一致）：窗口无系统边框，最小化/最大化/关闭由标题栏按钮完成。
+    bool isCustomTitleBar() const { return m_titleBar != nullptr; }
+
     /// 数据层当前是否可用（FIX-04 F-26，供 UI 测试断言）。
     bool isDataAvailable() const { return m_dataAvailable; }
     QString dataErrorMessage() const { return m_dataReason; }
@@ -167,20 +172,23 @@ signals:
     void dataAvailabilityChanged(bool available);
 
 protected:
-    void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void changeEvent(QEvent *event) override;
+#ifdef Q_OS_WIN
+    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
+#endif
 
 private:
-    /// Windows：强制浅色标题栏以匹配应用浅色主题（DWM USE_IMMERSIVE_DARK_MODE=FALSE）。
-    /// 非 Windows 平台为空操作。幂等，可重复调用。
-    void applyLightTitleBar();
-
-private:
+    QWidget *makeTitleBar(QWidget *parent);
     QWidget *makeSidebar(QWidget *pageContainer);
     QWidget *makeErrorBanner(QWidget *parent);
     QPushButton *addNavButton(QVBoxLayout *lay, const QString &text, int pageIndex);
     void buildPages();
     void applyDataAvailability();
     void onRetryClicked();
+    void toggleMaximized();
+    void updateWindowButtons();
+    void startTodayLearning();
 
     AppServices m_services;
     std::function<bool(QString *)> m_retry;
@@ -188,12 +196,18 @@ private:
     bool m_dataAvailable = true;
 
     QStackedWidget *m_stack = nullptr;
+    QWidget *m_titleBar = nullptr;
+    QPushButton *m_minButton = nullptr;
+    QPushButton *m_maxButton = nullptr;
+    QPushButton *m_closeButton = nullptr;
     QWidget *m_banner = nullptr;
     QLabel *m_topTitle = nullptr;
     QLabel *m_topSub = nullptr;
     QLabel *m_bannerText = nullptr;
     QPushButton *m_retryButton = nullptr;
     QList<QPushButton *> m_navButtons;
+    QPoint m_dragOffset;
+    bool m_dragging = false;
     HomePage *m_homePage = nullptr;
     SubjectsPage *m_subjectsPage = nullptr;
     ImportPage *m_importPage = nullptr;

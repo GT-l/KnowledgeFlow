@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QWidget>
 
 #include "Domain/Pacing.h"
@@ -16,6 +17,8 @@ namespace kf
 {
 namespace application
 {
+class KnowledgeService;
+class LearningContentService;
 class LearningService;
 class PacingService;
 class StudyPlanService;
@@ -28,11 +31,14 @@ namespace kf
 namespace presentation
 {
 
+class LearningContentPanel;
+
 /**
- * @brief B10 今日任务页（A10 每日学习：开始 / 完成 / 放弃）。
+ * @brief 今日任务页（A10 每日学习：开始 / 完成 / 放弃 + 当前学习内容）。
  *
- * 状态机由 LearningService 维护：界面只提交动作，不自行推断「完成了」。
- * 已完成任务不得放弃，耗时由用户填写的分钟数换算为秒后落库。
+ * 任务列表以「标题 + 预计时间」呈现；选中任务后在下方展示「标题 / 内容 / 示例」，
+ * 用户不必再猜「知识点 #175」到底是什么。状态机由 LearningService 维护：
+ * 界面只提交动作，不自行推断「完成了」。
  */
 class TodayPage : public QWidget
 {
@@ -43,11 +49,16 @@ public:
                        application::StudyPlanService *plans,
                        application::LearningService *learning,
                        application::PacingService *pacing = nullptr,
+                       application::KnowledgeService *knowledge = nullptr,
+                       application::LearningContentService *content = nullptr,
                        QWidget *parent = nullptr);
 
     /// 学习计划页「开始今天的学习」直达：预选主题与计划并加载今日任务，
     /// 让点击后立刻进入可「开始学习」的状态，无需用户重新找下拉框。
     void focusPlan(qint64 subjectId, qint64 planId);
+
+    /// 从「开始今天的学习」等入口进入时调用：刷新并自动选中今天的第一个任务。
+    void focusToday();
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -61,15 +72,20 @@ private:
     void startSelectedTask();
     void completeSelectedTask();
     void abandonSelectedTask();
+    void showContentForTask(qint64 taskId);
+    void updateTaskActions();
     qint64 selectedSubjectId() const;
     qint64 selectedPlanId() const;
     qint64 selectedTaskId() const;
+    const domain::DailyTask *findTask(qint64 taskId) const;
     void setNote(const QString &text, bool isError);
 
     application::SubjectService *m_subjects = nullptr;
     application::StudyPlanService *m_plans = nullptr;
     application::LearningService *m_learning = nullptr;
     application::PacingService *m_pacing = nullptr;
+    application::KnowledgeService *m_knowledge = nullptr;
+    application::LearningContentService *m_content = nullptr;
 
     QComboBox *m_subjectCombo = nullptr;
     QComboBox *m_planCombo = nullptr;
@@ -82,6 +98,9 @@ private:
     QLabel *m_pacingBanner = nullptr;
     QPushButton *m_pacingApply = nullptr;
     QListWidget *m_taskList = nullptr;
+    LearningContentPanel *m_contentPanel = nullptr;
+    QList<domain::DailyTask> m_tasks;
+    qint64 m_currentTaskId = 0;
     domain::PacingAssessment m_assessment;
 };
 

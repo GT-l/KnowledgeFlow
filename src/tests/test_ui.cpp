@@ -13,6 +13,8 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QSqlQuery>
 #include <QStackedWidget>
@@ -41,6 +43,7 @@ private slots:
     // ---- FIX-04 F-26/F-27：数据不可用必须可见、可重试、不得伪装空状态 ----
     void dataUnavailableDisablesDataPagesAndShowsRetry();
     void homeDistinguishesDataErrorFromEmptyState();
+    void customTitleBarAndSidebarScroll();
 
     // ---- B09：组卷页在服务缺失时必须明说「不可用」，不得伪装成空卷 ----
     void quizPageStatesServiceUnavailable();
@@ -154,6 +157,38 @@ void TestUi::allNavButtonsNavigable()
             if (b->isChecked()) ++checked;
         QCOMPARE(checked, 1);
     }
+}
+
+void TestUi::customTitleBarAndSidebarScroll()
+{
+    presentation::MainWindow win(m_service.get());
+    win.resize(960, 600);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+
+    // 标题栏不再使用系统原生边框：软件名与最小化/最大化/关闭都在软件自己的主题里。
+    QVERIFY(win.windowFlags().testFlag(Qt::FramelessWindowHint));
+    QVERIFY(win.isCustomTitleBar());
+    auto *titleBar = win.findChild<QWidget *>(QStringLiteral("titleBar"));
+    auto *title = win.findChild<QLabel *>(QStringLiteral("titleBarTitle"));
+    auto *minBtn = win.findChild<QPushButton *>(QStringLiteral("titleBarMinButton"));
+    auto *maxBtn = win.findChild<QPushButton *>(QStringLiteral("titleBarMaxButton"));
+    auto *closeBtn = win.findChild<QPushButton *>(QStringLiteral("titleBarCloseButton"));
+    QVERIFY(titleBar != nullptr && title != nullptr);
+    QCOMPARE(title->text(), QStringLiteral("KnowledgeFlow"));
+    QVERIFY(minBtn != nullptr && maxBtn != nullptr && closeBtn != nullptr);
+    QCOMPARE(win.windowTitle(), QStringLiteral("KnowledgeFlow"));
+
+    // 侧栏放进滚动区：960×600 最小窗口下导航项不会与分组标题挤压堆叠。
+    auto *sidebarScroll = win.findChild<QScrollArea *>(QStringLiteral("sidebarScroll"));
+    QVERIFY(sidebarScroll != nullptr);
+    QVERIFY(sidebarScroll->widget() != nullptr);
+    QVERIFY2(sidebarScroll->verticalScrollBar()->maximum() > 0,
+             "最小窗口高度下侧栏应可滚动，而不是压缩子控件");
+
+    // 关闭按钮可用（自绘按钮必须真的关得掉窗口）。
+    QTest::mouseClick(closeBtn, Qt::LeftButton);
+    QVERIFY(!win.isVisible());
 }
 
 void TestUi::dataUnavailableDisablesDataPagesAndShowsRetry()

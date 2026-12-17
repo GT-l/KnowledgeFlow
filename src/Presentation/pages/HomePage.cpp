@@ -14,6 +14,7 @@
 #include "../../Infrastructure/DomainProfileStore.h"
 #include "../../Infrastructure/KnowledgeRepository.h"
 #include "../Theme.h"
+#include "../UiKit.h"
 
 #include <QCoreApplication>
 #include <QFrame>
@@ -28,6 +29,7 @@
 #include <QListWidget>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSet>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -106,8 +108,25 @@ HomePage::HomePage(application::SubjectService *subjectService, QWidget *parent)
 
 void HomePage::buildUi()
 {
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(28, 20, 28, 20);
+    // 首页内容放进滚动区：960×600 最小窗口下若直接塞进 QVBoxLayout，
+    // 布局会把 hero 压到小于 sizeHint，输入框、示例 chip 与说明文字互相重叠（组件堆叠）。
+    auto *pageOuter = new QVBoxLayout(this);
+    pageOuter->setContentsMargins(0, 0, 0, 0);
+    pageOuter->setSpacing(0);
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("homeScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    pageOuter->addWidget(scroll);
+
+    auto *content = new QWidget(scroll);
+    content->setObjectName(QStringLiteral("homeContent"));
+    scroll->setWidget(content);
+
+    auto *root = new QVBoxLayout(content);
+    root->setContentsMargins(Theme::pageMargins());
     root->setSpacing(14);
 
     // ---- Hero：单一目标、单一主操作 ----
@@ -123,7 +142,6 @@ void HomePage::buildUi()
 
     auto *title = new QLabel(QStringLiteral("你想搞懂什么？"), hero);
     title->setObjectName(QStringLiteral("pageTitle"));
-    title->setFont(Theme::fontTitle());
     heroLay->addWidget(title);
 
     auto *subtitle = new QLabel(
@@ -157,6 +175,9 @@ void HomePage::buildUi()
         chip->setObjectName(QStringLiteral("chip"));
         chip->setCursor(Qt::PointingHandCursor);
         chip->setProperty("topic", text);
+        // 之前示例 chip 从未 connect：用户点「试试：C++」毫无反应。
+        connect(chip, &QPushButton::clicked, this, &HomePage::onChipClicked);
+        m_chips.append(chip);
         chipRow->addWidget(chip);
     }
     chipRow->addStretch(1);
@@ -167,7 +188,6 @@ void HomePage::buildUi()
         hero);
     m_domainLabel->setObjectName(QStringLiteral("domainLabel"));
     m_domainLabel->setWordWrap(true);
-    m_domainLabel->setFont(Theme::fontSecondary());
     heroLay->addWidget(m_domainLabel);
 
     auto *advancedRow = new QHBoxLayout();
@@ -177,6 +197,7 @@ void HomePage::buildUi()
     auto *advancedButton = new QPushButton(QStringLiteral("打开高级采集工具"), hero);
     advancedButton->setObjectName(QStringLiteral("ghost"));
     advancedButton->setCursor(Qt::PointingHandCursor);
+    m_advancedButton = advancedButton;
     advancedRow->addWidget(advancedHint);
     advancedRow->addWidget(advancedButton);
     advancedRow->addStretch(1);
@@ -224,6 +245,8 @@ void HomePage::buildUi()
     m_resultTree->setColumnCount(2);
     m_resultTree->setHeaderLabels({QStringLiteral("知识点"), QStringLiteral("状态")});
     m_resultTree->setMaximumHeight(210);
+    // 首列自适应 + 末列拉伸：否则长知识点名被截断、右侧留一大片空白。
+    styleTreeView(m_resultTree);
     resultLay->addWidget(m_resultTitle);
     resultLay->addWidget(m_resultSummary);
     resultLay->addWidget(m_resultTree);
@@ -246,9 +269,19 @@ void HomePage::buildUi()
     root->addWidget(m_resultCard);
 
     // ---- 真实主题列表（保持首页可核对数据，不做虚假统计） ----
+    auto *subjectsHeader = new QHBoxLayout();
+    subjectsHeader->setSpacing(10);
     auto *subjectsTitle = new QLabel(QStringLiteral("我的学习主题"), this);
     subjectsTitle->setObjectName(QStringLiteral("sectionTitle"));
-    root->addWidget(subjectsTitle);
+    subjectsHeader->addWidget(subjectsTitle);
+    subjectsHeader->addStretch(1);
+    // 直接进入今天的学习：今日任务页会自动选中今天的第一个任务并展示「标题 / 内容 / 示例」。
+    m_startTodayButton = new QPushButton(QStringLiteral("开始今天的学习 →"), this);
+    m_startTodayButton->setObjectName(QStringLiteral("homeStartTodayButton"));
+    m_startTodayButton->setCursor(Qt::PointingHandCursor);
+    connect(m_startTodayButton, &QPushButton::clicked, this, &HomePage::requestStartToday);
+    subjectsHeader->addWidget(m_startTodayButton);
+    root->addLayout(subjectsHeader);
 
     m_contentLay = new QVBoxLayout();
     m_contentLay->setSpacing(Theme::spacingUnit());
@@ -319,12 +352,24 @@ void HomePage::rebuildSubjects()
     else
     {
         m_subjectList = new QListWidget(this);
+        styleListView(m_subjectList);
         for (const domain::Subject &s : subjects)
         {
-            m_subjectList->addItem(QStringLiteral("%1（%2）")
-                                       .arg(s.name, domain::subjectStatusToString(s.status)));
+            auto *item = new QListWidgetItem(
+                QStringLiteral("%1（%2）").arg(s.name, domain::subjectStatusToString(s.status)),
+                m_subjectList);
+            // 存 id：首页主题列表此前是纯展示，点任何一条都没有反应。
+            item->setData(Qt::UserRole, s.id);
         }
-        m_subjectList->setMaximumHeight(116);
+        // 按实际条数给高度：只有 1 个主题时不再留一大块空白，多于 4 条时滚动。
+        m_subjectList->setMaximumHeight(qMin(subjects.size(), 4) * 30 + 14);
+        connect(m_subjectList, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+            if (!item)
+                return;
+            const qint64 subjectId = item->data(Qt::UserRole).toLongLong();
+            if (subjectId > 0)
+                emit requestOpenKnowledge(subjectId);
+        });
         m_contentLay->addWidget(m_subjectList);
     }
 
@@ -343,10 +388,9 @@ void HomePage::renderDataError(const QString &reason)
 {
     m_errorState = new QLabel(this);
     m_errorState->setObjectName(QStringLiteral("dataErrorState"));
-    m_errorState->setProperty("state", QStringLiteral("error"));
     m_errorState->setWordWrap(true);
-    m_errorState->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
     m_errorState->setText(QStringLiteral("读取学习主题失败：%1").arg(reason));
+    setState(m_errorState, QStringLiteral("error"));
     m_contentLay->addWidget(m_errorState);
 
     m_retryButton = new QPushButton(QStringLiteral("重试"), this);
@@ -374,12 +418,20 @@ void HomePage::onChipClicked()
 
 void HomePage::setBusy(bool busy)
 {
+    m_busy = busy;
     if (m_generateButton)
-        m_generateButton->setEnabled(!busy);
+        m_generateButton->setEnabled(!busy && m_services.database && m_services.subjects);
     if (m_topicInput)
         m_topicInput->setEnabled(!busy);
     if (m_cancelButton)
         m_cancelButton->setVisible(busy);
+    // 示例 chip 与「高级采集工具」必须一起禁用：
+    // 否则生成过程中点 chip 会再次触发生成（旧实现里 onChipClicked 根本没接线，
+    // 修好接线后这条就变成了真实的后门）。
+    for (QPushButton *chip : m_chips)
+        chip->setEnabled(!busy);
+    if (m_advancedButton)
+        m_advancedButton->setEnabled(!busy);
 }
 
 void HomePage::setStage(const QString &stage, const QString &detail, int percent)
@@ -392,7 +444,9 @@ void HomePage::setStage(const QString &stage, const QString &detail, int percent
         m_detailLabel->setText(detail);
     if (m_progressBar)
         m_progressBar->setValue(qBound(0, percent, 100));
-    QCoreApplication::processEvents();
+    // 旧实现在这里调用 QCoreApplication::processEvents()：会在生成中途投递用户事件，
+    // 而此时后台任务还没启动，「再次生成」的守卫拦不住第二次触发。
+    // 发现引擎本身已通过定时器在主线程发 progress，不需要手工泵事件。
 }
 
 bool HomePage::generateKnowledgeSystem(const QString &topicText)
@@ -404,7 +458,7 @@ bool HomePage::generateKnowledgeSystem(const QString &topicText)
             m_domainLabel->setText(QStringLiteral("请先输入一个主题，例如 C++。"));
         return false;
     }
-    if (m_job && m_job->isRunning())
+    if (m_busy || (m_job && m_job->isRunning()))
         return false;
     if (!m_services.database || !m_services.subjects)
     {
@@ -577,6 +631,12 @@ void HomePage::onDiscoveryFinished(int errorCode, const QString &errorMessage,
                                    const QString &stopReason, int, int, int, int, int, int)
 {
     setBusy(false);
+    // 页面可能已被重建（重试路径），此时数据库指针可能已经失效：先判空再解引用。
+    if (!m_services.database)
+    {
+        setStage(QStringLiteral("生成失败"), QStringLiteral("本地数据库未打开，无法整理知识体系。"), 0);
+        return;
+    }
     if (errorCode != 0)
     {
         setStage(QStringLiteral("生成失败"), errorMessage.isEmpty() ? QStringLiteral("未知错误")
@@ -653,6 +713,11 @@ void HomePage::showResult(const QString &topic, int nodeCount, int uniqueSources
     }
     if (m_resultCard)
         m_resultCard->show();
+    // 结果卡的两个按钮在还没有主题 id 时点了不会有任何反应：直接置灰。
+    if (m_openKnowledgeButton)
+        m_openKnowledgeButton->setEnabled(m_subjectId > 0);
+    if (m_goPlanButton)
+        m_goPlanButton->setEnabled(m_subjectId > 0);
 }
 
 void HomePage::refreshResultTree()

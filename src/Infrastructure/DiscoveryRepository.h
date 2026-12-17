@@ -78,6 +78,10 @@ public:
     AppError addResult(const domain::DiscoveryResultRecord &result, qint64 *outId);
     AppError findResult(qint64 id, domain::DiscoveryResultRecord *out);
     AppError listResults(qint64 taskId, QList<domain::DiscoveryResultRecord> *out);
+    /// 按知识点反查关联的检索结果（经 discovery_nodes.knowledge_id 关联）；
+    /// 已抓取的排前面，最多 40 条；用于学习内容页的资料摘要/来源展示。
+    AppError listResultsByKnowledge(qint64 knowledgeId,
+                                    QList<domain::DiscoveryResultRecord> *out);
     /// 更新采集状态/内容哈希/错误/resource_id（0→NULL）/fetched_at；不存在 → NotFound；
     /// 非法状态迁移（见 Domain/Discovery.h canTransitionDiscoveryResultStatus）→ InvalidArgument。
     AppError markResultCollection(qint64 id, domain::DiscoveryResultStatus status,

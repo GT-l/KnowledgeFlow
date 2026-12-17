@@ -113,6 +113,7 @@ private slots:
     void oneClickBuildsCppKnowledgeSystem();
     void resultCardOffersPlanShortcut();
     void generateForSubjectCreatesVisiblePlan();
+    void chipClickUsesTopicAndStartsGeneration();
 
 private:
     QTemporaryDir m_dir;
@@ -242,6 +243,41 @@ void TestQuickDiscovery::generateForSubjectCreatesVisiblePlan()
     QTRY_VERIFY_WITH_TIMEOUT(list->count() > 0, 3000);
     QVERIFY2(note->text().contains(QStringLiteral("计划已生成")),
              "success feedback must be visible on the plan page");
+}
+
+void TestQuickDiscovery::chipClickUsesTopicAndStartsGeneration()
+{
+    // 用户反馈：首页「试试：」示例可点击，但点了没有直接用到。
+    // 验收：点一次示例 chip 就把主题填入输入框并立即开始生成，无需再点主按钮。
+    QuickDiscoveryServices services;
+    services.subjects = m_subjects.get();
+    services.knowledge = m_knowledge.get();
+    services.database = m_db.get();
+    services.discoveryCallbacks = makeOfflineCallbacks();
+
+    HomePage page(services);
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
+
+    auto *input = page.findChild<QLineEdit *>(QStringLiteral("topicInput"));
+    QVERIFY(input != nullptr);
+    QPushButton *cppChip = nullptr;
+    const QList<QPushButton *> chips = page.findChildren<QPushButton *>(QStringLiteral("chip"));
+    for (QPushButton *chip : chips)
+    {
+        if (chip->property("topic").toString() == QStringLiteral("C++"))
+            cppChip = chip;
+    }
+    QVERIFY2(cppChip != nullptr, "home must offer a C++ example chip");
+
+    QTest::mouseClick(cppChip, Qt::LeftButton);
+    QCOMPARE(input->text(), QStringLiteral("C++"));
+
+    auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));
+    QVERIFY(tree != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 20000);
+    QVERIFY2(!cppChip->isEnabled() || tree->topLevelItemCount() > 0,
+             "chip click must actually start generation");
 }
 
 QTEST_MAIN(TestQuickDiscovery)

@@ -953,6 +953,39 @@ domain::AppError DiscoveryRepository::listResults(qint64 taskId,
     return domain::AppError::ok();
 }
 
+domain::AppError DiscoveryRepository::listResultsByKnowledge(
+    qint64 knowledgeId, QList<domain::DiscoveryResultRecord> *out)
+{
+    if (!out)
+        return invalid(QStringLiteral("discovery listResultsByKnowledge output must not be null"));
+    out->clear();
+    if (knowledgeId <= 0)
+        return invalid(QStringLiteral("knowledge id must be positive"));
+    const QSqlDatabase db = openConnection(m_db, QStringLiteral("discovery result"));
+    if (!db.isValid())
+        return domain::AppError(domain::ErrorCode::DatabaseError,
+                                QStringLiteral("no thread-local sqlite connection for discovery"));
+
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "SELECT r.* FROM discovery_results r "
+            "JOIN discovery_nodes n ON n.id = r.node_id "
+            "WHERE n.knowledge_id = :kid "
+            "ORDER BY CASE r.collection_status WHEN 'fetched' THEN 0 "
+            "WHEN 'new' THEN 1 ELSE 2 END, r.id ASC LIMIT 40")))
+        return sqlError(QStringLiteral("prepare list discovery results by knowledge"), q.lastError());
+    q.bindValue(QStringLiteral(":kid"), knowledgeId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("list discovery results by knowledge"), q.lastError());
+    while (q.next())
+    {
+        domain::DiscoveryResultRecord record;
+        fillResult(q, &record);
+        out->append(record);
+    }
+    return domain::AppError::ok();
+}
+
 domain::AppError DiscoveryRepository::markResultCollection(
     qint64 id, domain::DiscoveryResultStatus status, qint64 resourceId,
     const QString &contentHash, const QString &errorMessage)

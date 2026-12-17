@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QWidget>
 
 #include "Application/KnowledgeDiscoveryEngine.h"
@@ -75,6 +76,8 @@ signals:
     void requestOpenKnowledge(qint64 subjectId);
     /// 结果卡片「生成学习计划 →」：MainWindow 接到计划页并立即为刚生成的主题生成计划。
     void requestGeneratePlan(qint64 subjectId);
+    /// 「开始今天的学习 →」：MainWindow 接到今日任务页并自动选中今天的第一个任务。
+    void requestStartToday();
     /// FIX-04 F-27：读取失败时的「重试」入口（由 MainWindow 接回 refresh）。
     void requestRetry();
 
@@ -121,7 +124,11 @@ private:
     QLabel *m_errorState = nullptr;
     QPushButton *m_retryButton = nullptr;
     QPushButton *m_createButton = nullptr;
+    QPushButton *m_advancedButton = nullptr;
+    QPushButton *m_startTodayButton = nullptr;
     QListWidget *m_subjectList = nullptr;
+    QList<QPushButton *> m_chips;   ///< 示例主题按钮：生成期间必须一起禁用
+    bool m_busy = false;            ///< 正在生成：挡住重复触发（processEvents 重入的替代）
 };
 
 } // namespace presentation

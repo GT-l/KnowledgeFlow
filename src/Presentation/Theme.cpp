@@ -50,6 +50,17 @@ int Theme::radiusPx()       { return 10; }
 int Theme::controlHeight()  { return 38; }
 int Theme::spacingUnit()    { return 8; }
 
+QMargins Theme::pageMargins()
+{
+    return QMargins(spacingUnit() * 3, spacingUnit() * 2 + 4, spacingUnit() * 3,
+                     spacingUnit() * 2 + 4);
+}
+
+int Theme::listHeight(int rows)
+{
+    return qMax(1, rows) * 28 + 12;
+}
+
 void Theme::apply()
 {
     QPalette palette;
@@ -75,12 +86,31 @@ void Theme::apply()
         // QLabel 默认透明：否则会继承 QWidget 的浅灰底，在白侧栏/白顶栏上形成一块块色条。
         "QLabel { background: transparent; }"
 
+        // ---- 自绘标题栏：与软件浅色主题一致（软件名 + 最小化/最大化/关闭） ----
+        "QWidget#titleBar { background: %6; border-bottom: 1px solid %8; }"
+        "QLabel#titleBarBadge { background: %11; color: #FFFFFF; font-size: 11px; "
+        "  font-weight: 700; border-radius: 6px; }"
+        "QLabel#titleBarTitle { color: %2; font-size: 13px; font-weight: 700; }"
+        "QLabel#titleBarSub { color: %7; font-size: 11px; }"
+        "QPushButton#titleBarMinButton, QPushButton#titleBarMaxButton, "
+        "QPushButton#titleBarCloseButton { background: transparent; border: none; "
+        "  border-radius: 6px; min-height: 28px; max-height: 28px; min-width: 36px; "
+        "  max-width: 36px; padding: 0; font-size: 13px; color: %7; }"
+        "QPushButton#titleBarMinButton:hover, QPushButton#titleBarMaxButton:hover "
+        "{ background: #EEF1F6; color: %2; }"
+        "QPushButton#titleBarMinButton:pressed, QPushButton#titleBarMaxButton:pressed "
+        "{ background: #E1E6EE; }"
+        "QPushButton#titleBarCloseButton:hover { background: #E5484D; color: #FFFFFF; }"
+        "QPushButton#titleBarCloseButton:pressed { background: #C93A3F; color: #FFFFFF; }"
+
         // ---- 侧栏：统一浅色，右侧一道描边分区；选中项主色浅底 + 左侧色条 ----
         "QWidget#sidebar { background: %3; border-right: 1px solid %8; }"
+        // 侧栏导航放进滚动区：小窗口（960×600）下导航项与分组标题不再被压扁堆叠。
+        "QScrollArea#sidebarScroll, QScrollArea#sidebarScroll > QWidget, "
+        "QWidget#sidebarContent { background: transparent; border: none; }"
         "QLabel#appBrand { color: %2; font-size: 17px; font-weight: 700; padding: 8px 16px 0 16px; }"
         "QLabel#appBrandSub { color: %7; font-size: 11px; padding: 0 16px 12px 16px; }"
-        // UX 修复：分组标题是「层级」，字号必须大于其下的导航项，
-        // 否则视觉层级颠倒（旧版 10px 标题 < 13px 导航项，用户反馈「字体大小反了」）。
+        // 分组标题是「层级」，字号必须大于其下的导航项（14px > 13px）。
         "QLabel#navSection { color: #667085; font-size: 14px; font-weight: 700; "
         "  padding: 16px 16px 4px 16px; }"
         "QPushButton#navItem { background: transparent; color: %4; border: none; "
@@ -102,38 +132,75 @@ void Theme::apply()
         "QPushButton:hover { border-color: %12; background: %5; }"
         "QPushButton:pressed { background: %12; }"
         "QPushButton:disabled { color: #A6AEBD; background: #F1F3F7; border-color: %8; }"
+        // 主操作按钮统一口径：同一列表同时用于普通 / hover / disabled 三条规则，
+        // 避免某个页面的主按钮因为漏加名单而渲染成普通按钮（v0.0.9 统一控件风格）。
         "QPushButton#primary, QPushButton#homeGenerateButton, QPushButton#quickGenerateButton, "
         "QPushButton#discStartButton, QPushButton#discAnalyzeButton, "
-        "QPushButton#homeGoPlanButton, QPushButton#planGenerateButton { "
+        "QPushButton#homeGoPlanButton, QPushButton#planGenerateButton, "
+        "QPushButton#planGoStudyButton, "
+        "QPushButton#reportGenerateButton, QPushButton#settingsBackupButton, "
+        "QPushButton#dependencyRebuildButton, QPushButton#quizComposeButton, "
+        "QPushButton#examStartButton, QPushButton#todayStartButton, "
+        "QPushButton#importChooseButton, QPushButton#pathApplyButton { "
         "  background: %11; color: #FFFFFF; border: 1px solid %11; "
         "  font-size: 14px; font-weight: 600; min-height: %10px; padding: 6px 22px; }"
         "QPushButton#primary:hover, QPushButton#homeGenerateButton:hover, "
         "QPushButton#quickGenerateButton:hover, QPushButton#discStartButton:hover, "
         "QPushButton#discAnalyzeButton:hover, QPushButton#homeGoPlanButton:hover, "
-        "QPushButton#planGenerateButton:hover "
+        "QPushButton#planGenerateButton:hover, QPushButton#planGoStudyButton:hover, "
+        "QPushButton#reportGenerateButton:hover, "
+        "QPushButton#settingsBackupButton:hover, QPushButton#dependencyRebuildButton:hover, "
+        "QPushButton#quizComposeButton:hover, QPushButton#examStartButton:hover, "
+        "QPushButton#todayStartButton:hover, QPushButton#importChooseButton:hover, "
+        "QPushButton#pathApplyButton:hover "
         "{ background: #2F49BE; border-color: #2F49BE; }"
         "QPushButton#primary:pressed, QPushButton#homeGenerateButton:pressed, "
         "QPushButton#quickGenerateButton:pressed, QPushButton#discStartButton:pressed, "
         "QPushButton#discAnalyzeButton:pressed, QPushButton#homeGoPlanButton:pressed, "
-        "QPushButton#planGenerateButton:pressed "
+        "QPushButton#planGenerateButton:pressed, QPushButton#planGoStudyButton:pressed, "
+        "QPushButton#reportGenerateButton:pressed, QPushButton#settingsBackupButton:pressed, "
+        "QPushButton#dependencyRebuildButton:pressed, QPushButton#quizComposeButton:pressed, "
+        "QPushButton#examStartButton:pressed, QPushButton#todayStartButton:pressed, "
+        "QPushButton#importChooseButton:pressed, QPushButton#pathApplyButton:pressed "
         "{ background: #25399E; border-color: #25399E; }"
         "QPushButton#primary:disabled, QPushButton#homeGenerateButton:disabled, "
         "QPushButton#quickGenerateButton:disabled, QPushButton#homeGoPlanButton:disabled, "
         "QPushButton#discStartButton:disabled, QPushButton#discAnalyzeButton:disabled, "
-        "QPushButton#planGenerateButton:disabled "
+        "QPushButton#planGenerateButton:disabled, QPushButton#planGoStudyButton:disabled, "
+        "QPushButton#reportGenerateButton:disabled, QPushButton#settingsBackupButton:disabled, "
+        "QPushButton#dependencyRebuildButton:disabled, QPushButton#quizComposeButton:disabled, "
+        "QPushButton#examStartButton:disabled, QPushButton#todayStartButton:disabled, "
+        "QPushButton#importChooseButton:disabled, QPushButton#pathApplyButton:disabled "
         "{ background: #A9B6E8; border-color: #A9B6E8; color: #FFFFFF; }"
         "QPushButton#chip { background: %6; color: %11; border: 1px solid %12; "
         "  border-radius: 15px; min-height: 28px; padding: 3px 14px; font-size: 12px; }"
         "QPushButton#chip:hover { background: %5; border-color: %11; }"
+        // 首页「开始今天的学习 →」：主色浅底胶囊按钮，醒目但不与「生成知识体系」抢主操作。
+        "QPushButton#homeStartTodayButton { background: %5; color: %11; border: 1px solid %12; "
+        "  border-radius: 15px; min-height: 30px; padding: 3px 16px; font-size: 13px; "
+        "  font-weight: 600; }"
+        "QPushButton#homeStartTodayButton:hover { background: #DDE6FF; border-color: %11; }"
         "QPushButton#ghost { background: transparent; border: 1px solid %8; color: %7; }"
-        // 次要描边按钮：统一的圆角/内边距/字号/三态，避免各页内联样式覆盖全局 QSS
-        // 造成「部分组件样式异常」（旧版首页创建按钮内联只写背景/颜色，丢圆角与三态）。
+        // 次要描边按钮：统一的圆角/内边距/字号/三态，避免各页内联样式覆盖全局 QSS。
         "QPushButton#secondaryButton { background: transparent; color: %11; "
         "  border: 1px solid %8; border-radius: %9px; min-height: %10px; "
         "  padding: 6px 16px; font-size: 13px; }"
         "QPushButton#secondaryButton:hover { background: %5; border-color: %12; }"
         "QPushButton#secondaryButton:pressed { background: #CDD8FA; border-color: %12; }"
         "QPushButton#secondaryButton:disabled { color: #A6AEBD; border-color: %8; }"
+        // 次要操作统一为描边（ghost）：重试/取消/查看/排除等，不再各自长得不一样。
+        "QPushButton#ghost, QPushButton#retryButton, QPushButton#dataErrorRetryButton, "
+        "QPushButton#quickOpenKnowledgeButton, QPushButton#quickCancelButton, "
+        "QPushButton#subjectsSetCurrentButton, QPushButton#dependencyExcludeButton, "
+        "QPushButton#planCancelButton, QPushButton#planPreviewButton, "
+        "QPushButton#pathPreviewButton { "
+        "  background: transparent; border: 1px solid %8; color: %7; }"
+        "QPushButton#ghost:hover, QPushButton#retryButton:hover, "
+        "QPushButton#dataErrorRetryButton:hover, QPushButton#quickOpenKnowledgeButton:hover, "
+        "QPushButton#quickCancelButton:hover, QPushButton#subjectsSetCurrentButton:hover, "
+        "QPushButton#dependencyExcludeButton:hover, QPushButton#planCancelButton:hover, "
+        "QPushButton#planPreviewButton:hover, QPushButton#pathPreviewButton:hover "
+        "{ background: %5; color: %2; border-color: %12; }"
 
         // ---- 输入控件：统一高度/圆角/focus 主色描边，自定义箭头去原生感 ----
         "QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QComboBox { "
@@ -146,24 +213,41 @@ void Theme::apply()
         "QLineEdit:disabled, QSpinBox:disabled, QDateEdit:disabled, QComboBox:disabled "
         "{ background: #F1F3F7; color: #A6AEBD; }"
         "QLineEdit#topicInput { font-size: 17px; min-height: 46px; padding: 6px 14px; }"
+        // 下拉框/日期/自旋框右侧给箭头留位置，文字不再压到箭头上。
+        "QComboBox { padding-right: 28px; }"
+        "QDateEdit { padding-right: 28px; }"
+        "QSpinBox, QDoubleSpinBox { padding-right: 24px; }"
 
-        "QSpinBox::up-button, QDoubleSpinBox::up-button, QDateEdit::up-button "
-        "{ subcontrol-origin: border; subcontrol-position: top right; width: 18px; "
+        // 箭头统一用资源 PNG（:/icons/chevron-*.png）。旧实现照搬 CSS 的
+        // 「border 三角形」写法，但 Qt 样式表不支持 border 画三角，结果下拉框
+        // 与自旋框渲染成一个实心小方块/残缺方块——这是用户反馈的箭头问题根因。
+        "QSpinBox::up-button, QDoubleSpinBox::up-button "
+        "{ subcontrol-origin: border; subcontrol-position: top right; width: 22px; "
         "  background: transparent; border: none; }"
-        "QSpinBox::down-button, QDoubleSpinBox::down-button, QDateEdit::down-button "
-        "{ subcontrol-origin: border; subcontrol-position: bottom right; width: 18px; "
+        "QSpinBox::down-button, QDoubleSpinBox::down-button "
+        "{ subcontrol-origin: border; subcontrol-position: bottom right; width: 22px; "
         "  background: transparent; border: none; }"
-        "QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QDateEdit::up-arrow "
-        "{ border-left: 4px solid transparent; border-right: 4px solid transparent; "
-        "  border-bottom: 5px solid %7; }"
-        "QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QDateEdit::down-arrow "
-        "{ border-left: 4px solid transparent; border-right: 4px solid transparent; "
-        "  border-top: 5px solid %7; }"
+        "QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, "
+        "QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover "
+        "{ background: #EEF1F6; border-radius: 4px; }"
+        "QSpinBox::up-arrow, QDoubleSpinBox::up-arrow "
+        "{ image: url(:/icons/chevron-up.png); width: 12px; height: 12px; }"
+        "QSpinBox::down-arrow, QDoubleSpinBox::down-arrow "
+        "{ image: url(:/icons/chevron-down.png); width: 12px; height: 12px; }"
+        // QDateEdit 开启 calendarPopup 时用 drop-down 按钮；未开启时仍是上下自旋。
+        "QDateEdit::drop-down { subcontrol-origin: padding; subcontrol-position: top right; "
+        "  width: 26px; border: none; background: transparent; }"
+        "QDateEdit::down-arrow { image: url(:/icons/chevron-down.png); width: 12px; height: 12px; }"
+        "QDateEdit::up-button { subcontrol-origin: border; subcontrol-position: top right; "
+        "  width: 22px; background: transparent; border: none; }"
+        "QDateEdit::down-button { subcontrol-origin: border; subcontrol-position: bottom right; "
+        "  width: 22px; background: transparent; border: none; }"
+        "QDateEdit::up-arrow { image: url(:/icons/chevron-up.png); width: 12px; height: 12px; }"
 
         "QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; "
-        "  width: 22px; border: none; background: transparent; }"
-        "QComboBox::down-arrow { border-left: 5px solid transparent; "
-        "  border-right: 5px solid transparent; border-top: 6px solid %7; margin-right: 6px; }"
+        "  width: 28px; border: none; background: transparent; }"
+        "QComboBox::down-arrow { image: url(:/icons/chevron-down.png); width: 14px; height: 14px; }"
+        "QComboBox::down-arrow:on { image: url(:/icons/chevron-up.png); }"
         "QComboBox QAbstractItemView { background: %6; color: %2; border: 1px solid %8; "
         "  border-radius: %9px; padding: 4px; selection-background-color: %5; "
         "  selection-color: %11; outline: none; }"
@@ -171,10 +255,10 @@ void Theme::apply()
         "QComboBox QAbstractItemView::item:hover { background: %5; }"
 
         // ---- 卡片与分组 ----
-        "QFrame#card, QWidget#card { background: %6; border: 1px solid %8; border-radius: 12px; }"
+        "QFrame#card, QWidget#card { background: %6; border: 1px solid %8; border-radius: %9px; }"
         "QFrame#heroCard, QWidget#heroCard { "
         "  background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #FFFFFF, stop:1 %5); "
-        "  border: 1px solid %12; border-radius: 14px; }"
+        "  border: 1px solid %12; border-radius: %9px; }"
         "QGroupBox { background: %6; border: 1px solid %8; border-radius: %9px; "
         "  margin-top: 10px; padding: 12px 12px 10px 12px; font-size: 13px; }"
         "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; "
@@ -187,6 +271,44 @@ void Theme::apply()
         "QLabel#sectionTitle { color: %2; font-size: 15px; font-weight: 600; }"
         "QLabel#statValue { color: %11; font-size: 24px; font-weight: 700; }"
         "QLabel#statCaption { color: %7; font-size: 12px; }"
+        // 语义文字层级：错误/警告/空列表提示统一走主题，禁止页面内联手写颜色。
+        "QLabel#errorText { color: %14; font-size: 13px; }"
+        "QLabel#warningText { color: %15; font-size: 13px; }"
+        "QLabel#listEmpty { color: %7; font-size: 12px; }"
+        // 页面内既有的次级说明文字：原本靠内联 setFont 手工模拟，
+        // 会连字体族一起覆盖（页面与全局字体不一致），统一收进主题。
+        "QLabel#domainLabel { color: %7; font-size: 12px; }"
+        "QLabel#discStepsHint { color: %11; font-size: 13px; font-weight: 600; padding: 4px 0; }"
+        // 状态块：页面级「服务不可用 / 读取失败」统一成错误横幅外观。
+        // 用属性选择器而不是改 objectName，测试依赖现有 objectName 不能动。
+        "QLabel[state=\"error\"] { background: #FEF3F2; border: 1px solid #FDA29B; "
+        "  border-radius: %9px; padding: 8px 10px; }"
+        "QLabel[state=\"warn\"] { background: #FFF8EB; border: 1px solid #F5C26B; "
+        "  border-radius: %9px; padding: 8px 10px; }"
+
+        // ---- 学习内容面板（标题 / 内容 / 示例）与任务条目（标题 + 预计时间） ----
+        "QFrame#learningContentCard { background: %6; border: 1px solid %8; "
+        "  border-radius: %9px; }"
+        "QScrollArea#learningContentScroll, QScrollArea#learningContentScroll > QWidget, "
+        "QWidget#learningContentBodyContainer { background: transparent; border: none; }"
+        "QLabel#contentCaption { color: %11; font-size: 11px; font-weight: 700; }"
+        "QLabel#learningContentTitle { color: %2; font-size: 19px; font-weight: 700; }"
+        "QLabel#learningContentBody { color: %2; font-size: 14px; }"
+        "QFrame#exampleBox { background: %5; border: 1px solid %12; border-radius: 8px; }"
+        "QLabel#learningContentExample { color: %2; font-size: 13px; }"
+        "QLabel#learningContentSources { color: %7; font-size: 11px; }"
+        "QLabel#learningContentEmpty { color: %7; font-size: 13px; }"
+        "QWidget#taskItemWidget { background: transparent; }"
+        "QLabel#taskItemTitle { color: %2; font-size: 14px; font-weight: 600; }"
+        "QLabel#taskItemMeta { color: %7; font-size: 12px; }"
+        "QListWidget#todayTaskList::item, QListWidget#planTaskList::item { padding: 2px; }"
+        "QLabel#todaySummary { color: %2; font-size: 13px; font-weight: 600; }"
+        "QLabel#todayPacingBanner { background: #FFF8EB; border: 1px solid #F5C26B; "
+        "  border-radius: 8px; padding: 8px 10px; color: %2; font-size: 12px; }"
+        "QScrollArea#planScroll, QScrollArea#planScroll > QWidget, QWidget#planContent, "
+        "QScrollArea#todayScroll, QScrollArea#todayScroll > QWidget, QWidget#todayContent, "
+        "QScrollArea#homeScroll, QScrollArea#homeScroll > QWidget, QWidget#homeContent "
+        "{ background: transparent; border: none; }"
 
         // ---- 列表/树/表：交替行 + 自定义勾选框 ----
         "QListWidget, QTreeWidget, QTableWidget { background: %6; alternate-background-color: %1; "
@@ -199,14 +321,15 @@ void Theme::apply()
         "QListWidget::indicator, QTreeWidget::indicator { width: 18px; height: 18px; "
         "  border: 1px solid #B9C2D2; border-radius: 4px; background: %6; }"
         "QListWidget::indicator:checked, QTreeWidget::indicator:checked "
-        "{ background: %11; border: 1px solid %11; }"
+        "{ background: %11; border: 1px solid %11; image: url(:/icons/check.png); }"
         "QHeaderView::section { background: %1; color: %7; border: none; "
         "  border-bottom: 1px solid %8; padding: 6px; font-size: 12px; }"
 
         "QCheckBox, QRadioButton { color: %2; font-size: 13px; spacing: 6px; }"
         "QCheckBox::indicator { width: 18px; height: 18px; border: 1px solid #B9C2D2; "
         "  border-radius: 4px; background: %6; }"
-        "QCheckBox::indicator:checked { background: %11; border: 1px solid %11; }"
+        "QCheckBox::indicator:checked { background: %11; border: 1px solid %11; "
+        "  image: url(:/icons/check.png); }"
         "QRadioButton::indicator { width: 18px; height: 18px; border: 1px solid #B9C2D2; "
         "  border-radius: 9px; background: %6; }"
         "QRadioButton::indicator:checked { background: %11; border: 3px solid %6; "
@@ -245,7 +368,7 @@ void Theme::apply()
              sidebarText().name(), accentSoft().name(), card().name(),
              textSecondary().name(), border().name(), QString::number(radiusPx()),
              QString::number(controlHeight()), accent().name(), QStringLiteral("#CDD8FA"),
-             QString::number(fontTitle().pixelSize()));
+             QString::number(fontTitle().pixelSize()), error().name(), warning().name());
     qApp->setStyleSheet(qss);
 }
 

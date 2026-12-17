@@ -96,6 +96,28 @@ domain::AppError StudyPlanService::generate(const domain::PlanConfig &config,
 domain::AppError StudyPlanService::regenerate(qint64 planId,
                                                domain::PlanGenerationResult *out)
 {
+    // 旧入口：沿用计划里已保存的设置（不改动用户的每日时长/天数）。
+    domain::StudyPlan plan;
+    const domain::AppError findErr = m_repo.findPlan(planId, &plan);
+    if (!findErr.isOk())
+        return findErr;
+
+    domain::PlanConfig config;
+    config.subjectId = plan.subjectId;
+    config.startDate = plan.startDate;
+    config.endDate = plan.endDate;
+    config.dailyMinutes = plan.dailyMinutes;
+    config.reviewRatio = plan.reviewRatio;
+    config.allowedWeekdays = plan.allowedWeekdays;
+    config.allowWeekend = plan.allowWeekend;
+    config.maxNewPerDay = plan.maxNewPerDay;
+    return regenerate(planId, config, out);
+}
+
+domain::AppError StudyPlanService::regenerate(qint64 planId,
+                                               const domain::PlanConfig &config,
+                                               domain::PlanGenerationResult *out)
+{
     // C00：归档主题只读——写入门禁统一在 Application 层判定。
     {
         const domain::AppError kfGuard = guard::requireWritablePlan(m_db, planId);
@@ -113,23 +135,24 @@ domain::AppError StudyPlanService::regenerate(qint64 planId,
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                  QStringLiteral("only active plan can be regenerated"));
 
-    // 2. 已完成任务涉及的知识点集合（重新生成时用于计划内去重）
+    // 2. 合并配置：主题永远跟随计划自身；界面没有暴露的项沿用计划里已保存的值
+    //    （绝不硬编码覆盖用户的周末/工作日设置）。
+    domain::PlanConfig effective = config;
+    effective.subjectId = plan.subjectId;
+    if (!effective.startDate.isValid())
+        effective.startDate = plan.startDate;
+    if (effective.allowedWeekdays.isEmpty())
+        effective.allowedWeekdays = plan.allowedWeekdays;
+    if (!effective.allowWeekend)
+        effective.allowWeekend = plan.allowWeekend;
+    if (effective.days <= 0 && !effective.endDate.isValid())
+        effective.endDate = plan.endDate;
+
+    // 3. 已完成任务涉及的知识点集合（重新生成时用于计划内去重）
     QList<qint64> completedIds;
     err = m_repo.listCompletedKnowledgeIds(planId, &completedIds);
     if (!err.isOk()) return err;
     const QSet<qint64> completedSet(completedIds.begin(), completedIds.end());
-
-    // 3. 构建新配置：**从既有计划读回用户设置**，绝不硬编码覆盖
-    //    （旧实现写死 {1..5} / allowWeekend=false，用户的周末/工作日设置直接丢失）。
-    domain::PlanConfig config;
-    config.subjectId = plan.subjectId;
-    config.startDate = plan.startDate;
-    config.endDate = plan.endDate;
-    config.dailyMinutes = plan.dailyMinutes;
-    config.reviewRatio = plan.reviewRatio;
-    config.allowedWeekdays = plan.allowedWeekdays;
-    config.allowWeekend = plan.allowWeekend;
-    config.maxNewPerDay = plan.maxNewPerDay;
 
     // 4. 查询知识点
     int totalConfirmed = 0;
@@ -155,13 +178,13 @@ domain::AppError StudyPlanService::regenerate(qint64 planId,
     QList<domain::DailyTask> scheduled;
     QList<domain::DailyTask> unscheduled;
     QSet<QDate> overloaded;
-    err = computeTasks(planId, config, completedSet, knowledge,
+    err = computeTasks(planId, effective, completedSet, knowledge,
                        &scheduled, &unscheduled, &overloaded);
     if (!err.isOk()) return err;
 
     // 6. 原子替换：删除未完成任务 + 写入新任务同一事务（FIX-05 F-40）。
     //    旧实现删完再写，写入失败会让用户的未完成任务凭空消失。
-    err = m_repo.replaceIncompleteTasks(planId, scheduled);
+    err = m_repo.replaceIncompleteTasks(planId, scheduled, &effective);
     if (!err.isOk()) return err;
 
     // 7. 回执
@@ -174,7 +197,7 @@ domain::AppError StudyPlanService::regenerate(qint64 planId,
         out->totalKnowledgePoints = totalConfirmed;
         out->tasks = persisted;
     }
-    fillMetrics(config, completedSet.size(), totalConfirmed,
+    fillMetrics(effective, completedSet.size(), totalConfirmed,
                 scheduled, unscheduled, overloaded, out);
     return domain::AppError::ok();
 }

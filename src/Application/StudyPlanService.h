@@ -35,7 +35,15 @@ public:
                               domain::PlanGenerationResult *out);
 
     /// 重新生成既有计划：清空未完成任务后重新分配。
+    /// 沿用计划里已保存的设置（startDate/endDate/dailyMinutes/工作日…）。
     domain::AppError regenerate(qint64 planId,
+                                domain::PlanGenerationResult *out);
+
+    /// 重新生成既有计划，但用调用方给定的配置覆盖计划里已保存的设置。
+    /// 界面上的「重新生成」必须走这个重载，否则用户改了每日时长/天数点重新生成
+    /// 却毫无变化（旧实现只读回计划里的旧设置，屏幕上的旋钮形同虚设）。
+    domain::AppError regenerate(qint64 planId,
+                                const domain::PlanConfig &config,
                                 domain::PlanGenerationResult *out);
 
     domain::AppError find(qint64 planId, domain::StudyPlan *out);

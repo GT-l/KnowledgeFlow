@@ -3,5 +3,8 @@
         <file alias="discovery/domain_profiles.json">discovery/domain_profiles.json</file>
         <file alias="discovery/official_docs.json">discovery/official_docs.json</file>
         <file alias="icons/appicon.png">icons/appicon-256.png</file>
+        <file alias="icons/chevron-down.png">icons/chevron-down.png</file>
+        <file alias="icons/chevron-up.png">icons/chevron-up.png</file>
+        <file alias="icons/check.png">icons/check.png</file>
     </qresource>
 </RCC>

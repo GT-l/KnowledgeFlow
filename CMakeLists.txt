@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.0.10 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.0.11 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -105,6 +105,8 @@ add_library(kf_core STATIC
     src/Application/StudyPlanService.cpp
     src/Application/LearningService.h
     src/Application/LearningService.cpp
+    src/Application/LearningContentService.h
+    src/Application/LearningContentService.cpp
     src/Application/QuizService.h
     src/Application/QuizService.cpp
     src/Application/StatsService.h
@@ -309,6 +311,8 @@ target_link_libraries(kf_core PUBLIC Qt6::Core Qt6::Sql Qt6::Network Qt6::Concur
 add_library(kf_presentation STATIC
     src/Presentation/Theme.h
     src/Presentation/Theme.cpp
+    src/Presentation/UiKit.h
+    src/Presentation/UiKit.cpp
     src/Presentation/MainWindow.h
     src/Presentation/MainWindow.cpp
     src/Presentation/pages/HomePage.h
@@ -333,6 +337,8 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/PlanPage.cpp
     src/Presentation/pages/TodayPage.h
     src/Presentation/pages/TodayPage.cpp
+    src/Presentation/widgets/LearningContentPanel.h
+    src/Presentation/widgets/LearningContentPanel.cpp
     src/Presentation/pages/WrongPage.h
     src/Presentation/pages/WrongPage.cpp
     src/Presentation/pages/StatsPage.h
@@ -863,6 +869,16 @@ add_executable(kf_quick_discovery_tests
 target_link_libraries(kf_quick_discovery_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 
 add_test(NAME kf_quick_discovery COMMAND kf_quick_discovery_tests)
+
+# ---------------------------------------------------------------
+# kf_learning_content_tests：今日学习内容（标题/内容/示例）与任务呈现（标题+预计时间）
+# ---------------------------------------------------------------
+add_executable(kf_learning_content_tests
+    src/tests/test_learning_content.cpp
+)
+target_link_libraries(kf_learning_content_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+
+add_test(NAME kf_learning_content COMMAND kf_learning_content_tests)
 
 # ---------------------------------------------------------------
 # kf_discovery_benchmark_tests：E11-J 离线发现质量基准（C++ 21 节点 + 7 主题）

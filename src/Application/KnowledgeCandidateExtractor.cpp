@@ -83,6 +83,28 @@ bool isMeaningfulKeyword(const QString &keyword, const CandidateExtractionOption
     return hasLetterOrCjk;
 }
 
+/// GitHub 仓库页的导航/页脚套话标题：不是知识点，抽取时按页面域名过滤。
+bool isGitHubChromeText(const QString &text)
+{
+    static const QSet<QString> kChrome = {
+        QStringLiteral("navigationmenu"), QStringLiteral("repositorynavigation"),
+        QStringLiteral("repositoryfilesnavigation"), QStringLiteral("footernavigation"),
+        QStringLiteral("about"), QStringLiteral("latestcommit"), QStringLiteral("foldersandfiles"),
+        QStringLiteral("features"), QStringLiteral("documentation"), QStringLiteral("contributions"),
+        QStringLiteral("sponsorthisproject"), QStringLiteral("usedby"),
+        QStringLiteral("contributors"), QStringLiteral("languages"), QStringLiteral("footer"),
+        QStringLiteral("topics"), QStringLiteral("resources"), QStringLiteral("codeofconduct"),
+        QStringLiteral("contributing"), QStringLiteral("stars"), QStringLiteral("watchers"),
+        QStringLiteral("forks"), QStringLiteral("signin"), QStringLiteral("signup"),
+        QStringLiteral("releases"), QStringLiteral("packages"), QStringLiteral("security"),
+        QStringLiteral("insights"), QStringLiteral("actions"), QStringLiteral("projects"),
+        QStringLiteral("wiki"), QStringLiteral("discussions"), QStringLiteral("issues"),
+        QStringLiteral("pullrequests"), QStringLiteral("commits"), QStringLiteral("branches"),
+        QStringLiteral("tags"), QStringLiteral("readme"), QStringLiteral("license"),
+        QStringLiteral("activity"), QStringLiteral("customproperties")};
+    return kChrome.contains(templateKey(text));
+}
+
 struct RawHit
 {
     QString keyword;
@@ -146,12 +168,18 @@ AppError KnowledgeCandidateExtractor::extract(const QString &content, const QStr
             excluded.insert(key);
     }
 
+    const QString host = QUrl(baseUrl).host().toLower();
+    const bool githubPage = host == QStringLiteral("github.com") || host.endsWith(QStringLiteral(".github.com"));
     QList<RawHit> hits;
     int order = 0;
     const auto addHit = [&](const QString &rawKeyword, const QString &origin,
                             const QString &reason, double priority) {
         const QString keyword = decodeEntities(rawKeyword).trimmed();
         if (!isMeaningfulKeyword(keyword, options))
+            return;
+        // GitHub 仓库页的「Navigation Menu / About / Stars / Sign in」等是页面框架，
+        // 不是知识点：只对 github.com 页面过滤，避免误伤普通文档里的同名标题。
+        if (githubPage && isGitHubChromeText(keyword))
             return;
         if (isTemplateSectionTitle(keyword))
             return;

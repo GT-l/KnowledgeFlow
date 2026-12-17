@@ -2,21 +2,28 @@
 
 #include <QComboBox>
 #include <QDateEdit>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShowEvent>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
 #include "Application/AdaptivePlanService.h"
+#include "Application/KnowledgeService.h"
+#include "Application/LearningContentService.h"
 #include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AdaptivePlan.h"
+#include "Domain/Knowledge.h"
 #include "Domain/Subject.h"
 #include "Presentation/Theme.h"
+#include "Presentation/UiKit.h"
+#include "Presentation/widgets/LearningContentPanel.h"
 
 namespace kf
 {
@@ -60,61 +67,101 @@ QString planStatusLabel(domain::PlanStatus status)
     return QString();
 }
 
+QString weekdayLabel(const QDate &date)
+{
+    static const char *const names[] = {"周一", "周二", "周三", "周四", "周五", "周六", "周日"};
+    return QString::fromUtf8(names[qBound(1, date.dayOfWeek(), 7) - 1]);
+}
+
+/// 任务条目：标题 + 预计时间（副信息带日期、类型与状态）。
+QWidget *makePlanTaskItemWidget(const QString &title, const QString &meta, QWidget *parent)
+{
+    auto *widget = new QWidget(parent);
+    widget->setObjectName(QStringLiteral("taskItemWidget"));
+    widget->setAttribute(Qt::WA_TranslucentBackground);
+    auto *lay = new QVBoxLayout(widget);
+    lay->setContentsMargins(12, 8, 12, 8);
+    lay->setSpacing(2);
+
+    auto *titleLabel = new QLabel(title, widget);
+    titleLabel->setObjectName(QStringLiteral("taskItemTitle"));
+    titleLabel->setWordWrap(true);
+    auto *metaLabel = new QLabel(meta, widget);
+    metaLabel->setObjectName(QStringLiteral("taskItemMeta"));
+    lay->addWidget(titleLabel);
+    lay->addWidget(metaLabel);
+    return widget;
+}
+
 } // namespace
 
 PlanPage::PlanPage(application::SubjectService *subjects,
                    application::StudyPlanService *plans,
                    application::AdaptivePlanService *adaptive,
+                   application::KnowledgeService *knowledge,
+                   application::LearningContentService *content,
                    QWidget *parent)
     : QWidget(parent)
     , m_subjects(subjects)
     , m_plans(plans)
     , m_adaptive(adaptive)
+    , m_knowledge(knowledge)
+    , m_content(content)
 {
     setObjectName(QStringLiteral("planPage"));
     auto *outer = new QVBoxLayout(this);
-    outer->setContentsMargins(24, 20, 24, 20);
-    outer->setSpacing(12);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
 
-    auto *title = new QLabel(QStringLiteral("学习计划"), this);
-    title->setFont(Theme::fontTitle());
-    outer->addWidget(title);
+    // 页面内容较多（设置 + 计划列表 + 每日任务 + 任务详情），放进滚动区：
+    // 960×600 最小窗口下也能滚动看全，不会把控件挤出可视区域。
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("planScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->viewport()->setAutoFillBackground(false);
+    outer->addWidget(scroll);
 
-    auto *hint = new QLabel(
-        QStringLiteral("按已确认知识点的重要性与预计时长排课；每日不超过时间预算，"
-                       "排不下会给出未排数量与所需每日时长——不会静默丢弃任务。"),
-        this);
-    hint->setFont(Theme::fontSecondary());
-    hint->setWordWrap(true);
-    outer->addWidget(hint);
+    auto *contentWidget = new QWidget(scroll);
+    contentWidget->setObjectName(QStringLiteral("planContent"));
+    scroll->setWidget(contentWidget);
+
+    auto *inner = new QVBoxLayout(contentWidget);
+    inner->setContentsMargins(Theme::pageMargins());
+    inner->setSpacing(12);
+
+    inner->addWidget(makeTitle(QStringLiteral("学习计划"), contentWidget));
+    inner->addWidget(makeSubtitle(
+        QStringLiteral("按已确认知识点的重要性与预计时长排课；每天的任务以「标题 + 预计时间」列出，"
+                       "选中任务可查看「标题 / 内容 / 示例」细节。"),
+        contentWidget));
 
     if (!m_subjects || !m_plans)
     {
         auto *unavailable = new QLabel(
-            QStringLiteral("计划服务不可用：读不到本地数据，无法生成或查看学习计划。"), this);
+            QStringLiteral("计划服务不可用：读不到本地数据，无法生成或查看学习计划。"), contentWidget);
         unavailable->setObjectName(QStringLiteral("planUnavailable"));
-        unavailable->setProperty("state", QStringLiteral("error"));
         unavailable->setWordWrap(true);
-        unavailable->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
-        outer->addWidget(unavailable);
-        outer->addStretch(1);
+        setState(unavailable, QStringLiteral("error"));
+        inner->addWidget(unavailable);
+        inner->addStretch(1);
         return;
     }
 
-    // ---- 设置栏 ----
-    auto *controls = new QWidget(this);
-    auto *controlLayout = new QHBoxLayout(controls);
-    controlLayout->setContentsMargins(0, 0, 0, 0);
-    controlLayout->setSpacing(8);
+    // ---- 设置栏：自动折行，窄窗口不裁切控件 ----
+    auto *controls = new QWidget(contentWidget);
+    auto *controlLayout = new FlowLayout(controls, 0, 8, 8);
 
     m_subjectCombo = new QComboBox(controls);
     m_subjectCombo->setObjectName(QStringLiteral("planSubjectCombo"));
+    m_subjectCombo->setMinimumWidth(130);
     controlLayout->addWidget(m_subjectCombo);
 
     m_startDate = new QDateEdit(QDate::currentDate(), controls);
     m_startDate->setObjectName(QStringLiteral("planStartDate"));
     m_startDate->setCalendarPopup(true);
     m_startDate->setDisplayFormat(QStringLiteral("yyyy-MM-dd"));
+    m_startDate->setMinimumWidth(132);
     controlLayout->addWidget(m_startDate);
 
     m_daysSpin = new QSpinBox(controls);
@@ -122,6 +169,7 @@ PlanPage::PlanPage(application::SubjectService *subjects,
     m_daysSpin->setRange(1, 365);
     m_daysSpin->setValue(30);
     m_daysSpin->setSuffix(QStringLiteral(" 天"));
+    m_daysSpin->setMinimumWidth(96);
     controlLayout->addWidget(m_daysSpin);
 
     m_minutesSpin = new QSpinBox(controls);
@@ -129,6 +177,7 @@ PlanPage::PlanPage(application::SubjectService *subjects,
     m_minutesSpin->setRange(5, 480);
     m_minutesSpin->setValue(45);
     m_minutesSpin->setSuffix(QStringLiteral(" 分/天"));
+    m_minutesSpin->setMinimumWidth(112);
     controlLayout->addWidget(m_minutesSpin);
 
     m_reviewCombo = new QComboBox(controls);
@@ -137,6 +186,7 @@ PlanPage::PlanPage(application::SubjectService *subjects,
     for (int ratio : ratios)
         m_reviewCombo->addItem(QStringLiteral("复习 %1%").arg(ratio), ratio);
     m_reviewCombo->setCurrentIndex(3);
+    m_reviewCombo->setMinimumWidth(104);
     controlLayout->addWidget(m_reviewCombo);
 
     m_maxNewSpin = new QSpinBox(controls);
@@ -144,28 +194,25 @@ PlanPage::PlanPage(application::SubjectService *subjects,
     m_maxNewSpin->setRange(0, 50);
     m_maxNewSpin->setSuffix(QStringLiteral(" 个新知识/天"));
     m_maxNewSpin->setSpecialValueText(QStringLiteral("不限新知识数"));
+    m_maxNewSpin->setMinimumWidth(140);
     controlLayout->addWidget(m_maxNewSpin);
 
     m_generateButton = new QPushButton(QStringLiteral("生成计划"), controls);
     m_generateButton->setObjectName(QStringLiteral("planGenerateButton"));
+    m_generateButton->setCursor(Qt::PointingHandCursor);
     controlLayout->addWidget(m_generateButton);
 
-    controlLayout->addStretch(1);
-    outer->addWidget(controls);
+    inner->addWidget(controls);
 
-    // ---- 计划列表 + 动作 ----
-    auto *listRow = new QHBoxLayout();
-    listRow->setSpacing(12);
-
-    m_planList = new QListWidget(this);
+    // ---- 计划列表 + 动作（横向自动折行，避免竖排按钮把计划区撑得过高） ----
+    m_planList = new QListWidget(contentWidget);
     m_planList->setObjectName(QStringLiteral("planList"));
-    m_planList->setMaximumHeight(140);
-    listRow->addWidget(m_planList, 2);
+    styleListView(m_planList);
+    m_planList->setMaximumHeight(110);
+    inner->addWidget(m_planList);
 
-    auto *actions = new QWidget(this);
-    auto *actionLayout = new QVBoxLayout(actions);
-    actionLayout->setContentsMargins(0, 0, 0, 0);
-    actionLayout->setSpacing(6);
+    auto *actions = new QWidget(contentWidget);
+    auto *actionLayout = new FlowLayout(actions, 0, 8, 8);
 
     // 闭环入口：生成计划后从这里直达「今日任务」开始学习（此前完全没有下一步入口）。
     m_goStudyButton = new QPushButton(QStringLiteral("开始今天的学习 →"), actions);
@@ -177,10 +224,12 @@ PlanPage::PlanPage(application::SubjectService *subjects,
 
     m_regenerateButton = new QPushButton(QStringLiteral("重新生成"), actions);
     m_regenerateButton->setObjectName(QStringLiteral("planRegenerateButton"));
+    m_regenerateButton->setCursor(Qt::PointingHandCursor);
     actionLayout->addWidget(m_regenerateButton);
 
     m_cancelButton = new QPushButton(QStringLiteral("取消计划"), actions);
     m_cancelButton->setObjectName(QStringLiteral("planCancelButton"));
+    m_cancelButton->setCursor(Qt::PointingHandCursor);
     actionLayout->addWidget(m_cancelButton);
 
     m_deleteButton = new QPushButton(QStringLiteral("删除所选计划"), actions);
@@ -193,12 +242,13 @@ PlanPage::PlanPage(application::SubjectService *subjects,
 
     m_previewButton = new QPushButton(QStringLiteral("预览重排"), actions);
     m_previewButton->setObjectName(QStringLiteral("planPreviewButton"));
+    m_previewButton->setCursor(Qt::PointingHandCursor);
     actionLayout->addWidget(m_previewButton);
 
     m_applyButton = new QPushButton(QStringLiteral("应用重排"), actions);
     m_applyButton->setObjectName(QStringLiteral("planApplyButton"));
+    m_applyButton->setCursor(Qt::PointingHandCursor);
     actionLayout->addWidget(m_applyButton);
-    actionLayout->addStretch(1);
 
     if (!m_adaptive)
     {
@@ -208,27 +258,46 @@ PlanPage::PlanPage(application::SubjectService *subjects,
         m_applyButton->setToolTip(QStringLiteral("自适应重排服务不可用"));
     }
 
-    listRow->addWidget(actions);
-    outer->addLayout(listRow);
+    inner->addWidget(actions);
 
-    m_metricsLabel = new QLabel(this);
+    m_metricsLabel = new QLabel(contentWidget);
     m_metricsLabel->setObjectName(QStringLiteral("planMetrics"));
-    m_metricsLabel->setFont(Theme::fontSecondary());
     m_metricsLabel->setWordWrap(true);
-    outer->addWidget(m_metricsLabel);
+    inner->addWidget(m_metricsLabel);
 
-    m_noteLabel = new QLabel(this);
+    m_noteLabel = new QLabel(contentWidget);
     m_noteLabel->setObjectName(QStringLiteral("planNote"));
-    m_noteLabel->setFont(Theme::fontSecondary());
     m_noteLabel->setWordWrap(true);
-    outer->addWidget(m_noteLabel);
+    inner->addWidget(m_noteLabel);
 
-    m_taskList = new QListWidget(this);
+    auto *taskHeader = new QLabel(QStringLiteral("每天的任务"), contentWidget);
+    taskHeader->setObjectName(QStringLiteral("sectionTitle"));
+    inner->addWidget(taskHeader);
+
+    m_taskList = new QListWidget(contentWidget);
     m_taskList->setObjectName(QStringLiteral("planTaskList"));
-    outer->addWidget(m_taskList, 1);
+    styleListView(m_taskList);
+    m_taskList->setMinimumHeight(96);
+    m_taskList->setMaximumHeight(200);
+    inner->addWidget(m_taskList);
+
+    m_contentPanel = new LearningContentPanel(contentWidget);
+    m_contentPanel->setMinimumHeight(300);
+    inner->addWidget(m_contentPanel, 1);
 
     connect(m_subjectCombo, &QComboBox::currentIndexChanged, this,
             [this](int) { reloadPlans(); });
+    connect(m_taskList, &QListWidget::currentItemChanged, this,
+            [this](QListWidgetItem *current, QListWidgetItem *) {
+                if (!current)
+                {
+                    m_currentTaskId = 0;
+                    m_contentPanel->showEmpty(QStringLiteral("选中一个任务后，这里会显示它的「标题 / 内容 / 示例」。"));
+                    return;
+                }
+                m_currentTaskId = current->data(Qt::UserRole).toLongLong();
+                showContentForTask(m_currentTaskId);
+            });
 
     connect(m_generateButton, &QPushButton::clicked, this, [this] { generatePlan(false); });
     connect(m_regenerateButton, &QPushButton::clicked, this, [this] { generatePlan(true); });
@@ -301,12 +370,17 @@ void PlanPage::reloadPlans()
 {
     if (!m_planList || !m_plans)
         return;
+    m_planList->blockSignals(true);
     m_planList->clear();
 
     const qint64 subjectId = selectedSubjectId();
     if (subjectId <= 0)
     {
-        setNote(QStringLiteral("还没有学习主题：先到「学习主题」创建主题。"), false);
+        m_planList->blockSignals(false);
+        setNote(QStringLiteral("还没有学习主题：先到「学习主题」创建主题，或回首页输入主题生成知识体系。"), false);
+        m_taskList->clear();
+        m_tasks.clear();
+        m_contentPanel->showEmpty(QStringLiteral("还没有学习计划，暂时没有任务细节。"));
         return;
     }
 
@@ -314,6 +388,7 @@ void PlanPage::reloadPlans()
     const domain::AppError err = m_plans->listBySubject(subjectId, &plans);
     if (!err.isOk())
     {
+        m_planList->blockSignals(false);
         setNote(QStringLiteral("读取学习计划失败：%1").arg(err.userMessage()), true);
         return;
     }
@@ -329,6 +404,10 @@ void PlanPage::reloadPlans()
             m_planList);
         item->setData(Qt::UserRole, plan.id);
     }
+    m_planList->blockSignals(false);
+    m_planList->setVisible(!plans.isEmpty());
+    if (!plans.isEmpty())
+        m_planList->setFixedHeight(qBound(48, plans.size() * 32 + 14, 110));
     // 有可学习（active）计划时开放「开始今天的学习」入口。
     bool hasActive = false;
     for (const domain::StudyPlan &plan : plans)
@@ -341,11 +420,24 @@ void PlanPage::reloadPlans()
     }
     if (m_goStudyButton)
         m_goStudyButton->setEnabled(hasActive);
-
     if (plans.isEmpty())
+    {
         setNote(QStringLiteral("该主题还没有学习计划。设置天数与每日时长后点「生成计划」。"), false);
+        m_taskList->clear();
+        m_tasks.clear();
+        m_contentPanel->showEmpty(QStringLiteral("生成计划后，这里会显示每天的任务与「标题 / 内容 / 示例」。"));
+    }
     else if (m_planList->currentRow() < 0)
+    {
         m_planList->setCurrentRow(0);
+    }
+    else
+    {
+        const qint64 planId = selectedPlanId();
+        QList<domain::DailyTask> tasks;
+        if (planId > 0 && m_plans->listTasks(planId, &tasks).isOk())
+            renderTasks(tasks, QStringLiteral("计划任务"));
+    }
 }
 
 bool PlanPage::generateForSubject(qint64 subjectId)
@@ -394,7 +486,8 @@ void PlanPage::generatePlan(bool regenerate)
     config.maxNewPerDay = m_maxNewSpin->value();
 
     domain::PlanGenerationResult result;
-    const domain::AppError err = regenerate ? m_plans->regenerate(existingPlan, &result)
+    // 重新生成必须带上界面上的新设置：旧入口只读回计划旧值，改天数/时长再点重新生成毫无变化。
+    const domain::AppError err = regenerate ? m_plans->regenerate(existingPlan, config, &result)
                                             : m_plans->generate(config, &result);
     if (!err.isOk())
     {
@@ -414,7 +507,8 @@ void PlanPage::generatePlan(bool regenerate)
         {
             if (m_planList->item(i)->data(Qt::UserRole).toLongLong() == result.planId)
             {
-                m_planList->setCurrentRow(i);
+                if (m_planList->currentRow() != i)
+                    m_planList->setCurrentRow(i);
                 break;
             }
         }
@@ -522,8 +616,10 @@ void PlanPage::renderResult(const domain::PlanGenerationResult &result)
     {
         setNote(QStringLiteral("未生成任务：该主题还没有已确认的知识点。请先在「知识体系」页确认候选知识点，或直接回首页重新生成一次知识体系。"),
                 true);
-        m_metricsLabel->setText(QStringLiteral("⚠ 没有可排课的知识点")) ;
+        m_metricsLabel->setText(QStringLiteral("⚠ 没有可排课的知识点"));
         m_taskList->clear();
+        m_tasks.clear();
+        m_contentPanel->showEmpty(QStringLiteral("没有可排课的知识点，暂时没有任务细节。"));
         return;
     }
 
@@ -552,29 +648,123 @@ void PlanPage::renderResult(const domain::PlanGenerationResult &result)
                        .arg(result.dailyMinutesNeeded);
     }
     m_metricsLabel->setText(metrics);
-    setNote(QStringLiteral("✓ 计划已生成并保存：下方「本次生成的任务」是每天要学的内容，左侧列表可切换/取消计划。已完成任务不会被覆盖。"), false);
+    setNote(QStringLiteral("✓ 计划已生成并保存：下方任务按「标题 + 预计时间」列出，点击任一任务可查看「标题 / 内容 / 示例」；点「开始今天的学习 →」直接进入今日学习。已完成任务不会被覆盖。"), false);
 
     if (result.tasks.isEmpty())
+    {
         m_taskList->clear();
+        m_tasks.clear();
+        m_contentPanel->showEmpty(QStringLiteral("本次没有生成任务。"));
+    }
     else
+    {
         renderTasks(result.tasks, QStringLiteral("本次生成的任务"));
+    }
+}
+
+QString PlanPage::taskTitle(const domain::DailyTask &task) const
+{
+    QString title;
+    if (m_content)
+    {
+        if (m_content->titleFor(task.knowledgeId, &title).isOk() && !title.trimmed().isEmpty())
+            return title.trimmed();
+    }
+    if (m_knowledge)
+    {
+        domain::KnowledgeNode node;
+        if (m_knowledge->find(task.knowledgeId, &node).isOk() && !node.name.trimmed().isEmpty())
+            return node.name.trimmed();
+    }
+    return QStringLiteral("知识点 #%1").arg(task.knowledgeId);
 }
 
 void PlanPage::renderTasks(const QList<domain::DailyTask> &tasks, const QString &title)
 {
+    m_taskList->blockSignals(true);
     m_taskList->clear();
     m_taskList->setToolTip(title);
-    for (const domain::DailyTask &task : tasks)
+    m_tasks = tasks;
+    const qint64 keepTaskId = m_currentTaskId;
+    int selectRow = -1;
+    for (int i = 0; i < tasks.size(); ++i)
     {
-        m_taskList->addItem(
-            QStringLiteral("%1 · %2 · 知识点 #%3 · %4 分钟 · %5%6")
-                .arg(task.date.toString(QStringLiteral("MM-dd")),
-                     taskTypeLabel(task.taskType))
-                .arg(task.knowledgeId)
-                .arg(task.estimatedMinutes)
-                .arg(taskStatusLabel(task.status),
-                     task.lockedByUser ? QStringLiteral(" · 已锁定") : QString()));
+        const domain::DailyTask &task = tasks.at(i);
+        const QString name = taskTitle(task);
+        const QString meta = QStringLiteral("%1 %2 · %3 · 预计 %4 分钟 · %5%6")
+                                 .arg(task.date.toString(QStringLiteral("MM-dd")), weekdayLabel(task.date),
+                                      taskTypeLabel(task.taskType))
+                                 .arg(task.estimatedMinutes)
+                                 .arg(taskStatusLabel(task.status),
+                                      task.lockedByUser ? QStringLiteral(" · 已锁定") : QString());
+        auto *item = new QListWidgetItem(m_taskList);
+        item->setData(Qt::UserRole, task.id);
+        item->setData(Qt::UserRole + 1, name);
+        auto *widget = makePlanTaskItemWidget(name, meta, m_taskList);
+        item->setSizeHint(widget->sizeHint());
+        m_taskList->setItemWidget(item, widget);
+        if (task.id == keepTaskId)
+            selectRow = i;
     }
+    m_taskList->blockSignals(false);
+    m_taskList->setVisible(!tasks.isEmpty());
+    if (!tasks.isEmpty())
+        m_taskList->setFixedHeight(qBound(76, tasks.size() * 58 + 12, 200));
+
+    if (tasks.isEmpty())
+    {
+        m_currentTaskId = 0;
+        m_contentPanel->showEmpty(QStringLiteral("这个计划还没有任务。"));
+        return;
+    }
+    if (selectRow < 0)
+        selectRow = 0;
+    m_taskList->setCurrentRow(selectRow);
+    const qint64 currentId = m_taskList->currentItem()
+                                 ? m_taskList->currentItem()->data(Qt::UserRole).toLongLong()
+                                 : 0;
+    m_currentTaskId = currentId;
+    showContentForTask(currentId);
+}
+
+void PlanPage::showContentForTask(qint64 taskId)
+{
+    if (!m_contentPanel)
+        return;
+    const domain::DailyTask *task = nullptr;
+    for (const domain::DailyTask &t : m_tasks)
+    {
+        if (t.id == taskId)
+        {
+            task = &t;
+            break;
+        }
+    }
+    if (!task)
+    {
+        m_contentPanel->showEmpty(QStringLiteral("选中一个任务后，这里会显示它的「标题 / 内容 / 示例」。"));
+        return;
+    }
+
+    domain::LearningContent content;
+    bool loaded = false;
+    if (m_content)
+        loaded = m_content->forKnowledge(task->knowledgeId, &content).isOk();
+    if (!loaded && m_knowledge)
+    {
+        domain::KnowledgeNode node;
+        if (m_knowledge->find(task->knowledgeId, &node).isOk())
+        {
+            content = application::LearningContentService::compose(node, QString(), {}, {});
+            loaded = !content.title.trimmed().isEmpty();
+        }
+    }
+    if (!loaded)
+    {
+        m_contentPanel->showEmpty(QStringLiteral("这个任务还没有可显示的学习内容。"));
+        return;
+    }
+    m_contentPanel->setContent(content);
 }
 
 void PlanPage::previewAdaptive()

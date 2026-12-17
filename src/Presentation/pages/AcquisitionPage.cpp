@@ -44,6 +44,7 @@
 #include "Infrastructure/RelationRepository.h"
 #include "Infrastructure/SubjectRepository.h"
 #include "Presentation/Theme.h"
+#include "Presentation/UiKit.h"
 
 namespace kf
 {
@@ -81,11 +82,10 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     scroll->setWidget(content);
     rootLayout->addWidget(scroll);
     auto *outer = new QVBoxLayout(content);
-    outer->setContentsMargins(24, 20, 24, 20);
+    outer->setContentsMargins(Theme::pageMargins());
     outer->setSpacing(10);
 
-    auto *title = new QLabel(QStringLiteral("网络采集"), this);
-    title->setFont(Theme::fontTitle());
+    auto *title = makeTitle(QStringLiteral("网络采集"), this);
     outer->addWidget(title);
 
     // UX：把“怎么用”压缩成一句话；长说明折叠，避免一进页面就是一堵字墙。
@@ -128,9 +128,8 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
         auto *unavailable = new QLabel(
             QStringLiteral("网络采集服务不可用：读不到本地数据，无法联网获取资料。"), this);
         unavailable->setObjectName(QStringLiteral("acqUnavailable"));
-        unavailable->setProperty("state", QStringLiteral("error"));
         unavailable->setWordWrap(true);
-        unavailable->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
+        setState(unavailable, QStringLiteral("error"));
         outer->addWidget(unavailable);
         outer->addStretch(1);
         return;
@@ -146,15 +145,14 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
 
     buildDiscoverySection(outer);
 
-    auto *legacyTitle = new QLabel(QStringLiteral("手动资料采集（可选：按关键词或网址逐条抓取）"), this);
-    legacyTitle->setObjectName(QStringLiteral("acqLegacyTitle"));
-    legacyTitle->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: 600; margin-top: 8px;"));
+    auto *legacyTitle = makeSectionTitle(
+        QStringLiteral("手动资料采集（可选：按关键词或网址逐条抓取）"), this);
     outer->addWidget(legacyTitle);
 
     auto *controls = new QWidget(this);
-    auto *controlLayout = new QHBoxLayout(controls);
-    controlLayout->setContentsMargins(0, 0, 0, 0);
-    controlLayout->setSpacing(8);
+    // 主题/关键词/条数/搜索/细化/展开 共 6 个控件排一行会横向溢出，
+    // 窄窗口下「搜索」按钮被裁掉。改用可换行布局。
+    auto *controlLayout = new FlowLayout(controls, 0, 8, 8);
 
     m_subjectCombo = new QComboBox(controls);
     m_subjectCombo->setObjectName(QStringLiteral("acqSubjectCombo"));
@@ -202,7 +200,7 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     m_suggestionList = new QListWidget(suggestRow);
     m_suggestionList->setObjectName(QStringLiteral("acqSuggestionList"));
     m_suggestionList->setSelectionMode(QAbstractItemView::NoSelection);
-    m_suggestionList->setWordWrap(true);
+    styleListView(m_suggestionList);
     m_suggestionList->setMaximumHeight(140);
     suggestLayout->addWidget(m_suggestionList);
     m_useSuggestionsButton = new QPushButton(QStringLiteral("用所选词搜索"), suggestRow);
@@ -225,7 +223,7 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     m_expansionList = new QListWidget(expandRow);
     m_expansionList->setObjectName(QStringLiteral("acqExpansionList"));
     m_expansionList->setSelectionMode(QAbstractItemView::NoSelection);
-    m_expansionList->setWordWrap(true);
+    styleListView(m_expansionList);
     m_expansionList->setMaximumHeight(180);
     expandLayout->addWidget(m_expansionList);
     m_collectExpandedButton = new QPushButton(QStringLiteral("抓取所选知识点"), expandRow);
@@ -251,7 +249,7 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     m_resultList = new QListWidget(this);
     m_resultList->setObjectName(QStringLiteral("acqResultList"));
     m_resultList->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_resultList->setWordWrap(true);
+    styleListView(m_resultList);
     outer->addWidget(m_resultList, 1);
 
     auto *actions = new QWidget(this);
@@ -905,7 +903,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
             QStringLiteral("知识发现服务不可用：数据库不可用，无法创建任务或预览知识树。"), m_discSection);
         m_discUnavailable->setObjectName(QStringLiteral("discUnavailable"));
         m_discUnavailable->setWordWrap(true);
-        m_discUnavailable->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
+        setState(m_discUnavailable, QStringLiteral("error"));
         sectionLayout->addWidget(m_discUnavailable);
         outer->addWidget(m_discSection);
         return;
@@ -917,15 +915,11 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
         m_discSection);
     stepsHint->setObjectName(QStringLiteral("discStepsHint"));
     stepsHint->setWordWrap(true);
-    stepsHint->setStyleSheet(
-        QStringLiteral("color: %1; font-weight: 600; padding: 4px 0;").arg(Theme::accent().name()));
     sectionLayout->addWidget(stepsHint);
 
     // ---- 1. 主题配置 ----
     auto *configRow = new QWidget(m_discSection);
-    auto *configLayout = new QHBoxLayout(configRow);
-    configLayout->setContentsMargins(0, 0, 0, 0);
-    configLayout->setSpacing(8);
+    auto *configLayout = new FlowLayout(configRow, 0, 8, 8);
     m_discTopicEdit = new QLineEdit(configRow);
     m_discTopicEdit->setObjectName(QStringLiteral("discTopicEdit"));
     m_discTopicEdit->setPlaceholderText(QStringLiteral("根主题，例如：C++ / 数据结构"));
@@ -933,8 +927,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     configLayout->addWidget(m_discTopicEdit, 1);
     m_discAnalyzeButton = new QPushButton(QStringLiteral("① 分析主题与关键词"), configRow);
     m_discAnalyzeButton->setObjectName(QStringLiteral("discAnalyzeButton"));
-    // 样式由 Theme.cpp 的统一主按钮 QSS 提供（含圆角/内边距/三态），
-    // 不再内联覆盖——旧版内联丢圆角与 hover/pressed/disabled，Windows 下尤为明显。
+    // 样式由 Theme.cpp 的统一主按钮 QSS 提供（含圆角/内边距/三态），不再内联覆盖。
     configLayout->addWidget(m_discAnalyzeButton);
     m_discDepthSpin = new QSpinBox(configRow);
     m_discDepthSpin->setObjectName(QStringLiteral("discDepthSpin"));
@@ -979,6 +972,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     m_discSourceList->setSpacing(4);
     m_discSourceList->setMinimumHeight(80);
     m_discSourceList->setMaximumHeight(116);
+    m_discSourceList->setAlternatingRowColors(true);
     if (m_acquisition)
     {
         const auto infos = m_acquisition->providerRegistry().infos();
@@ -1040,7 +1034,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     keywordLayout->setSpacing(6);
     m_discKeywordList = new QListWidget(keywordGroup);
     m_discKeywordList->setObjectName(QStringLiteral("discKeywordList"));
-    m_discKeywordList->setWordWrap(true);
+    styleListView(m_discKeywordList);
     m_discKeywordList->setMaximumHeight(160);
     keywordLayout->addWidget(m_discKeywordList);
     auto *keywordEditRow = new QWidget(keywordGroup);
@@ -1098,6 +1092,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     m_discTree->setHeaderLabels({QStringLiteral("知识点"), QStringLiteral("状态"),
                                  QStringLiteral("父级")});
     m_discTree->setMaximumHeight(220);
+    styleTreeView(m_discTree);
     treeLayout->addWidget(m_discTree);
     m_discNodeDetailLabel = new QLabel(QStringLiteral("节点详情：未选择"), treeGroup);
     m_discNodeDetailLabel->setObjectName(QStringLiteral("discNodeDetailLabel"));
@@ -1105,9 +1100,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     m_discNodeDetailLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     treeLayout->addWidget(m_discNodeDetailLabel);
     auto *interveneRow = new QWidget(treeGroup);
-    auto *interveneLayout = new QHBoxLayout(interveneRow);
-    interveneLayout->setContentsMargins(0, 0, 0, 0);
-    interveneLayout->setSpacing(6);
+    auto *interveneLayout = new FlowLayout(interveneRow, 0, 6, 6);
     m_discReexpandButton = new QPushButton(QStringLiteral("重新扩展所选"), interveneRow);
     m_discReexpandButton->setObjectName(QStringLiteral("discReexpandButton"));
     interveneLayout->addWidget(m_discReexpandButton);

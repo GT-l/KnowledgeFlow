@@ -6,16 +6,22 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShowEvent>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
+#include "Application/KnowledgeService.h"
+#include "Application/LearningContentService.h"
 #include "Application/LearningService.h"
 #include "Application/PacingService.h"
 #include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
+#include "Domain/Knowledge.h"
 #include "Domain/Subject.h"
 #include "Presentation/Theme.h"
+#include "Presentation/UiKit.h"
+#include "Presentation/widgets/LearningContentPanel.h"
 
 namespace kf
 {
@@ -25,28 +31,47 @@ namespace presentation
 namespace
 {
 
-QString taskLabel(const domain::DailyTask &task)
+QString taskTypeLabel(domain::TaskType type)
 {
-    QString type;
-    switch (task.taskType)
+    switch (type)
     {
-    case domain::TaskType::New:    type = QStringLiteral("新学"); break;
-    case domain::TaskType::Review: type = QStringLiteral("复习"); break;
-    case domain::TaskType::Quiz:   type = QStringLiteral("测试"); break;
+    case domain::TaskType::New:    return QStringLiteral("新学");
+    case domain::TaskType::Review: return QStringLiteral("复习");
+    case domain::TaskType::Quiz:   return QStringLiteral("测试");
     }
-    QString status;
-    switch (task.status)
+    return QStringLiteral("学习");
+}
+
+QString taskStatusLabel(domain::TaskStatus status)
+{
+    switch (status)
     {
-    case domain::TaskStatus::Pending:    status = QStringLiteral("待开始"); break;
-    case domain::TaskStatus::InProgress: status = QStringLiteral("进行中"); break;
-    case domain::TaskStatus::Completed:  status = QStringLiteral("已完成"); break;
-    case domain::TaskStatus::Skipped:    status = QStringLiteral("已跳过"); break;
+    case domain::TaskStatus::Pending:    return QStringLiteral("待开始");
+    case domain::TaskStatus::InProgress: return QStringLiteral("进行中");
+    case domain::TaskStatus::Completed:  return QStringLiteral("已完成");
+    case domain::TaskStatus::Skipped:    return QStringLiteral("已跳过");
     }
-    return QStringLiteral("%1 · %2 · 知识点 #%3 · 预计 %4 分钟 · %5")
-        .arg(task.date.toString(QStringLiteral("MM-dd")), type)
-        .arg(task.knowledgeId)
-        .arg(task.estimatedMinutes)
-        .arg(status);
+    return QString();
+}
+
+/// 任务条目：标题 + 预计时间（副信息带类型与状态）。
+QWidget *makeTaskItemWidget(const QString &title, const QString &meta, QWidget *parent)
+{
+    auto *widget = new QWidget(parent);
+    widget->setObjectName(QStringLiteral("taskItemWidget"));
+    widget->setAttribute(Qt::WA_TranslucentBackground);
+    auto *lay = new QVBoxLayout(widget);
+    lay->setContentsMargins(12, 8, 12, 8);
+    lay->setSpacing(2);
+
+    auto *titleLabel = new QLabel(title, widget);
+    titleLabel->setObjectName(QStringLiteral("taskItemTitle"));
+    titleLabel->setWordWrap(true);
+    auto *metaLabel = new QLabel(meta, widget);
+    metaLabel->setObjectName(QStringLiteral("taskItemMeta"));
+    lay->addWidget(titleLabel);
+    lay->addWidget(metaLabel);
+    return widget;
 }
 
 } // namespace
@@ -55,109 +80,152 @@ TodayPage::TodayPage(application::SubjectService *subjects,
                      application::StudyPlanService *plans,
                      application::LearningService *learning,
                      application::PacingService *pacing,
+                     application::KnowledgeService *knowledge,
+                     application::LearningContentService *content,
                      QWidget *parent)
     : QWidget(parent)
     , m_subjects(subjects)
     , m_plans(plans)
     , m_learning(learning)
     , m_pacing(pacing)
+    , m_knowledge(knowledge)
+    , m_content(content)
 {
     setObjectName(QStringLiteral("todayPage"));
-    auto *outer = new QVBoxLayout(this);
-    outer->setContentsMargins(24, 20, 24, 20);
-    outer->setSpacing(12);
+    auto *pageOuter = new QVBoxLayout(this);
+    pageOuter->setContentsMargins(0, 0, 0, 0);
+    pageOuter->setSpacing(0);
+    // 内容放进滚动区：小窗口下任务列表、学习内容与操作按钮不会被压扁重叠。
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("todayScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    pageOuter->addWidget(scroll);
+    auto *pageContent = new QWidget(scroll);
+    pageContent->setObjectName(QStringLiteral("todayContent"));
+    scroll->setWidget(pageContent);
 
-    auto *title = new QLabel(QStringLiteral("今日任务"), this);
-    title->setFont(Theme::fontTitle());
-    outer->addWidget(title);
+    auto *outer = new QVBoxLayout(pageContent);
+    outer->setContentsMargins(Theme::pageMargins());
+    outer->setSpacing(10);
 
-    auto *hint = new QLabel(
-        QStringLiteral("只显示今天的任务；开始学习会创建学习记录，完成时写入实际耗时，"
-                       "放弃会删除未完成的记录并把任务退回待开始。"),
-        this);
-    hint->setFont(Theme::fontSecondary());
-    hint->setWordWrap(true);
-    outer->addWidget(hint);
+    outer->addWidget(makeTitle(QStringLiteral("今日任务"), pageContent));
+    outer->addWidget(makeSubtitle(
+        QStringLiteral("任务以「标题 + 预计时间」列出；选中任务后，下方给出要学的「标题 / 内容 / 示例」。"),
+        pageContent));
 
     if (!m_subjects || !m_plans || !m_learning)
     {
         auto *unavailable = new QLabel(
-            QStringLiteral("学习服务不可用：读不到本地数据，无法查看或完成今日任务。"), this);
+            QStringLiteral("学习服务不可用：读不到本地数据，无法查看或完成今日任务。"), pageContent);
         unavailable->setObjectName(QStringLiteral("todayUnavailable"));
-        unavailable->setProperty("state", QStringLiteral("error"));
         unavailable->setWordWrap(true);
-        unavailable->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::error().name()));
+        setState(unavailable, QStringLiteral("error"));
         outer->addWidget(unavailable);
         outer->addStretch(1);
         return;
     }
 
-    auto *controls = new QWidget(this);
-    auto *controlLayout = new QHBoxLayout(controls);
-    controlLayout->setContentsMargins(0, 0, 0, 0);
-    controlLayout->setSpacing(8);
+    // ---- 主题 / 计划选择 ----
+    auto *controls = new QWidget(pageContent);
+    auto *controlLayout = new FlowLayout(controls, 0, 8, 8);
 
     m_subjectCombo = new QComboBox(controls);
     m_subjectCombo->setObjectName(QStringLiteral("todaySubjectCombo"));
+    m_subjectCombo->setMinimumWidth(150);
     controlLayout->addWidget(m_subjectCombo);
 
     m_planCombo = new QComboBox(controls);
     m_planCombo->setObjectName(QStringLiteral("todayPlanCombo"));
+    m_planCombo->setMinimumWidth(230);
     controlLayout->addWidget(m_planCombo);
 
-    m_minutesSpin = new QSpinBox(controls);
-    m_minutesSpin->setObjectName(QStringLiteral("todayMinutesSpin"));
-    m_minutesSpin->setRange(1, 480);
-    m_minutesSpin->setValue(20);
-    m_minutesSpin->setSuffix(QStringLiteral(" 分钟"));
-    controlLayout->addWidget(m_minutesSpin);
-
-    m_startButton = new QPushButton(QStringLiteral("开始学习"), controls);
-    m_startButton->setObjectName(QStringLiteral("todayStartButton"));
-    controlLayout->addWidget(m_startButton);
-
-    m_completeButton = new QPushButton(QStringLiteral("完成"), controls);
-    m_completeButton->setObjectName(QStringLiteral("todayCompleteButton"));
-    controlLayout->addWidget(m_completeButton);
-
-    m_abandonButton = new QPushButton(QStringLiteral("放弃"), controls);
-    m_abandonButton->setObjectName(QStringLiteral("todayAbandonButton"));
-    controlLayout->addWidget(m_abandonButton);
-
-    controlLayout->addStretch(1);
     outer->addWidget(controls);
 
-    m_summaryLabel = new QLabel(this);
+    m_summaryLabel = new QLabel(pageContent);
     m_summaryLabel->setObjectName(QStringLiteral("todaySummary"));
-    m_summaryLabel->setFont(Theme::fontSecondary());
+    m_summaryLabel->setWordWrap(true);
     outer->addWidget(m_summaryLabel);
 
-    m_pacingBanner = new QLabel(this);
+    // ---- 今日任务列表：标题 + 预计时间 ----
+    m_taskList = new QListWidget(pageContent);
+    m_taskList->setObjectName(QStringLiteral("todayTaskList"));
+    styleListView(m_taskList);
+    m_taskList->setMinimumHeight(92);
+    m_taskList->setMaximumHeight(196);
+    outer->addWidget(m_taskList);
+
+    // ---- 当前学习内容：标题 / 内容 / 示例 ----
+    m_contentPanel = new LearningContentPanel(pageContent);
+    m_contentPanel->setMinimumHeight(260);
+    outer->addWidget(m_contentPanel, 1);
+
+    // ---- 学习状态评估（有评估才显示，样本不足时只给一行提示） ----
+    m_pacingBanner = new QLabel(pageContent);
     m_pacingBanner->setObjectName(QStringLiteral("todayPacingBanner"));
-    m_pacingBanner->setFont(Theme::fontSecondary());
     m_pacingBanner->setWordWrap(true);
     m_pacingBanner->setVisible(false);
     outer->addWidget(m_pacingBanner);
 
-    m_pacingApply = new QPushButton(this);
+    m_pacingApply = new QPushButton(pageContent);
     m_pacingApply->setObjectName(QStringLiteral("todayPacingApply"));
+    m_pacingApply->setCursor(Qt::PointingHandCursor);
     m_pacingApply->setVisible(false);
-    outer->addWidget(m_pacingApply);
+    outer->addWidget(m_pacingApply, 0, Qt::AlignLeft);
 
-    m_noteLabel = new QLabel(this);
+    // ---- 学习动作：已学分钟数 / 开始 / 完成 / 放弃 ----
+    auto *actionRow = new QWidget(pageContent);
+    auto *actionLayout = new FlowLayout(actionRow, 0, 8, 8);
+
+    m_minutesSpin = new QSpinBox(actionRow);
+    m_minutesSpin->setObjectName(QStringLiteral("todayMinutesSpin"));
+    m_minutesSpin->setRange(1, 480);
+    m_minutesSpin->setValue(20);
+    m_minutesSpin->setSuffix(QStringLiteral(" 分钟"));
+    m_minutesSpin->setToolTip(QStringLiteral("实际学习时长：完成任务时写入学习记录"));
+    actionLayout->addWidget(m_minutesSpin);
+
+    m_startButton = new QPushButton(QStringLiteral("开始学习"), actionRow);
+    m_startButton->setObjectName(QStringLiteral("todayStartButton"));
+    m_startButton->setCursor(Qt::PointingHandCursor);
+    actionLayout->addWidget(m_startButton);
+
+    m_completeButton = new QPushButton(QStringLiteral("完成"), actionRow);
+    m_completeButton->setObjectName(QStringLiteral("todayCompleteButton"));
+    m_completeButton->setCursor(Qt::PointingHandCursor);
+    actionLayout->addWidget(m_completeButton);
+
+    m_abandonButton = new QPushButton(QStringLiteral("放弃"), actionRow);
+    m_abandonButton->setObjectName(QStringLiteral("todayAbandonButton"));
+    m_abandonButton->setCursor(Qt::PointingHandCursor);
+    actionLayout->addWidget(m_abandonButton);
+
+    outer->addWidget(actionRow);
+
+    m_noteLabel = new QLabel(pageContent);
     m_noteLabel->setObjectName(QStringLiteral("todayNote"));
-    m_noteLabel->setFont(Theme::fontSecondary());
     m_noteLabel->setWordWrap(true);
     outer->addWidget(m_noteLabel);
-
-    m_taskList = new QListWidget(this);
-    m_taskList->setObjectName(QStringLiteral("todayTaskList"));
-    outer->addWidget(m_taskList, 1);
 
     connect(m_subjectCombo, &QComboBox::currentIndexChanged, this,
             [this](int) { reloadPlans(); });
     connect(m_planCombo, &QComboBox::currentIndexChanged, this,
             [this](int) { reloadTasks(); });
+    connect(m_taskList, &QListWidget::currentItemChanged, this,
+            [this](QListWidgetItem *current, QListWidgetItem *) {
+                if (!current)
+                {
+                    m_currentTaskId = 0;
+                    m_contentPanel->showEmpty(QStringLiteral("选择一个任务后，这里会显示要学的内容（标题 / 内容 / 示例）。"));
+                    updateTaskActions();
+                    return;
+                }
+                m_currentTaskId = current->data(Qt::UserRole).toLongLong();
+                showContentForTask(m_currentTaskId);
+                updateTaskActions();
+            });
     connect(m_startButton, &QPushButton::clicked, this, &TodayPage::startSelectedTask);
     connect(m_completeButton, &QPushButton::clicked, this, &TodayPage::completeSelectedTask);
     connect(m_abandonButton, &QPushButton::clicked, this, &TodayPage::abandonSelectedTask);
@@ -194,7 +262,22 @@ void TodayPage::focusPlan(qint64 subjectId, qint64 planId)
         m_planCombo->setCurrentIndex(pIdx);
 
     reloadTasks();
+    if (m_taskList && m_taskList->count() > 0)
+        m_taskList->setCurrentRow(0);
+    updateTaskActions();
     setNote(QStringLiteral("已载入所选计划的今日任务：选中一条后点「开始学习」即可记录。"), false);
+}
+
+void TodayPage::focusToday()
+{
+    reloadSubjects();
+    if (m_taskList && m_taskList->count() > 0)
+    {
+        m_taskList->setCurrentRow(0);
+        showContentForTask(selectedTaskId());
+    }
+    updateTaskActions();
+    raise();
 }
 
 qint64 TodayPage::selectedSubjectId() const
@@ -216,6 +299,16 @@ qint64 TodayPage::selectedTaskId() const
     if (!m_taskList || m_taskList->currentItem() == nullptr)
         return 0;
     return m_taskList->currentItem()->data(Qt::UserRole).toLongLong();
+}
+
+const domain::DailyTask *TodayPage::findTask(qint64 taskId) const
+{
+    for (const domain::DailyTask &task : m_tasks)
+    {
+        if (task.id == taskId)
+            return &task;
+    }
+    return nullptr;
 }
 
 void TodayPage::reloadSubjects()
@@ -289,13 +382,20 @@ void TodayPage::reloadTasks()
 {
     if (!m_taskList || !m_plans)
         return;
+    m_taskList->blockSignals(true);
     m_taskList->clear();
+    m_tasks.clear();
 
+    const qint64 keepTaskId = m_currentTaskId;
     const qint64 planId = selectedPlanId();
     if (planId <= 0)
     {
-        m_summaryLabel->setText(QStringLiteral("没有进行中的学习计划。"));
-        setNote(QStringLiteral("先在「学习计划」页生成一个进行中的计划。"), false);
+        m_taskList->blockSignals(false);
+        m_summaryLabel->setText(QStringLiteral("今天还没有可执行的计划。"));
+        setNote(QStringLiteral("先到「学习计划」页生成一个进行中的计划，再回来开始今天的学习。"), false);
+        m_contentPanel->showEmpty(QStringLiteral(
+            "还没有学习计划：先到「学习计划」页生成计划，今日任务与学习内容会出现在这里。"));
+        updateTaskActions();
         reloadPacing();
         return;
     }
@@ -304,21 +404,54 @@ void TodayPage::reloadTasks()
     const domain::AppError err = m_plans->listTodayTasks(planId, &tasks);
     if (!err.isOk())
     {
+        m_taskList->blockSignals(false);
         setNote(QStringLiteral("读取今日任务失败：%1").arg(err.userMessage()), true);
+        m_contentPanel->showEmpty(QStringLiteral("读取今日任务失败，暂时无法显示学习内容。"));
+        updateTaskActions();
         reloadPacing();
         return;
     }
+    m_tasks = tasks;
 
     int completed = 0;
     int minutes = 0;
-    for (const domain::DailyTask &task : tasks)
+    int selectRow = -1;
+    for (int i = 0; i < tasks.size(); ++i)
     {
-        auto *item = new QListWidgetItem(taskLabel(task), m_taskList);
+        const domain::DailyTask &task = tasks.at(i);
+        QString title;
+        if (m_content)
+        {
+            if (!m_content->titleFor(task.knowledgeId, &title).isOk() || title.trimmed().isEmpty())
+                title.clear();
+        }
+        if (title.trimmed().isEmpty() && m_knowledge)
+        {
+            domain::KnowledgeNode node;
+            if (m_knowledge->find(task.knowledgeId, &node).isOk() && !node.name.trimmed().isEmpty())
+                title = node.name.trimmed();
+        }
+        if (title.trimmed().isEmpty())
+            title = QStringLiteral("知识点 #%1").arg(task.knowledgeId);
+
+        const QString meta = QStringLiteral("%1 · 预计 %2 分钟 · %3")
+                                 .arg(taskTypeLabel(task.taskType))
+                                 .arg(task.estimatedMinutes)
+                                 .arg(taskStatusLabel(task.status));
+
+        auto *item = new QListWidgetItem(m_taskList);
         item->setData(Qt::UserRole, task.id);
         item->setData(Qt::UserRole + 1, static_cast<int>(task.status));
+        item->setData(Qt::UserRole + 2, title);
+        auto *widget = makeTaskItemWidget(title, meta, m_taskList);
+        item->setSizeHint(widget->sizeHint());
+        m_taskList->setItemWidget(item, widget);
+
         minutes += task.estimatedMinutes;
         if (task.status == domain::TaskStatus::Completed)
             ++completed;
+        if (task.id == keepTaskId)
+            selectRow = i;
     }
 
     m_summaryLabel->setText(
@@ -328,10 +461,80 @@ void TodayPage::reloadTasks()
                   .arg(tasks.size())
                   .arg(completed)
                   .arg(minutes));
-    if (!tasks.isEmpty() && m_taskList->currentRow() < 0)
-        m_taskList->setCurrentRow(0);
+
+    m_taskList->blockSignals(false);
+    // 列表高度随任务条数收缩：1 个任务时不再留一大块空白；超过 3 条内部滚动。
+    m_taskList->setVisible(!tasks.isEmpty());
+    if (!tasks.isEmpty())
+        m_taskList->setFixedHeight(qBound(70, tasks.size() * 58 + 12, 190));
+    if (tasks.isEmpty())
+    {
+        m_currentTaskId = 0;
+        m_contentPanel->showEmpty(QStringLiteral(
+            "今天没有安排学习任务。可以到「学习计划」页调整计划，或先到首页生成知识体系。"));
+        updateTaskActions();
+    }
+    else
+    {
+        if (selectRow < 0)
+            selectRow = 0;
+        m_taskList->setCurrentRow(selectRow);
+        const qint64 currentId = selectedTaskId();
+        m_currentTaskId = currentId;
+        showContentForTask(currentId);
+        updateTaskActions();
+    }
 
     reloadPacing();
+}
+
+void TodayPage::showContentForTask(qint64 taskId)
+{
+    if (!m_contentPanel)
+        return;
+    const domain::DailyTask *task = findTask(taskId);
+    if (!task)
+    {
+        m_contentPanel->showEmpty(QStringLiteral("选择一个任务后，这里会显示要学的内容（标题 / 内容 / 示例）。"));
+        return;
+    }
+
+    domain::LearningContent content;
+    bool loaded = false;
+    if (m_content)
+    {
+        loaded = m_content->forKnowledge(task->knowledgeId, &content).isOk();
+    }
+    if (!loaded && m_knowledge)
+    {
+        domain::KnowledgeNode node;
+        if (m_knowledge->find(task->knowledgeId, &node).isOk())
+        {
+            content = application::LearningContentService::compose(node, QString(), {}, {});
+            loaded = !content.title.trimmed().isEmpty();
+        }
+    }
+    if (!loaded)
+    {
+        m_contentPanel->showEmpty(
+            QStringLiteral("这个任务还没有可显示的学习内容（未连接知识服务，或知识点已不存在）。"));
+        return;
+    }
+    m_contentPanel->setContent(content);
+}
+
+void TodayPage::updateTaskActions()
+{
+    const domain::DailyTask *task = findTask(selectedTaskId());
+    const bool hasTask = task != nullptr;
+    const bool isPending = hasTask && task->status == domain::TaskStatus::Pending;
+    const bool isCompleted = hasTask && task->status == domain::TaskStatus::Completed;
+    if (m_startButton)
+        m_startButton->setEnabled(isPending);
+    if (m_completeButton)
+        m_completeButton->setEnabled(hasTask && !isCompleted);
+    if (m_abandonButton)
+        m_abandonButton->setEnabled(hasTask && !isCompleted);
 }
 
 void TodayPage::reloadPacing()
@@ -367,12 +570,21 @@ void TodayPage::reloadPacing()
                      .arg(QString::number(assessment.confidence, 'f', 2))
                      .arg(assessment.lowConfidence ? QStringLiteral("，仅供参考")
                                                    : QString()));
-    lines += assessment.explanation;
-    if (!assessment.adjustment.splitSuggestions.isEmpty())
+    if (assessment.lowConfidence)
     {
-        lines.append(QStringLiteral("有 %1 个知识点反复答错，建议拆成 ≤10 分钟的小段；"
-                                    "是否拆分由你确认，系统不会自动改知识点。")
-                         .arg(assessment.adjustment.splitSuggestions.size()));
+        // 样本不足时不铺开 S1–S7 的原始明细：只告诉用户「继续学，评估会更准」。
+        lines.append(QStringLiteral("样本还少，暂不调整计划；继续完成几天任务后评估会更准确。"));
+    }
+    else
+    {
+        for (int i = 0; i < assessment.explanation.size() && i < 3; ++i)
+            lines.append(assessment.explanation.at(i));
+        if (!assessment.adjustment.splitSuggestions.isEmpty())
+        {
+            lines.append(QStringLiteral("有 %1 个知识点反复答错，建议拆成 ≤10 分钟的小段；"
+                                        "是否拆分由你确认，系统不会自动改知识点。")
+                             .arg(assessment.adjustment.splitSuggestions.size()));
+        }
     }
     m_pacingBanner->setText(lines.join(QStringLiteral("\n")));
     m_pacingBanner->setVisible(true);
@@ -438,8 +650,11 @@ void TodayPage::startSelectedTask()
         setNote(QStringLiteral("开始学习失败：%1").arg(err.userMessage()), true);
         return;
     }
-    setNote(QStringLiteral("已开始（学习记录 #%1）。完成后填写实际耗时。").arg(recordId), false);
+    setNote(QStringLiteral("已开始（学习记录 #%1）。先阅读下方的「标题 / 内容 / 示例」，学完后填写实际耗时并点「完成」。")
+                .arg(recordId),
+            false);
     reloadTasks();
+    showContentForTask(selectedTaskId());
 }
 
 void TodayPage::completeSelectedTask()
@@ -459,6 +674,7 @@ void TodayPage::completeSelectedTask()
     }
     setNote(QStringLiteral("任务已完成，记录 %1 分钟。").arg(m_minutesSpin->value()), false);
     reloadTasks();
+    showContentForTask(selectedTaskId());
 }
 
 void TodayPage::abandonSelectedTask()
@@ -477,6 +693,7 @@ void TodayPage::abandonSelectedTask()
     }
     setNote(QStringLiteral("已放弃：记录已删除，任务回到待开始（已完成任务不可放弃）。"), false);
     reloadTasks();
+    showContentForTask(selectedTaskId());
 }
 
 void TodayPage::setNote(const QString &text, bool isError)

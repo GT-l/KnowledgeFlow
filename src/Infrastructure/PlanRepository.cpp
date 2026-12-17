@@ -133,6 +133,55 @@ AppError PlanRepository::insertPlanRow(const domain::PlanConfig &config, qint64 
     return AppError::ok();
 }
 
+AppError PlanRepository::updatePlanSettings(qint64 planId, const domain::PlanConfig &config)
+{
+    DbTransaction tx(m_db.acquireForCurrentThread());
+    const AppError err = updatePlanSettingsRow(planId, config);
+    if (!err.isOk())
+        return err;
+    if (!tx.commit())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("update study_plan settings commit failed: %1")
+                            .arg(tx.errorText()));
+    }
+    return AppError::ok();
+}
+
+AppError PlanRepository::updatePlanSettingsRow(qint64 planId, const domain::PlanConfig &config)
+{
+    const QList<QDate> dates = config.resolvedDates();
+    if (dates.isEmpty())
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("no valid study dates in config"));
+
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    q.prepare(R"(UPDATE study_plans
+        SET start_date = ?, end_date = ?, daily_minutes = ?, review_ratio = ?,
+            allowed_weekdays = ?, allow_weekend = ?, max_new_per_day = ?
+        WHERE id = ?)");
+    q.addBindValue(dates.first().toString(Qt::ISODate));
+    q.addBindValue(dates.last().toString(Qt::ISODate));
+    q.addBindValue(config.dailyMinutes);
+    q.addBindValue(config.reviewRatio);
+    q.addBindValue(weekdayListToText(config.allowedWeekdays));
+    q.addBindValue(config.allowWeekend ? 1 : 0);
+    q.addBindValue(qMax(0, config.maxNewPerDay));
+    q.addBindValue(planId);
+    if (!q.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("update study_plan settings failed: %1")
+                            .arg(q.lastError().text()));
+    }
+    if (q.numRowsAffected() <= 0)
+    {
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("study_plan %1 not found").arg(planId));
+    }
+    return AppError::ok();
+}
+
 AppError PlanRepository::findPlan(qint64 id, domain::StudyPlan *out)
 {
     QSqlQuery q(m_db.acquireForCurrentThread());
@@ -311,9 +360,11 @@ AppError PlanRepository::addTasks(qint64 planId,
 }
 
 AppError PlanRepository::replaceIncompleteTasks(qint64 planId,
-                                                const QList<domain::DailyTask> &tasks)
+                                                const QList<domain::DailyTask> &tasks,
+                                                const domain::PlanConfig *settings)
 {
     // FIX-05 F-40：删除与写入同一事务，避免「删了就写不回去」。
+    // 顺带在同一事务里更新计划行的用户设置，保证「任务排课」与「计划行设置」一致。
     DbTransaction tx(m_db.acquireForCurrentThread());
     AppError err = deleteIncompleteTaskRows(planId);
     if (!err.isOk())
@@ -321,6 +372,12 @@ AppError PlanRepository::replaceIncompleteTasks(qint64 planId,
     err = insertTaskRows(planId, tasks);
     if (!err.isOk())
         return err;
+    if (settings)
+    {
+        err = updatePlanSettingsRow(planId, *settings);
+        if (!err.isOk())
+            return err;
+    }
     if (!tx.commit())
     {
         return AppError(ErrorCode::DatabaseError,

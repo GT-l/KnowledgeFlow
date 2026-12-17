@@ -15,6 +15,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSize>
 #include <QShowEvent>
 #include <QSpinBox>
 #include <QTreeWidget>
@@ -87,21 +88,40 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     title->setFont(Theme::fontTitle());
     outer->addWidget(title);
 
+    // UX：把“怎么用”压缩成一句话；长说明折叠，避免一进页面就是一堵字墙。
     auto *hint = new QLabel(
-        QStringLiteral("输入简单关键词后：①「细化关键词」取回更详细的候选词，勾选后点「用所选词搜索」；"
-                       "②「展开知识点」按维基条目结构（章节大纲 + 相关条目）列出该关键词下的知识点，"
-                       "勾选后点「抓取所选知识点」生成以该条目为根的知识点树；"
-                       "③ 也可点「搜索」直接用原词搜索。勾选搜索结果后抓取。"
-                       "还可以直接粘贴一个 http/https 网页地址抓取（不依赖维基百科是否可访问）。"
-                       "抓取的页面会复用现有解析管线清洗正文；普通抓取提取术语候选，"
-                       "展开抓取按条目结构生成父子候选知识点。"
-                       "候选只是算法建议，需到「知识体系」页人工确认后才成为正式知识点；"
-                       "只接受 UTF-8 文本页面（非 UTF-8 / 非文本直接失败并给出原因）。"
-                       "细化、展开、搜索与抓取都在主线程同步执行，网络较慢时界面会等待。"),
+        QStringLiteral("推荐流程：① 输入主题 →「分析主题与关键词」；② 勾选关键词和来源；"
+                       "③「开始发现」→ 到「知识体系」确认候选。旧采集工具在页面下方。"),
         this);
-    hint->setFont(Theme::fontSecondary());
+    hint->setObjectName(QStringLiteral("acqShortHint"));
+    hint->setFont(Theme::fontBody());
     hint->setWordWrap(true);
     outer->addWidget(hint);
+
+    auto *detailsToggle = new QPushButton(QStringLiteral("详细说明 ▾"), this);
+    detailsToggle->setObjectName(QStringLiteral("acqDetailsToggle"));
+    detailsToggle->setCheckable(true);
+    detailsToggle->setCursor(Qt::PointingHandCursor);
+    detailsToggle->setMaximumWidth(140);
+    auto *details = new QLabel(
+        QStringLiteral("旧工具：输入关键词后点「细化关键词」取回候选词，勾选后点「用所选词搜索」；"
+                       "或点「展开知识点」按条目结构列出知识点，勾选后点「抓取所选知识点」生成知识点树；"
+                       "也可直接搜索、勾选结果抓取，或粘贴 http/https 网址抓取。"
+                       "抓取结果复用解析管线清洗正文，候选需到「知识体系」页人工确认；"
+                       "只接受 UTF-8 文本页面。搜索/抓取在主线程同步执行，慢网络时界面会等待。"),
+        this);
+    details->setObjectName(QStringLiteral("acqDetailedHint"));
+    details->setFont(Theme::fontSecondary());
+    details->setWordWrap(true);
+    details->hide();
+    connect(detailsToggle, &QPushButton::toggled, this,
+            [details, detailsToggle](bool checked) {
+                details->setVisible(checked);
+                detailsToggle->setText(checked ? QStringLiteral("收起说明 ▴")
+                                               : QStringLiteral("详细说明 ▾"));
+            });
+    outer->addWidget(detailsToggle, 0, Qt::AlignLeft);
+    outer->addWidget(details);
 
     if (!m_acquisition || !m_subjects)
     {
@@ -115,6 +135,14 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
         outer->addStretch(1);
         return;
     }
+
+    // UX：知识发现是用户真正想要的主流程，放在页面最上方；旧采集工具在其下方。
+    buildDiscoverySection(outer);
+
+    auto *legacyTitle = new QLabel(QStringLiteral("旧版资料采集工具（可选，按关键词/网址抓取）"), this);
+    legacyTitle->setObjectName(QStringLiteral("acqLegacyTitle"));
+    legacyTitle->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: 600; margin-top: 8px;"));
+    outer->addWidget(legacyTitle);
 
     auto *controls = new QWidget(this);
     auto *controlLayout = new QHBoxLayout(controls);
@@ -237,8 +265,6 @@ AcquisitionPage::AcquisitionPage(application::AcquisitionService *acquisition,
     m_statusLabel->setWordWrap(true);
     m_statusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     outer->addWidget(m_statusLabel);
-
-    buildDiscoverySection(outer);
 
     connect(m_subjectCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         clearResults();
@@ -878,6 +904,16 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
         return;
     }
 
+    // UX：把三步流程直接写在发现区顶部，用户不必猜下一步点什么。
+    auto *stepsHint = new QLabel(
+        QStringLiteral("① 输入主题并「分析主题与关键词」  →  ② 勾选关键词和来源  →  ③「开始发现」并查看知识树/覆盖度"),
+        m_discSection);
+    stepsHint->setObjectName(QStringLiteral("discStepsHint"));
+    stepsHint->setWordWrap(true);
+    stepsHint->setStyleSheet(
+        QStringLiteral("color: %1; font-weight: 600; padding: 4px 0;").arg(Theme::accent().name()));
+    sectionLayout->addWidget(stepsHint);
+
     // ---- 1. 主题配置 ----
     auto *configRow = new QWidget(m_discSection);
     auto *configLayout = new QHBoxLayout(configRow);
@@ -888,8 +924,11 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     m_discTopicEdit->setPlaceholderText(QStringLiteral("根主题，例如：C++ / 数据结构"));
     m_discTopicEdit->setClearButtonEnabled(true);
     configLayout->addWidget(m_discTopicEdit, 1);
-    m_discAnalyzeButton = new QPushButton(QStringLiteral("分析主题与关键词"), configRow);
+    m_discAnalyzeButton = new QPushButton(QStringLiteral("① 分析主题与关键词"), configRow);
     m_discAnalyzeButton->setObjectName(QStringLiteral("discAnalyzeButton"));
+    m_discAnalyzeButton->setStyleSheet(
+        QStringLiteral("background: %1; color: %2; font-weight: 600; min-height: 34px;")
+            .arg(Theme::accent().name(), Theme::card().name()));
     configLayout->addWidget(m_discAnalyzeButton);
     m_discDepthSpin = new QSpinBox(configRow);
     m_discDepthSpin->setObjectName(QStringLiteral("discDepthSpin"));
@@ -925,9 +964,15 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     sourceLayout->addWidget(sourceHint);
     m_discSourceList = new QListWidget(sourceRow);
     m_discSourceList->setObjectName(QStringLiteral("discSourceList"));
+    // UX：显式给每个来源一行可点击区域（旧版 LeftToRight + 64px 高度让勾选框挤在一起，
+    // 用户反馈「选项选不中」）。统一用可换行的网格 + 固定行高，点击整行即可切换勾选。
     m_discSourceList->setFlow(QListView::LeftToRight);
     m_discSourceList->setWrapping(true);
-    m_discSourceList->setMaximumHeight(64);
+    m_discSourceList->setResizeMode(QListView::Adjust);
+    m_discSourceList->setGridSize(QSize(210, 36));
+    m_discSourceList->setSpacing(4);
+    m_discSourceList->setMinimumHeight(80);
+    m_discSourceList->setMaximumHeight(116);
     if (m_acquisition)
     {
         const auto infos = m_acquisition->providerRegistry().infos();
@@ -939,7 +984,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
             auto *item = new QListWidgetItem(info.displayName.isEmpty() ? info.id : info.displayName,
                                              m_discSourceList);
             item->setData(Qt::UserRole, info.id);
-            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
             item->setCheckState(supportsKeyword ? Qt::Checked : Qt::Unchecked);
         }
     }
@@ -947,7 +992,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     {
         auto *item = new QListWidgetItem(QStringLiteral("离线（仅本地/已采集内容）"), m_discSourceList);
         item->setData(Qt::UserRole, QStringLiteral("offline"));
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
         item->setCheckState(Qt::Unchecked);
     }
     sourceLayout->addWidget(m_discSourceList, 1);
@@ -957,8 +1002,11 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     auto *controlLayout = new QHBoxLayout(controlRow);
     controlLayout->setContentsMargins(0, 0, 0, 0);
     controlLayout->setSpacing(8);
-    m_discStartButton = new QPushButton(QStringLiteral("开始发现"), controlRow);
+    m_discStartButton = new QPushButton(QStringLiteral("③ 开始发现"), controlRow);
     m_discStartButton->setObjectName(QStringLiteral("discStartButton"));
+    m_discStartButton->setStyleSheet(
+        QStringLiteral("background: %1; color: %2; font-weight: 600; min-height: 34px;")
+            .arg(Theme::accent().name(), Theme::card().name()));
     controlLayout->addWidget(m_discStartButton);
     m_discPauseButton = new QPushButton(QStringLiteral("暂停"), controlRow);
     m_discPauseButton->setObjectName(QStringLiteral("discPauseButton"));
@@ -1180,7 +1228,7 @@ bool AcquisitionPage::analyzeDiscoveryTopic(const QString &topic)
         if (kw.keyword.trimmed().isEmpty())
             continue;
         auto *item = new QListWidgetItem(kw.keyword, m_discKeywordList);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsEditable
+        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable | Qt::ItemIsEditable
                        | Qt::ItemIsSelectable);
         item->setCheckState(kw.priority >= 0.5 ? Qt::Checked : Qt::Unchecked);
         item->setData(Qt::UserRole, kw.dimension);
@@ -1319,17 +1367,42 @@ bool AcquisitionPage::startDiscovery(const QString &topic)
         setDiscoveryStatus(QStringLiteral("已有发现任务在运行，请等待完成或取消。"), true);
         return false;
     }
-    const qint64 subjectId = selectedSubjectId();
-    if (subjectId <= 0)
-    {
-        setDiscoveryStatus(QStringLiteral("启动发现失败：请先选择学习主题。"), true);
-        return false;
-    }
     const QString rootTopic = topic.trimmed();
     if (rootTopic.isEmpty())
     {
         setDiscoveryStatus(QStringLiteral("启动发现失败：请先输入根主题。"), true);
         return false;
+    }
+    qint64 subjectId = selectedSubjectId();
+    if (subjectId <= 0)
+    {
+        // UX：用户只想“输入主题→拿到知识”，不该被“先去创建主题”卡住。
+        // 没有可选主题时，用根主题自动建一个普通学习主题并选中；失败照实报错。
+        if (!m_subjects)
+        {
+            setDiscoveryStatus(QStringLiteral("启动发现失败：主题服务不可用，无法自动创建主题。"), true);
+            return false;
+        }
+        qint64 newId = 0;
+        const domain::AppError createErr = m_subjects->create(
+            rootTopic, rootTopic, QStringLiteral("由知识发现自动创建"), &newId);
+        if (!createErr.isOk() || newId <= 0)
+        {
+            setDiscoveryStatus(QStringLiteral("启动发现失败：自动创建主题失败：%1")
+                                   .arg(createErr.isOk() ? QStringLiteral("未获得主题 id")
+                                                         : createErr.userMessage()),
+                               true);
+            return false;
+        }
+        reloadSubjects();
+        if (m_subjectCombo)
+        {
+            const int idx = m_subjectCombo->findData(newId);
+            if (idx >= 0)
+                m_subjectCombo->setCurrentIndex(idx);
+        }
+        subjectId = newId;
+        setDiscoveryStatus(QStringLiteral("已为「%1」自动创建学习主题，正在开始发现。").arg(rootTopic));
     }
     infra::SubjectRepository subjects(*m_database);
     domain::Subject subject;

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.0.5 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.0.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -356,7 +356,9 @@ target_link_libraries(kf_presentation PUBLIC kf_core Qt6::Widgets)
 # ---------------------------------------------------------------
 # knowledgeflow：可执行
 # ---------------------------------------------------------------
-add_executable(knowledgeflow MACOSX_BUNDLE
+# WIN32：Windows 使用 GUI 子系统，避免双击便携包时额外弹出黑色控制台（用户反馈的「启动窗」）。
+# MACOSX_BUNDLE：macOS 打包为 .app；两者可同时使用，不影响 macOS/Windows 之外的平台。
+add_executable(knowledgeflow WIN32 MACOSX_BUNDLE
     src/Presentation/main.cpp
 )
 target_link_libraries(knowledgeflow PRIVATE kf_presentation Qt6::Widgets)

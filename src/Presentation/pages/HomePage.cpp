@@ -4,6 +4,7 @@
 #include "../Theme.h"
 
 #include <QDateTime>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -26,6 +27,41 @@ HomePage::HomePage(application::SubjectService *subjectService, QWidget *parent)
     m_greeting->setObjectName(QStringLiteral("pageTitle"));
     m_greeting->setFont(Theme::fontTitle());
     rootLay->addWidget(m_greeting);
+
+    // ---- 快速上手：常驻卡片，解决「页面复杂、找不到重点和用法」 ----
+    auto *guide = new QFrame(this);
+    guide->setObjectName(QStringLiteral("quickStartCard"));
+    guide->setFrameShape(QFrame::StyledPanel);
+    auto *guideLay = new QVBoxLayout(guide);
+    guideLay->setContentsMargins(18, 14, 18, 14);
+    guideLay->setSpacing(6);
+
+    auto *guideTitle = new QLabel(QStringLiteral("从这里开始 · 3 步拿到你要的知识"), guide);
+    guideTitle->setObjectName(QStringLiteral("quickStartTitle"));
+    guideTitle->setStyleSheet(QStringLiteral("font-size: 16px; font-weight: 600;"));
+    guideLay->addWidget(guideTitle);
+
+    const char *steps[] = {
+        "1  若尚未创建主题，点下方「创建主题」；已有主题可跳过。",
+        "2  打开「网络采集」，在页面最上方输入想了解的主题 →「分析主题与关键词」→「开始发现」。",
+        "3  发现结束后，到「知识体系」确认候选知识点，再到「今日任务」开始学习。"
+    };
+    for (const char *step : steps)
+    {
+        auto *label = new QLabel(QString::fromUtf8(step), guide);
+        label->setObjectName(QStringLiteral("quickStartStep"));
+        label->setWordWrap(true);
+        label->setFont(Theme::fontBody());
+        guideLay->addWidget(label);
+    }
+
+    auto *openButton = new QPushButton(QStringLiteral("打开「网络采集」开始发现 →"), guide);
+    openButton->setObjectName(QStringLiteral("homeOpenDiscoveryButton"));
+    openButton->setCursor(Qt::PointingHandCursor);
+    openButton->setMaximumWidth(280);
+    connect(openButton, &QPushButton::clicked, this, &HomePage::requestOpenDiscovery);
+    guideLay->addWidget(openButton, 0, Qt::AlignLeft);
+    rootLay->addWidget(guide);
 
     m_contentLay = new QVBoxLayout();
     m_contentLay->setSpacing(Theme::spacingUnit());
@@ -60,7 +96,12 @@ void HomePage::rebuild()
     if (now.hour() < 12)      dayPart = QStringLiteral("早上好");
     else if (now.hour() < 18) dayPart = QStringLiteral("下午好");
     else                      dayPart = QStringLiteral("晚上好");
-    m_greeting->setText(QStringLiteral("%1，继续保持学习节奏").arg(dayPart));
+    m_greeting->setText(QStringLiteral("%1，想知道什么？先从一个主题开始").arg(dayPart));
+
+    auto *subjectsTitle = new QLabel(QStringLiteral("我的学习主题"), this);
+    subjectsTitle->setObjectName(QStringLiteral("subjectsSectionTitle"));
+    subjectsTitle->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: 600;"));
+    m_contentLay->addWidget(subjectsTitle);
 
     // ---- 主题概览（真实数据；无服务/读取失败 → 错误态，而不是空状态） ----
     if (!m_service)
@@ -84,8 +125,7 @@ void HomePage::rebuild()
         m_emptyLabel->setObjectName(QStringLiteral("pageSubtitle"));
         m_emptyLabel->setWordWrap(true);
         m_emptyLabel->setText(QStringLiteral(
-            "还没有学习主题。创建第一个主题后，KnowledgeFlow 会帮你采集资料、"
-            "整理知识体系并生成每日学习计划。"));
+            "还没有学习主题。创建后即可按上面的 3 步发现知识点、整理知识体系并生成学习计划。"));
         m_emptyLabel->setProperty("state", QStringLiteral("empty"));
         m_contentLay->addWidget(m_emptyLabel);
 

@@ -24,6 +24,7 @@ namespace presentation
  * @brief 首页（UI_UX_SPEC §4.1）。
  *
  * A03/A04 状态：无主题 → 空状态 + "创建学习主题"入口；有主题 → 真实主题概览。
+ * UX 修订：顶部常驻「3 步开始」卡片，直接告诉用户下一步点哪里（用户反馈找不到重点和用法）。
  * 规范红线：不显示任何虚假统计（今日任务数、连续天数、掌握率等均无真实数据来源，
  * 对应批次完成后才出现）。
  */
@@ -39,6 +40,8 @@ public:
 
 signals:
     void requestCreateSubject();
+    /// UX：快速上手的第 2 步按钮，由 MainWindow 接回「网络采集」页。
+    void requestOpenDiscovery();
     /// FIX-04 F-27：读取失败时的「重试」入口（由 MainWindow 接回 refresh）。
     void requestRetry();
 

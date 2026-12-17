@@ -174,6 +174,9 @@ void MainWindow::buildPages()
             m_subjectsPage->openCreateDialog();
     });
     connect(m_homePage, &HomePage::requestRetry, this, &MainWindow::onRetryClicked);
+    // UX：首页「打开网络采集」直接跳到知识发现所在的页面。
+    connect(m_homePage, &HomePage::requestOpenDiscovery, this,
+            [this] { navigateTo(PageAcquisition); });
 
     m_subjectsPage = new SubjectsPage(live.subjects, m_stack);
     connect(m_subjectsPage, &SubjectsPage::dataChanged, this, [this] {

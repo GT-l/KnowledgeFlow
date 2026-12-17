@@ -43,17 +43,17 @@
 
 ## 4. CI 与 GitHub Release
 
-- commit：待回填
+- commit：`503eaad`（tag `v0.0.6` 指向 `503eaad`）
 - tag：`v0.0.6`
-- tag run：待回填（三车道 macOS arm64 / macOS Intel x64 / Windows x64 + release job 全部 success 后回填）
-- main run：待回填（三车道 success、release skipped）
-- [Release v0.0.6](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.6) 资产待回填：
+- tag run：`49941807761`（2026-12-17T00:29:41Z ~ 00:40:02Z）三车道 + release job 全部 **success**（macOS arm64 00:29:45Z ~ 00:37:11Z；Windows x64 00:29:44Z ~ 00:38:19Z；macOS Intel x64 00:29:44Z ~ 00:39:39Z；release 00:39:45Z ~ 00:40:01Z）
+- main run：`49940003768`（head `503eaad`，2026-12-17T00:18:13Z ~ 00:28:14Z）三车道 success、release skipped（macOS arm64 00:18:17Z ~ 00:25:39Z；macOS Intel x64 00:18:17Z ~ 00:26:24Z；Windows x64 00:18:16Z ~ 00:28:13Z）
+- [Release v0.0.6](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.6)（2026-12-17T00:39:59Z 发布）资产：
 
 | 资产 | 字节数 |
 | --- | ---: |
-| `KnowledgeFlow-0.0.6-macOS-arm64.dmg` | 待回填 |
-| `KnowledgeFlow-0.0.6-macOS-x64.dmg` | 待回填 |
-| `KnowledgeFlow-0.0.6-Windows-x64.zip` | 待回填 |
+| `KnowledgeFlow-0.0.6-macOS-arm64.dmg` | 29,025,478 |
+| `KnowledgeFlow-0.0.6-macOS-x64.dmg` | 28,977,119 |
+| `KnowledgeFlow-0.0.6-Windows-x64.zip` | 40,324,906 |
 
 ## 5. 已知限制
 

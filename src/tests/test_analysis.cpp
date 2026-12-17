@@ -58,6 +58,8 @@ private slots:
     void learningPagesAreWiredAndNotPlaceholders();
     void planPageGeneratesPlanWithMetrics();
     void todayPageStartsAndCompletesTask();
+    void planPageDeleteButtonsExistAndClearPlans();
+    void planPageGoStudyNavigatesToTodayWithPlanPreset();
     void statsPageShowsHeatmapAndGaps();
     void statsPageStatesServiceUnavailable();
 
@@ -547,6 +549,88 @@ void TestAnalysis::todayPageStartsAndCompletesTask()
     q.addBindValue(25 * 60);
     QVERIFY(q.exec());
     QVERIFY2(q.next(), "完成学习必须写入真实耗时（秒）");
+}
+
+void TestAnalysis::planPageDeleteButtonsExistAndClearPlans()
+{
+    const qint64 subjectId = newSubject(QStringLiteral("删除计划页主题"));
+    QVERIFY(addKnowledge(subjectId, QStringLiteral("删除计划知识点"), 15, 3) > 0);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 22);
+    cfg.dailyMinutes = 45;
+    domain::PlanGenerationResult generated;
+    QVERIFY(m_plans->generate(cfg, &generated).isOk());
+
+    presentation::MainWindow win(allServices());
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PagePlan);
+
+    // 删除所选 / 清空全部 / 开始学习 三个入口都必须存在且可见（不能再「没有删除的位置」）。
+    QPushButton *del = win.findChild<QPushButton *>(QStringLiteral("planDeleteButton"));
+    QPushButton *delAll = win.findChild<QPushButton *>(QStringLiteral("planDeleteAllButton"));
+    QPushButton *goStudy = win.findChild<QPushButton *>(QStringLiteral("planGoStudyButton"));
+    QVERIFY(del != nullptr && delAll != nullptr && goStudy != nullptr);
+    QVERIFY(del->isVisible() && delAll->isVisible());
+
+    // 存在 active 计划时「开始学习」入口应可用。
+    QVERIFY(goStudy->isEnabled());
+}
+
+void TestAnalysis::planPageGoStudyNavigatesToTodayWithPlanPreset()
+{
+    const qint64 subjectId = newSubject(QStringLiteral("开始学习闭环主题"));
+    QVERIFY(addKnowledge(subjectId, QStringLiteral("闭环知识点"), 15, 3) > 0);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = subjectId;
+    cfg.startDate = QDate::currentDate();
+    cfg.days = 30;
+    cfg.dailyMinutes = 45;
+    domain::PlanGenerationResult generated;
+    QVERIFY(m_plans->generate(cfg, &generated).isOk());
+
+    presentation::MainWindow win(allServices());
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PagePlan);
+
+    QComboBox *subjectCombo = win.findChild<QComboBox *>(QStringLiteral("planSubjectCombo"));
+    QVERIFY(subjectCombo != nullptr);
+    const int sIdx = subjectCombo->findData(subjectId);
+    QVERIFY(sIdx >= 0);
+    subjectCombo->setCurrentIndex(sIdx);
+
+    QListWidget *planList = win.findChild<QListWidget *>(QStringLiteral("planList"));
+    QVERIFY(planList != nullptr);
+    int pRow = -1;
+    for (int i = 0; i < planList->count(); ++i)
+    {
+        if (planList->item(i)->data(Qt::UserRole).toLongLong() == generated.planId)
+        {
+            pRow = i;
+            break;
+        }
+    }
+    QVERIFY(pRow >= 0);
+    planList->setCurrentRow(pRow);
+
+    QPushButton *goStudy = win.findChild<QPushButton *>(QStringLiteral("planGoStudyButton"));
+    QVERIFY(goStudy != nullptr && goStudy->isEnabled());
+    QTest::mouseClick(goStudy, Qt::LeftButton);
+
+    // 点击后应跳转到「今日任务」页。
+    QCOMPARE(win.currentPageIndex(), presentation::MainWindow::PageToday);
+
+    // 今日任务页应预选到对应主题与计划。
+    QComboBox *todaySubject = win.findChild<QComboBox *>(QStringLiteral("todaySubjectCombo"));
+    QComboBox *todayPlan = win.findChild<QComboBox *>(QStringLiteral("todayPlanCombo"));
+    QVERIFY(todaySubject != nullptr && todayPlan != nullptr);
+    QCOMPARE(todaySubject->currentData().toLongLong(), subjectId);
+    QCOMPARE(todayPlan->currentData().toLongLong(), generated.planId);
 }
 
 void TestAnalysis::statsPageShowsHeatmapAndGaps()

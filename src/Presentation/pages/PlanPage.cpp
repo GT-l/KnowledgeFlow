@@ -5,6 +5,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QShowEvent>
 #include <QSpinBox>
@@ -166,6 +167,14 @@ PlanPage::PlanPage(application::SubjectService *subjects,
     actionLayout->setContentsMargins(0, 0, 0, 0);
     actionLayout->setSpacing(6);
 
+    // 闭环入口：生成计划后从这里直达「今日任务」开始学习（此前完全没有下一步入口）。
+    m_goStudyButton = new QPushButton(QStringLiteral("开始今天的学习 →"), actions);
+    m_goStudyButton->setObjectName(QStringLiteral("planGoStudyButton"));
+    m_goStudyButton->setCursor(Qt::PointingHandCursor);
+    m_goStudyButton->setEnabled(false);
+    m_goStudyButton->setToolTip(QStringLiteral("先生成一个计划，再到这里开始今天的学习"));
+    actionLayout->addWidget(m_goStudyButton);
+
     m_regenerateButton = new QPushButton(QStringLiteral("重新生成"), actions);
     m_regenerateButton->setObjectName(QStringLiteral("planRegenerateButton"));
     actionLayout->addWidget(m_regenerateButton);
@@ -173,6 +182,14 @@ PlanPage::PlanPage(application::SubjectService *subjects,
     m_cancelButton = new QPushButton(QStringLiteral("取消计划"), actions);
     m_cancelButton->setObjectName(QStringLiteral("planCancelButton"));
     actionLayout->addWidget(m_cancelButton);
+
+    m_deleteButton = new QPushButton(QStringLiteral("删除所选计划"), actions);
+    m_deleteButton->setObjectName(QStringLiteral("planDeleteButton"));
+    actionLayout->addWidget(m_deleteButton);
+
+    m_deleteAllButton = new QPushButton(QStringLiteral("清空该主题全部计划"), actions);
+    m_deleteAllButton->setObjectName(QStringLiteral("planDeleteAllButton"));
+    actionLayout->addWidget(m_deleteAllButton);
 
     m_previewButton = new QPushButton(QStringLiteral("预览重排"), actions);
     m_previewButton->setObjectName(QStringLiteral("planPreviewButton"));
@@ -216,6 +233,9 @@ PlanPage::PlanPage(application::SubjectService *subjects,
     connect(m_generateButton, &QPushButton::clicked, this, [this] { generatePlan(false); });
     connect(m_regenerateButton, &QPushButton::clicked, this, [this] { generatePlan(true); });
     connect(m_cancelButton, &QPushButton::clicked, this, &PlanPage::cancelSelectedPlan);
+    connect(m_deleteButton, &QPushButton::clicked, this, &PlanPage::deleteSelectedPlan);
+    connect(m_deleteAllButton, &QPushButton::clicked, this, &PlanPage::deleteAllPlans);
+    connect(m_goStudyButton, &QPushButton::clicked, this, &PlanPage::goStudy);
     connect(m_previewButton, &QPushButton::clicked, this, &PlanPage::previewAdaptive);
     connect(m_applyButton, &QPushButton::clicked, this, &PlanPage::applyAdaptive);
     connect(m_planList, &QListWidget::currentRowChanged, this, [this](int) {
@@ -309,6 +329,19 @@ void PlanPage::reloadPlans()
             m_planList);
         item->setData(Qt::UserRole, plan.id);
     }
+    // 有可学习（active）计划时开放「开始今天的学习」入口。
+    bool hasActive = false;
+    for (const domain::StudyPlan &plan : plans)
+    {
+        if (plan.status == domain::PlanStatus::Active)
+        {
+            hasActive = true;
+            break;
+        }
+    }
+    if (m_goStudyButton)
+        m_goStudyButton->setEnabled(hasActive);
+
     if (plans.isEmpty())
         setNote(QStringLiteral("该主题还没有学习计划。设置天数与每日时长后点「生成计划」。"), false);
     else if (m_planList->currentRow() < 0)
@@ -404,6 +437,83 @@ void PlanPage::cancelSelectedPlan()
     }
     setNote(QStringLiteral("计划 #%1 已取消（已完成的学习记录不会删除）。").arg(planId), false);
     reloadPlans();
+}
+
+void PlanPage::deleteSelectedPlan()
+{
+    const qint64 planId = selectedPlanId();
+    if (!m_plans || planId <= 0)
+    {
+        setNote(QStringLiteral("先在列表里选一个计划，再点「删除所选计划」。"), true);
+        return;
+    }
+
+    auto *dialog = new QMessageBox(QMessageBox::Question,
+                                   QStringLiteral("删除计划"),
+                                   QStringLiteral("确定删除计划 #%1 吗？\n\n"
+                                                  "将同时删除该计划下未完成的任务；"
+                                                  "已完成任务的学习记录会保留。此操作不可撤销。")
+                                       .arg(planId),
+                                   QMessageBox::Yes | QMessageBox::No, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    if (dialog->exec() != QMessageBox::Yes)
+        return;
+
+    const domain::AppError err = m_plans->deletePlan(planId);
+    if (!err.isOk())
+    {
+        setNote(QStringLiteral("删除计划失败：%1").arg(err.userMessage()), true);
+        return;
+    }
+    setNote(QStringLiteral("计划 #%1 及其未完成任务已删除；已完成学习记录保留。").arg(planId),
+            false);
+    m_taskList->clear();
+    m_metricsLabel->clear();
+    reloadPlans();
+}
+
+void PlanPage::deleteAllPlans()
+{
+    const qint64 subjectId = selectedSubjectId();
+    if (!m_plans || subjectId <= 0)
+    {
+        setNote(QStringLiteral("先选择一个学习主题，再清空它的计划。"), true);
+        return;
+    }
+
+    auto *dialog = new QMessageBox(QMessageBox::Warning,
+                                   QStringLiteral("清空全部计划"),
+                                   QStringLiteral("确定删除当前主题下的全部学习计划吗？\n\n"
+                                                  "将同时删除这些计划下未完成的任务；"
+                                                  "已完成任务的学习记录会保留。此操作不可撤销。"),
+                                   QMessageBox::Yes | QMessageBox::No, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    if (dialog->exec() != QMessageBox::Yes)
+        return;
+
+    int deleted = 0;
+    const domain::AppError err = m_plans->deleteAllForSubject(subjectId, &deleted);
+    if (!err.isOk())
+    {
+        setNote(QStringLiteral("清空计划失败：%1").arg(err.userMessage()), true);
+        return;
+    }
+    setNote(QStringLiteral("已清空该主题下 %1 个计划；已完成学习记录保留。").arg(deleted), false);
+    m_taskList->clear();
+    m_metricsLabel->clear();
+    reloadPlans();
+}
+
+void PlanPage::goStudy()
+{
+    const qint64 subjectId = selectedSubjectId();
+    const qint64 planId = selectedPlanId();
+    if (planId <= 0)
+    {
+        setNote(QStringLiteral("先在列表里选一个计划，再开始学习。"), true);
+        return;
+    }
+    emit requestStartLearning(subjectId, planId);
 }
 
 void PlanPage::renderResult(const domain::PlanGenerationResult &result)

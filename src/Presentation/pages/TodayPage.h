@@ -45,6 +45,10 @@ public:
                        application::PacingService *pacing = nullptr,
                        QWidget *parent = nullptr);
 
+    /// 学习计划页「开始今天的学习」直达：预选主题与计划并加载今日任务，
+    /// 让点击后立刻进入可「开始学习」的状态，无需用户重新找下拉框。
+    void focusPlan(qint64 subjectId, qint64 planId);
+
 protected:
     void showEvent(QShowEvent *event) override;
 

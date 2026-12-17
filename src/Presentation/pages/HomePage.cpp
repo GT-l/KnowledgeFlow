@@ -329,12 +329,10 @@ void HomePage::rebuildSubjects()
     }
 
     m_createButton = new QPushButton(QStringLiteral("创建学习主题"), this);
-    // 保留 objectName 与文案供既有入口测试识别，但视觉上降级为次要操作，
-    // 避免与主操作「生成知识体系」争夺注意力。
-    m_createButton->setObjectName(QStringLiteral("primary"));
-    m_createButton->setStyleSheet(
-        QStringLiteral("background: transparent; color: %1; border: 1px solid %2;")
-            .arg(Theme::accent().name(), Theme::border().name()));
+    // 视觉上降级为次要操作，避免与主操作「生成知识体系」争夺注意力。
+    // 用统一的 secondaryButton 样式（圆角/内边距/三态由 Theme QSS 提供），
+    // 不再内联覆盖全局样式——旧版内联只写背景/颜色，在 Windows 上丢圆角与交互反馈。
+    m_createButton->setObjectName(QStringLiteral("secondaryButton"));
     m_createButton->setCursor(Qt::PointingHandCursor);
     m_createButton->setMaximumWidth(180);
     connect(m_createButton, &QPushButton::clicked, this, &HomePage::requestCreateSubject);

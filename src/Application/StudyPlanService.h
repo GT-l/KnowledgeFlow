@@ -46,6 +46,14 @@ public:
     domain::AppError completeTask(qint64 taskId);
     domain::AppError cancelPlan(qint64 planId);
 
+    /// 物理删除单个计划（连带其未完成任务；已完成任务的学习记录保留）。
+    /// 归档主题只读：由 requireWritablePlan 门禁判定。
+    domain::AppError deletePlan(qint64 planId);
+
+    /// 物理删除指定主题下的全部计划。返回实际删除数量到 *deletedCount。
+    /// 归档主题只读：由 requireWritableSubject 门禁判定。
+    domain::AppError deleteAllForSubject(qint64 subjectId, int *deletedCount = nullptr);
+
 private:
     /// C00：仅用于归档主题只读门禁（见 SubjectGuard.h）。
     infra::Database &m_db;

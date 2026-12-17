@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCoreApplication>
+#include <QIcon>
 
 #include "Application/AcquisitionService.h"
 #include "Application/AdaptivePlanService.h"
@@ -34,6 +35,8 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     QCoreApplication::setOrganizationName(kf::domain::AppPaths::organizationName());
     QCoreApplication::setApplicationName(kf::domain::AppPaths::applicationName());
+    // 应用图标：窗口标题栏、任务栏/Dock、关于框统一使用（资源见 kf_resources.qrc）。
+    app.setWindowIcon(QIcon(QStringLiteral(":/icons/appicon.png")));
     kf::presentation::Theme::apply();
 
     // ---- 日志初始化（失败不阻断：退化为 stderr） ----

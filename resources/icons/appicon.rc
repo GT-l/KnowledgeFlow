@@ -1,0 +1,3 @@
+// Windows 可执行图标：任务栏 / 资源管理器 / 标题栏系统菜单图标。
+// 版本资源沿用 CMake PROJECT_VERSION 由 CI 注入不需要；此处只提供图标。
+IDI_ICON1 ICON DISCARDABLE "appicon.ico"

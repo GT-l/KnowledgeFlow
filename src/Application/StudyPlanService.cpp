@@ -224,6 +224,54 @@ domain::AppError StudyPlanService::cancelPlan(qint64 planId)
     return m_repo.updatePlanStatus(planId, domain::PlanStatus::Cancelled);
 }
 
+domain::AppError StudyPlanService::deletePlan(qint64 planId)
+{
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritablePlan(m_db, planId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
+    // daily_tasks 由外键 ON DELETE CASCADE 清理；study_records.task_id 为
+    // ON DELETE SET NULL，已完成学习记录保留，符合「不删历史」约束。
+    if (planId <= 0)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("planId is required"));
+    return m_repo.deletePlan(planId);
+}
+
+domain::AppError StudyPlanService::deleteAllForSubject(qint64 subjectId, int *deletedCount)
+{
+    if (deletedCount)
+        *deletedCount = 0;
+    // C00：归档主题只读——写入门禁统一在 Application 层判定。
+    {
+        const domain::AppError kfGuard = guard::requireWritableSubject(m_db, subjectId);
+        if (!kfGuard.isOk())
+            return kfGuard;
+    }
+    if (subjectId <= 0)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("subjectId is required"));
+
+    QList<domain::StudyPlan> plans;
+    const domain::AppError listErr = m_repo.listPlansBySubject(subjectId, &plans);
+    if (!listErr.isOk())
+        return listErr;
+
+    int deleted = 0;
+    for (const domain::StudyPlan &plan : plans)
+    {
+        const domain::AppError err = m_repo.deletePlan(plan.id);
+        if (!err.isOk())
+            return err;
+        ++deleted;
+    }
+    if (deletedCount)
+        *deletedCount = deleted;
+    return domain::AppError::ok();
+}
+
 domain::AppError StudyPlanService::computeTasks(
     qint64 planId, const domain::PlanConfig &config,
     const QSet<qint64> &completedSet,

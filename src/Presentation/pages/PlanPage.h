@@ -47,6 +47,11 @@ public:
     /// 返回是否成功启动生成。
     bool generateForSubject(qint64 subjectId);
 
+signals:
+    /// 生成计划后直达「今日任务」页开始学习：携带主题与计划 id，
+    /// MainWindow 负责导航并让今日任务页预选对应主题/计划。
+    void requestStartLearning(qint64 subjectId, qint64 planId);
+
 protected:
     void showEvent(QShowEvent *event) override;
 
@@ -55,6 +60,9 @@ private:
     void reloadPlans();
     void generatePlan(bool regenerate);
     void cancelSelectedPlan();
+    void deleteSelectedPlan();
+    void deleteAllPlans();
+    void goStudy();
     void previewAdaptive();
     void applyAdaptive();
     void renderResult(const domain::PlanGenerationResult &result);
@@ -76,6 +84,9 @@ private:
     QPushButton *m_generateButton = nullptr;
     QPushButton *m_regenerateButton = nullptr;
     QPushButton *m_cancelButton = nullptr;
+    QPushButton *m_deleteButton = nullptr;
+    QPushButton *m_deleteAllButton = nullptr;
+    QPushButton *m_goStudyButton = nullptr;
     QPushButton *m_previewButton = nullptr;
     QPushButton *m_applyButton = nullptr;
     QListWidget *m_planList = nullptr;

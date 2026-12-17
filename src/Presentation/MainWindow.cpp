@@ -2,12 +2,23 @@
 
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QShowEvent>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <QWindow>
+
+#if defined(Q_OS_WIN)
+#include <dwmapi.h>
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
+#endif
 
 #include "Theme.h"
 #include "pages/AcquisitionPage.h"
@@ -42,6 +53,7 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     , m_dataAvailable(dataError.isEmpty() && services.subjects != nullptr)
 {
     setWindowTitle(QStringLiteral("KnowledgeFlow"));
+    setWindowIcon(QIcon(QStringLiteral(":/icons/appicon.png")));
     resize(1280, 800);
     setMinimumSize(960, 600);
 
@@ -118,6 +130,31 @@ MainWindow::MainWindow(application::SubjectService *subjectService,
       }(),
       dataError, std::move(retry), parent)
 {
+}
+
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    applyLightTitleBar();
+}
+
+void MainWindow::applyLightTitleBar()
+{
+#if defined(Q_OS_WIN)
+    // 系统原生标题栏默认跟随 Windows 深色模式，会与应用浅色主题割裂。
+    // DWMWA_USE_IMMERSIVE_DARK_MODE=FALSE 强制浅色标题栏，保留原生拖动/贴靠/系统菜单。
+    // winId() 触发原生窗口句柄创建；showEvent 后调用确保句柄就绪。失败则不阻断（保持系统默认）。
+    const WId hwnd = winId();
+    if (hwnd)
+    {
+        const BOOL useLight = FALSE;
+        DwmSetWindowAttribute(reinterpret_cast<HWND>(hwnd),
+                              DWMWA_USE_IMMERSIVE_DARK_MODE,
+                              &useLight, sizeof(useLight));
+    }
+#else
+    // macOS / Linux：标题栏由系统外观管理，无需处理。
+#endif
 }
 
 QWidget *MainWindow::makeErrorBanner(QWidget *parent)
@@ -247,6 +284,14 @@ void MainWindow::buildPages()
     m_learningPathPage = new LearningPathPage(live.learningPath, live.subjects, live.knowledge,
                                               m_stack);
     m_planPage = new PlanPage(live.subjects, live.plans, live.adaptive, m_stack);
+    // 计划页「开始今天的学习 →」：跳到今日任务页并预选刚生成的主题与计划，
+    // 打通「生成计划 → 开始学习」的闭环（此前生成后没有任何下一步入口）。
+    connect(m_planPage, &PlanPage::requestStartLearning, this,
+            [this](qint64 subjectId, qint64 planId) {
+                navigateTo(PageToday);
+                if (m_todayPage)
+                    m_todayPage->focusPlan(subjectId, planId);
+            });
     m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, live.pacing, m_stack);
     m_quizPage = new QuizPage(live.subjects, live.knowledge, live.quizComposition, live.quiz,
                               m_stack);

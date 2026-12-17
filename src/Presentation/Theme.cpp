@@ -79,11 +79,13 @@ void Theme::apply()
         "QWidget#sidebar { background: %3; border-right: 1px solid %8; }"
         "QLabel#appBrand { color: %2; font-size: 17px; font-weight: 700; padding: 8px 16px 0 16px; }"
         "QLabel#appBrandSub { color: %7; font-size: 11px; padding: 0 16px 12px 16px; }"
-        "QLabel#navSection { color: #98A2B3; font-size: 10px; font-weight: 700; "
-        "  padding: 14px 16px 3px 16px; }"
+        // UX 修复：分组标题是「层级」，字号必须大于其下的导航项，
+        // 否则视觉层级颠倒（旧版 10px 标题 < 13px 导航项，用户反馈「字体大小反了」）。
+        "QLabel#navSection { color: #667085; font-size: 14px; font-weight: 700; "
+        "  padding: 16px 16px 4px 16px; }"
         "QPushButton#navItem { background: transparent; color: %4; border: none; "
         "  border-left: 3px solid transparent; border-radius: 8px; text-align: left; "
-        "  padding: 8px 12px; min-height: 32px; font-size: 13px; }"
+        "  padding: 8px 12px 8px 22px; min-height: 34px; font-size: 13px; }"
         "QPushButton#navItem:hover { background: %5; color: %2; }"
         "QPushButton#navItem:checked { background: %5; color: %11; border-left: 3px solid %11; "
         "  font-weight: 700; }"
@@ -124,6 +126,14 @@ void Theme::apply()
         "  border-radius: 15px; min-height: 28px; padding: 3px 14px; font-size: 12px; }"
         "QPushButton#chip:hover { background: %5; border-color: %11; }"
         "QPushButton#ghost { background: transparent; border: 1px solid %8; color: %7; }"
+        // 次要描边按钮：统一的圆角/内边距/字号/三态，避免各页内联样式覆盖全局 QSS
+        // 造成「部分组件样式异常」（旧版首页创建按钮内联只写背景/颜色，丢圆角与三态）。
+        "QPushButton#secondaryButton { background: transparent; color: %11; "
+        "  border: 1px solid %8; border-radius: %9px; min-height: %10px; "
+        "  padding: 6px 16px; font-size: 13px; }"
+        "QPushButton#secondaryButton:hover { background: %5; border-color: %12; }"
+        "QPushButton#secondaryButton:pressed { background: #CDD8FA; border-color: %12; }"
+        "QPushButton#secondaryButton:disabled { color: #A6AEBD; border-color: %8; }"
 
         // ---- 输入控件：统一高度/圆角/focus 主色描边，自定义箭头去原生感 ----
         "QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QComboBox { "

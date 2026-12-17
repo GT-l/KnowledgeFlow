@@ -47,6 +47,8 @@ private slots:
     void regenerateDoesNotDuplicateCompletedKnowledge();
     void regenerateCountsNeverNegative();
     void cancelPlanMarksCancelled();
+    void deletePlanRemovesPlanButKeepsStudyRecords();
+    void deleteAllForSubjectRemovesEveryPlan();
     void planSurvivesRestart();
     void invalidInputRejected();
     void planCreationRollsBackWhenTaskInsertFails();
@@ -509,6 +511,86 @@ void TestPlan::cancelPlanMarksCancelled()
     domain::PlanGenerationResult regen;
     domain::AppError err = m_service->regenerate(result.planId, &regen);
     QVERIFY(!err.isOk());
+}
+
+void TestPlan::deletePlanRemovesPlanButKeepsStudyRecords()
+{
+    TestFixture f = setupSubjectWithKnowledge(3);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 19);
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+
+    domain::PlanGenerationResult result;
+    QVERIFY(m_service->generate(cfg, &result).isOk());
+    const qint64 planId = result.planId;
+    QVERIFY(planId > 0);
+
+    // 造一条已完成学习记录关联到该计划的任务（study_records.task_id → daily_tasks）。
+    // 这里直接写 SQL，因为 StudyPlanService::completeTask 只改任务状态，
+    // 学习记录由 LearningService 负责；本测试聚焦「删计划不删历史」的约束。
+    QVERIFY(!result.tasks.isEmpty());
+    const qint64 taskId = result.tasks.first().id;
+    {
+        QSqlQuery q(m_db->connection());
+        q.prepare(QStringLiteral(
+            "INSERT INTO study_records (knowledge_id, task_id, started_at, completed_at, "
+            "duration_seconds, result) VALUES (?, ?, '2026-12-15T10:00:00', "
+            "'2026-12-15T10:20:00', 1200, 'done')"));
+        q.addBindValue(result.tasks.first().knowledgeId);
+        q.addBindValue(taskId);
+        QVERIFY2(q.exec(), qPrintable(q.lastError().text()));
+        QVERIFY(q.exec(QStringLiteral("SELECT COUNT(*) FROM study_records")));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 1);
+    }
+
+    // 物理删除计划：find 失败，任务随外键级联删除，但学习记录保留（task_id 置 NULL）。
+    QVERIFY(m_service->deletePlan(planId).isOk());
+    {
+        domain::StudyPlan gone;
+        QVERIFY(!m_service->find(planId, &gone).isOk());
+        QSqlQuery q(m_db->connection());
+        QVERIFY(q.exec(QStringLiteral("SELECT COUNT(*) FROM daily_tasks WHERE plan_id = %1").arg(planId)));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 0);
+        QVERIFY(q.exec(QStringLiteral("SELECT COUNT(*) FROM study_records")));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 1); // 历史记录不删
+    }
+}
+
+void TestPlan::deleteAllForSubjectRemovesEveryPlan()
+{
+    TestFixture f = setupSubjectWithKnowledge(4);
+
+    domain::PlanConfig cfg;
+    cfg.subjectId = f.subjectId;
+    cfg.startDate = QDate(2026, 12, 15);
+    cfg.endDate = QDate(2026, 12, 22);
+    cfg.dailyMinutes = 500;
+    cfg.reviewRatio = 0.0;
+
+    // 生成两个计划。
+    domain::PlanGenerationResult r1, r2;
+    QVERIFY(m_service->generate(cfg, &r1).isOk());
+    QVERIFY(m_service->generate(cfg, &r2).isOk());
+    QVERIFY(r1.planId != r2.planId);
+
+    QList<domain::StudyPlan> before;
+    QVERIFY(m_service->listBySubject(f.subjectId, &before).isOk());
+    QCOMPARE(before.size(), 2);
+
+    int deleted = -1;
+    QVERIFY(m_service->deleteAllForSubject(f.subjectId, &deleted).isOk());
+    QCOMPARE(deleted, 2);
+
+    QList<domain::StudyPlan> after;
+    QVERIFY(m_service->listBySubject(f.subjectId, &after).isOk());
+    QVERIFY(after.isEmpty());
 }
 
 void TestPlan::planSurvivesRestart()

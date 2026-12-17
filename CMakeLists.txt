@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.0.9 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.0.10 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -352,24 +352,38 @@ add_library(kf_presentation STATIC
 )
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 target_link_libraries(kf_presentation PUBLIC kf_core Qt6::Widgets)
+# Windows：DwmSetWindowAttribute 用于浅色标题栏，需链接 dwmapi。
+if(WIN32)
+    target_link_libraries(kf_presentation PUBLIC dwmapi)
+endif()
 
 # ---------------------------------------------------------------
 # knowledgeflow：可执行
 # ---------------------------------------------------------------
+# 应用图标（窗口/Dock/任务栏 + 安装包）：ICNS 供 macOS bundle，ICO 供 Windows RC。
+# 注意：KF_ICON_ICNS 必须在 add_executable 之前定义并列为源文件，
+# MACOSX_PACKAGE_LOCATION 才会把它拷进 bundle 的 Resources。
+set(KF_ICON_ICNS "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/appicon.icns")
+set(KF_ICON_ICO  "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/appicon.ico")
+set_source_files_properties(${KF_ICON_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+
 # WIN32：Windows 使用 GUI 子系统，避免双击便携包时额外弹出黑色控制台（用户反馈的「启动窗」）。
 # MACOSX_BUNDLE：macOS 打包为 .app；两者可同时使用，不影响 macOS/Windows 之外的平台。
 add_executable(knowledgeflow WIN32 MACOSX_BUNDLE
     src/Presentation/main.cpp
+    ${KF_ICON_ICNS}
+    $<$<PLATFORM_ID:Windows>:${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/appicon.rc>
 )
 target_link_libraries(knowledgeflow PRIVATE kf_presentation Qt6::Widgets)
 
-# Bundle / 版本信息（发包用；Windows RC 版本资源随 C10 完善）
+# Bundle / 版本信息（发包用）
 set_target_properties(knowledgeflow PROPERTIES
     OUTPUT_NAME "KnowledgeFlow"
     MACOSX_BUNDLE_BUNDLE_NAME "KnowledgeFlow"
     MACOSX_BUNDLE_GUI_IDENTIFIER "cn.immerzu.knowledgeflow"
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_ICON_FILE "appicon.icns"
 )
 
 # macOS Bundle 信息（Windows RC 版本资源留给 A13 前置批次）

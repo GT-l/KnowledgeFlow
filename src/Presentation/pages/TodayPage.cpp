@@ -172,6 +172,31 @@ void TodayPage::showEvent(QShowEvent *event)
     reloadSubjects();
 }
 
+void TodayPage::focusPlan(qint64 subjectId, qint64 planId)
+{
+    if (!m_subjectCombo || !m_planCombo)
+        return;
+
+    // 先定位主题（reloadPlans 会随 currentIndexChanged 触发），再定位计划。
+    const int sIdx = subjectId > 0 ? m_subjectCombo->findData(subjectId) : -1;
+    if (sIdx >= 0 && sIdx != m_subjectCombo->currentIndex())
+    {
+        m_subjectCombo->setCurrentIndex(sIdx);
+    }
+    else
+    {
+        // 主题已经是目标项时不会触发 currentIndexChanged，手动重建计划列表。
+        reloadPlans();
+    }
+
+    const int pIdx = planId > 0 ? m_planCombo->findData(planId) : -1;
+    if (pIdx >= 0)
+        m_planCombo->setCurrentIndex(pIdx);
+
+    reloadTasks();
+    setNote(QStringLiteral("已载入所选计划的今日任务：选中一条后点「开始学习」即可记录。"), false);
+}
+
 qint64 TodayPage::selectedSubjectId() const
 {
     if (!m_subjectCombo || m_subjectCombo->currentIndex() < 0)

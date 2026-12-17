@@ -933,9 +933,8 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     configLayout->addWidget(m_discTopicEdit, 1);
     m_discAnalyzeButton = new QPushButton(QStringLiteral("① 分析主题与关键词"), configRow);
     m_discAnalyzeButton->setObjectName(QStringLiteral("discAnalyzeButton"));
-    m_discAnalyzeButton->setStyleSheet(
-        QStringLiteral("background: %1; color: %2; font-weight: 600; min-height: 34px;")
-            .arg(Theme::accent().name(), Theme::card().name()));
+    // 样式由 Theme.cpp 的统一主按钮 QSS 提供（含圆角/内边距/三态），
+    // 不再内联覆盖——旧版内联丢圆角与 hover/pressed/disabled，Windows 下尤为明显。
     configLayout->addWidget(m_discAnalyzeButton);
     m_discDepthSpin = new QSpinBox(configRow);
     m_discDepthSpin->setObjectName(QStringLiteral("discDepthSpin"));
@@ -1011,9 +1010,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     controlLayout->setSpacing(8);
     m_discStartButton = new QPushButton(QStringLiteral("③ 开始发现"), controlRow);
     m_discStartButton->setObjectName(QStringLiteral("discStartButton"));
-    m_discStartButton->setStyleSheet(
-        QStringLiteral("background: %1; color: %2; font-weight: 600; min-height: 34px;")
-            .arg(Theme::accent().name(), Theme::card().name()));
+    // 同上：统一走 Theme QSS 主按钮三态，不内联覆盖。
     controlLayout->addWidget(m_discStartButton);
     m_discPauseButton = new QPushButton(QStringLiteral("暂停"), controlRow);
     m_discPauseButton->setObjectName(QStringLiteral("discPauseButton"));

@@ -2,5 +2,6 @@
     <qresource prefix="/">
         <file alias="discovery/domain_profiles.json">discovery/domain_profiles.json</file>
         <file alias="discovery/official_docs.json">discovery/official_docs.json</file>
+        <file alias="icons/appicon.png">icons/appicon-256.png</file>
     </qresource>
 </RCC>

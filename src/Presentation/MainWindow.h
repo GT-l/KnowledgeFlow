@@ -166,6 +166,14 @@ signals:
     void subjectCreated(); ///< A04：主题新建/修改后，通知首页刷新
     void dataAvailabilityChanged(bool available);
 
+protected:
+    void showEvent(QShowEvent *event) override;
+
+private:
+    /// Windows：强制浅色标题栏以匹配应用浅色主题（DWM USE_IMMERSIVE_DARK_MODE=FALSE）。
+    /// 非 Windows 平台为空操作。幂等，可重复调用。
+    void applyLightTitleBar();
+
 private:
     QWidget *makeSidebar(QWidget *pageContainer);
     QWidget *makeErrorBanner(QWidget *parent);

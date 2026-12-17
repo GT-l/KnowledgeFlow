@@ -1,8 +1,10 @@
 #include "MainWindow.h"
 
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -77,7 +79,18 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     // ---- 主内容区（先建，sidebar 需要引用其作为联动容器） ----
     m_stack = new QStackedWidget(body);
 
-    lay->addWidget(makeSidebar(m_stack));
+    // UX 修复：16 个导航项 + 6 个分组标题在 960x600 最小窗口下会超出侧栏高度，
+    // 底部「设置」项被裁剪且无法点击。用无边框 QScrollArea 承载侧栏，空间不足时可滚动，
+    // 正常尺寸下与原来完全一致（widgetResizable 让侧栏铺满可视宽度，无滚动条出现）。
+    auto *sidebarScroll = new QScrollArea(body);
+    sidebarScroll->setObjectName(QStringLiteral("sidebarScroll"));
+    sidebarScroll->setFixedWidth(Theme::sidebarWidth());
+    sidebarScroll->setWidget(makeSidebar(m_stack));
+    sidebarScroll->setWidgetResizable(true);
+    sidebarScroll->setFrameShape(QFrame::NoFrame);
+    sidebarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sidebarScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    lay->addWidget(sidebarScroll);
     lay->addWidget(m_stack, 1);
     setCentralWidget(central);
 

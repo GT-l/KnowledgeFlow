@@ -26,7 +26,17 @@
 - 本地全量门禁：54/54 套件、0 warning、757 项用例。
 - 完整主窗口截图核对：首页 / 网络采集 / 学习计划 / 知识体系四页，确认侧栏无深浅交替、控件无原生灰、分组不堆叠。
 
-## 4. 已知限制
+## 4. CI 与 GitHub Release（回填）
+
+- 提交：`9efbe7c`（API 推送等价提交，本地提交 `91163be`）
+- main run：`49990483625`（head `9efbe7c`）三构建车道 success、release skipped
+- tag：`v0.0.8` → `9efbe7c`；tag run：`49991724944`（2026-12-17T06:24:45Z ~ 06:35:44Z）三车道 + release job 全 success
+- Release v0.0.8（2026-12-17T06:35:40Z 发布）仅 3 个安装包：
+  - `KnowledgeFlow-0.0.8-macOS-arm64.dmg` — 29055359 字节
+  - `KnowledgeFlow-0.0.8-macOS-x64.dmg` — 29121678 字节
+  - `KnowledgeFlow-0.0.8-Windows-x64.zip` — 40357235 字节
+
+## 5. 已知限制
 
 - macOS 安装包未签名 / 未公证（首次打开需右键 → 打开）；Windows 便携包未做真机人工验收。
 - 一步式发现结果仍为算法建议的自动收录，准确性需用户在「知识体系」页判断与调整。

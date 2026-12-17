@@ -1,6 +1,6 @@
 # v0.0.7 一步式知识发现与界面重做
 
-状态：**本地验收通过**；CI 记录待回填。
+状态：**已发布 v0.0.7**（本地门禁 54/54、0 warning；main run `49960733474` 三车道 success、release skipped；tag run `49960819483` 三车道 + release job 全 success）。
 
 ## 1. 用户反馈与对应的改动
 
@@ -40,10 +40,10 @@
 
 ## 5. CI 与发布
 
-- commit：待回填
-- main run：待回填
-- tag `v0.0.7` / tag run：待回填
-- Release 资产：待回填
+- commit：远端 main `d62af9c`（本地等价提交 `3e9a28e` + `033da98`；因网络代理 schannel 故障改用 GitHub API 推送等价树）
+- main run：`49960733474`（2026-12-17T02:36:40Z ~ 02:47:52Z，head `d62af9c`）三构建车道全 success、release skipped
+- tag `v0.0.7` → `d62af9c`；tag run：`49960819483`（2026-12-17T02:37:18Z ~ 02:50:01Z）：macOS arm64 / macOS Intel x64 / Windows x64 三车道 + release job 全 success
+- Release：[v0.0.7](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.0.7)（2026-12-17T02:49:59Z），仅 3 个安装包：`KnowledgeFlow-0.0.7-macOS-arm64.dmg` 29,058,800 B、`KnowledgeFlow-0.0.7-macOS-x64.dmg` 29,115,601 B、`KnowledgeFlow-0.0.7-Windows-x64.zip` 40,356,438 B
 
 ## 6. 已知限制
 

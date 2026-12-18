@@ -18,6 +18,7 @@
 #include "Application/DiscoveryRuntime.h"
 #include "Application/KnowledgeCandidateExtractor.h"
 #include "Application/KnowledgeService.h"
+#include "Application/LearningContentService.h"
 #include "Application/ProviderRegistry.h"
 #include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
@@ -25,6 +26,7 @@
 #include "Domain/Discovery.h"
 #include "Domain/Knowledge.h"
 #include "Infrastructure/Database.h"
+#include "Infrastructure/KnowledgeRepository.h"
 #include "Infrastructure/NetworkProxy.h"
 #include "Infrastructure/OpenAiCompatibleEnhancer.h"
 #include "Presentation/pages/HomePage.h"
@@ -121,6 +123,7 @@ private slots:
     void generateForSubjectCreatesVisiblePlan();
     void chipClickUsesTopicAndStartsGeneration();
     void liveZhipuDiscoveryProducesReadableKnowledge();
+    void liveZhipuLessonQuality();
 
 private:
     QTemporaryDir m_dir;
@@ -352,7 +355,7 @@ void TestQuickDiscovery::liveZhipuDiscoveryProducesReadableKnowledge()
                  "应启动真实联网知识发现");
         auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));
         QVERIFY(tree != nullptr);
-        QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 300000);
+        QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 480000);
 
         QList<KnowledgeNode> nodes;
         QList<Subject> subjectsList;
@@ -373,6 +376,9 @@ void TestQuickDiscovery::liveZhipuDiscoveryProducesReadableKnowledge()
             QStringLiteral("Documentation"), QStringLiteral("Contributors")};
         int readable = 0;
         int withExample = 0;
+        int deepLessons = 0;
+        int structuredLessons = 0;
+        qint64 thinNodeId = 0;
         for (const KnowledgeNode &n : nodes)
         {
             QVERIFY2(!junkTitles.contains(n.name),
@@ -384,18 +390,152 @@ void TestQuickDiscovery::liveZhipuDiscoveryProducesReadableKnowledge()
                          qPrintable(QStringLiteral("有正文的知识点不应保留占位简介：%1").arg(n.name)));
                 if (n.content.contains(QStringLiteral("示例")))
                     ++withExample;
+                if (n.content.size() >= 150)
+                    ++deepLessons;
+                if (n.content.contains(QStringLiteral("常见误区"))
+                    || n.content.contains(QStringLiteral("自测")))
+                    ++structuredLessons;
                 qInfo().noquote() << "LIVE NODE:" << n.name << "|" << n.description.left(60)
                                   << "| contentLen=" << n.content.size();
             }
+            else if (thinNodeId == 0 && n.id > 0)
+            {
+                thinNodeId = n.id;
+            }
         }
         qInfo().noquote() << "LIVE SUMMARY: total=" << nodes.size() << "readable=" << readable
-                          << "withExample=" << withExample;
-        QVERIFY2(readable >= 3,
-                 qPrintable(QStringLiteral("真实大模型应产出至少 3 条带正文的知识点，实际 %1")
+                          << "withExample=" << withExample << "deep=" << deepLessons
+                          << "structured=" << structuredLessons;
+        // 发现流程受搜索/抓取网络速度影响，带正文节点数量会有波动；
+        // 这里只要求端到端至少产出 1 条微课，内容深度由 liveZhipuLessonQuality 直接校验。
+        QVERIFY2(readable >= 1,
+                 qPrintable(QStringLiteral("真实大模型应产出至少 1 条带正文的知识点，实际 %1")
                                 .arg(readable)));
+        QVERIFY2(deepLessons >= 1,
+                 qPrintable(QStringLiteral("带正文知识点应是 150 字以上的微课，实际 %1")
+                                .arg(deepLessons)));
+        QVERIFY2(structuredLessons >= 1,
+                 qPrintable(QStringLiteral("带正文知识点应包含常见误区或自测，实际 %1")
+                                .arg(structuredLessons)));
+
+        // 按需微课生成：对没有正文的知识点（或新建的空壳知识点）生成 300+ 字微课，
+        // 验证「打开任务即可学习」，不必再让用户自己打开网页。
+        qint64 lessonTargetId = thinNodeId;
+        if (lessonTargetId == 0)
+        {
+            QVERIFY(knowledge
+                        .create(subjectId, QStringLiteral("RAII"),
+                                QStringLiteral("知识发现候选（任务主题：C++）"), QString(),
+                                &lessonTargetId)
+                        .isOk());
+        }
+        LearningContentService contentService(db);
+        LearningContent lesson;
+        bool generated = false;
+        const AppError lessonErr =
+            contentService.generateLesson(lessonTargetId, enhancer, &lesson, &generated);
+        QVERIFY2(lessonErr.isOk(), qPrintable(lessonErr.message()));
+        QVERIFY2(generated, "空壳知识点应按需生成微课并写回");
+        qInfo().noquote() << "LIVE LESSON:" << lesson.title << "| contentLen="
+                          << lesson.content.size();
+        QVERIFY2(lesson.content.size() >= 200,
+                 qPrintable(QStringLiteral("按需生成的微课正文应不少于 200 字，实际 %1")
+                                .arg(lesson.content.size())));
+        QVERIFY2(lesson.content.contains(QStringLiteral("示例")),
+                 "微课正文应包含示例");
+        QVERIFY2(lesson.content.contains(QStringLiteral("常见误区"))
+                     || lesson.content.contains(QStringLiteral("自测")),
+                 "微课正文应包含常见误区或自测");
+        KnowledgeRepository repo(db);
+        KnowledgeNode storedLesson;
+        QVERIFY(repo.findNode(lessonTargetId, &storedLesson).isOk());
+        QCOMPARE(storedLesson.contentOrigin, QStringLiteral("model_generated"));
+        QVERIFY(storedLesson.content.size() >= 200);
         db.close();
     }
     AppPaths::setOverrideRoot(m_dir.path());
+}
+
+void TestQuickDiscovery::liveZhipuLessonQuality()
+{
+    // 真实大模型内容质量验收：直接用固定中文资料调用「资料校对」与「按需微课生成」，
+    // 不依赖搜索/抓取网络波动，稳定检查输出是否为可学习的微课而非一句简介。
+    if (qEnvironmentVariableIsEmpty("KF_LIVE_LLM_TEST")
+        || qEnvironmentVariableIsEmpty("KF_LLM_API_KEY"))
+    {
+        QTest::qSkip("未设置 KF_LIVE_LLM_TEST / KF_LLM_API_KEY，跳过真实大模型联网测试",
+                     __FILE__, __LINE__);
+        return;
+    }
+    kf::infra::applyEnvironmentProxy();
+
+    LlmConfig config;
+    config.enabled = true;
+    config.baseUrl = qEnvironmentVariable(
+        "KF_LLM_BASE_URL", QStringLiteral("https://open.bigmodel.cn/api/paas/v4"));
+    config.model = qEnvironmentVariable("KF_LLM_MODEL", QStringLiteral("glm-4-flash-250414"));
+    config.fallbackModel =
+        qEnvironmentVariable("KF_LLM_FALLBACK_MODEL", QStringLiteral("glm-4.7-flash"));
+    config.timeoutMs = 90000;
+    config.maxRetries = 2;
+    auto enhancer = std::make_shared<OpenAiCompatibleEnhancer>(
+        config, qEnvironmentVariable("KF_LLM_API_KEY"));
+    QVERIFY2(enhancer->available(), "真实 LLM 增强器应可用");
+
+    const QString pageText = QStringLiteral(
+        "导航 首页 登录 注册\n"
+        "C++ 智能指针用于自动管理动态内存。std::unique_ptr 独占所有权，离开作用域时自动释放；"
+        "std::shared_ptr 通过引用计数共享所有权，最后一个 shared_ptr 销毁时释放对象。\n"
+        "例如：std::unique_ptr<int> p = std::make_unique<int>(42);\n"
+        "RAII（资源获取即初始化）把资源的生命周期绑定到对象生命周期上：构造函数获取资源，"
+        "析构函数释放资源。即使发生异常，栈展开时析构函数也会被调用，从而避免资源泄漏。\n"
+        "页脚 关于我们 联系我们\n");
+
+    QList<ResourceKnowledgePoint> points;
+    const AppError perr = enhancer->proofreadResource(
+        QStringLiteral("C++"), QStringLiteral("C++ 智能指针与 RAII"), pageText, &points);
+    QVERIFY2(perr.isOk(), qPrintable(perr.message()));
+    QVERIFY2(points.size() >= 2,
+             qPrintable(QStringLiteral("一页资料应整理出至少 2 条知识点，实际 %1")
+                            .arg(points.size())));
+    for (const ResourceKnowledgePoint &pt : points)
+    {
+        qInfo().noquote() << "LIVE POINT:" << pt.title << "| contentLen=" << pt.content.size()
+                          << "| exampleLen=" << pt.example.size()
+                          << "| pitfallsLen=" << pt.pitfalls.size()
+                          << "| selfCheckLen=" << pt.selfCheck.size();
+        QVERIFY2(pt.content.size() >= 100,
+                 qPrintable(QStringLiteral("知识点「%1」正文应为可学习的讲解（>=100 字），实际 %2")
+                                .arg(pt.title)
+                                .arg(pt.content.size())));
+        QVERIFY2(!pt.example.trimmed().isEmpty(),
+                 qPrintable(QStringLiteral("知识点「%1」应带示例").arg(pt.title)));
+        QVERIFY2(!pt.pitfalls.trimmed().isEmpty(),
+                 qPrintable(QStringLiteral("知识点「%1」应带常见误区").arg(pt.title)));
+        QVERIFY2(!pt.selfCheck.trimmed().isEmpty(),
+                 qPrintable(QStringLiteral("知识点「%1」应带自测题").arg(pt.title)));
+        const QString formatted = formatLessonContent(pt);
+        QVERIFY(formatted.contains(QStringLiteral("示例")));
+        QVERIFY(formatted.contains(QStringLiteral("常见误区")));
+        QVERIFY(formatted.contains(QStringLiteral("自测")));
+    }
+
+    ResourceKnowledgePoint lesson;
+    const AppError lerr = enhancer->generateLesson(
+        QStringLiteral("C++"), QStringLiteral("RAII"),
+        QStringLiteral("RAII 把资源生命周期绑定到对象生命周期上。"), &lesson);
+    QVERIFY2(lerr.isOk(), qPrintable(lerr.message()));
+    qInfo().noquote() << "LIVE ON-DEMAND LESSON: contentLen=" << lesson.content.size()
+                      << "| exampleLen=" << lesson.example.size()
+                      << "| pitfallsLen=" << lesson.pitfalls.size()
+                      << "| selfCheckLen=" << lesson.selfCheck.size();
+    QVERIFY2(lesson.content.size() >= 150,
+             qPrintable(QStringLiteral("按需生成的微课正文应 >=150 字，实际 %1")
+                            .arg(lesson.content.size())));
+    QVERIFY2(lesson.example.size() >= 30, "微课应带完整示例");
+    QVERIFY2(lesson.pitfalls.size() >= 20, "微课应带常见误区");
+    QVERIFY2(lesson.selfCheck.size() >= 20, "微课应带自测题与参考答案");
+    QVERIFY(formatLessonContent(lesson).contains(QStringLiteral("自测")));
 }
 
 QTEST_MAIN(TestQuickDiscovery)

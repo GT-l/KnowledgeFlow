@@ -2,6 +2,7 @@
 
 #include <QComboBox>
 #include <QDate>
+#include <QDebug>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -14,11 +15,13 @@
 #include "Application/KnowledgeService.h"
 #include "Application/LearningContentService.h"
 #include "Application/LearningService.h"
+#include "Application/LessonGenerationJob.h"
 #include "Application/PacingService.h"
 #include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
 #include "Domain/Knowledge.h"
 #include "Domain/Subject.h"
+#include "Infrastructure/LlmConfigStore.h"
 #include "Presentation/Theme.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/widgets/LearningContentPanel.h"
@@ -519,6 +522,44 @@ void TodayPage::showContentForTask(qint64 taskId)
         m_contentPanel->showEmpty(
             QStringLiteral("这个任务还没有可显示的学习内容（未连接知识服务，或知识点已不存在）。"));
         return;
+    }
+
+    // 缺少可学习正文（空内容，或只有一句模型旧版简介）且 AI 增强可用时，
+    // 在后台为这个知识点生成一节完整微课并写回，界面不再让用户自己去翻网页。
+    if (m_content && m_knowledge)
+    {
+        domain::KnowledgeNode node;
+        const bool hasNode = m_knowledge->find(task->knowledgeId, &node).isOk();
+        if (hasNode && !application::LearningContentService::hasLessonContent(node)
+            && !m_lessonFailed.contains(task->knowledgeId))
+        {
+            if (!m_lessonJob)
+            {
+                m_lessonJob = new application::LessonGenerationJob(m_content, this);
+                connect(m_lessonJob, &application::LessonGenerationJob::finished, this,
+                        [this](qint64 knowledgeId, bool ok, const QString &message) {
+                            if (!ok)
+                            {
+                                m_lessonFailed.insert(knowledgeId);
+                                qWarning().noquote()
+                                    << "lesson generation failed:" << knowledgeId << message;
+                            }
+                            if (m_currentTaskId > 0)
+                                showContentForTask(m_currentTaskId);
+                        });
+            }
+            if (infra::LlmConfigStore::makeEnhancer() != nullptr)
+            {
+                if (!m_lessonJob->isRunning())
+                    m_lessonJob->start(task->knowledgeId);
+                m_contentPanel->showGenerating(
+                    content.title,
+                    QStringLiteral("正在为「%1」生成完整微课（讲解 / 示例 / 常见误区 / 自测）…\n\n"
+                                   "首次生成约需 10–40 秒，完成后会保存在本机，下次打开即可直接阅读。")
+                        .arg(content.title));
+                return;
+            }
+        }
     }
     m_contentPanel->setContent(content);
 }

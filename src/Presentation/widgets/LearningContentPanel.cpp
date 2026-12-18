@@ -130,6 +130,20 @@ void LearningContentPanel::setContent(const domain::LearningContent &content)
     }
 }
 
+void LearningContentPanel::showGenerating(const QString &title, const QString &message)
+{
+    m_emptyLabel->hide();
+    m_scroll->show();
+    m_titleLabel->setText(title.trimmed().isEmpty()
+                              ? QStringLiteral("正在准备学习内容")
+                              : title.trimmed());
+    m_bodyLabel->setText(message.trimmed());
+    m_exampleLabel->setText(QStringLiteral(
+        "AI 正在根据已采集的参考资料和通用知识编写这一节微课：概念讲解、示例、常见误区与自测题。"
+        "首次生成约需 10–40 秒，完成后会保存在本机，下次打开即可直接阅读。"));
+    m_sourcesLabel->hide();
+}
+
 void LearningContentPanel::showEmpty(const QString &message)
 {
     m_scroll->hide();

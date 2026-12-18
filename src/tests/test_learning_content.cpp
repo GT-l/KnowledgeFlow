@@ -1,10 +1,16 @@
 #include <QtTest/QtTest>
 
 #include <QDate>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 
 #include "Application/AdaptivePlanService.h"
 #include "Application/KnowledgeCandidateExtractor.h"
@@ -18,10 +24,109 @@
 #include "Domain/Knowledge.h"
 #include "Infrastructure/Database.h"
 #include "Infrastructure/DiscoveryRepository.h"
+#include "Infrastructure/KnowledgeRepository.h"
 #include "Presentation/pages/PlanPage.h"
 #include "Presentation/pages/TodayPage.h"
 
 using namespace kf;
+
+namespace
+{
+
+QByteArray chatCompletionBody(const QString &content)
+{
+    QJsonObject message;
+    message.insert(QStringLiteral("role"), QStringLiteral("assistant"));
+    message.insert(QStringLiteral("content"), content);
+    QJsonObject choice;
+    choice.insert(QStringLiteral("index"), 0);
+    choice.insert(QStringLiteral("message"), message);
+    choice.insert(QStringLiteral("finish_reason"), QStringLiteral("stop"));
+    QJsonObject root;
+    root.insert(QStringLiteral("choices"), QJsonArray{choice});
+    return QJsonDocument(root).toJson(QJsonDocument::Compact);
+}
+
+/// 极简 OpenAI 兼容本地服务：收到一次 chat/completions 请求后返回固定的微课 JSON。
+class MiniLessonServer : public QObject
+{
+    Q_OBJECT
+public:
+    explicit MiniLessonServer(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+        connect(&m_server, &QTcpServer::newConnection, this, [this]() {
+            while (QTcpSocket *sock = m_server.nextPendingConnection())
+            {
+                auto buffer = std::make_shared<QByteArray>();
+                connect(sock, &QTcpSocket::readyRead, this, [this, sock, buffer]() {
+                    buffer->append(sock->readAll());
+                    const int headerEnd = buffer->indexOf("\r\n\r\n");
+                    if (headerEnd < 0)
+                        return;
+                    int contentLength = 0;
+                    for (const QByteArray &line : buffer->left(headerEnd).split('\n'))
+                    {
+                        if (line.toLower().startsWith("content-length:"))
+                            contentLength = line.mid(15).trimmed().toInt();
+                    }
+                    if (buffer->size() < headerEnd + 4 + contentLength)
+                        return;
+                    ++requestCount;
+                    QJsonObject lesson;
+                    lesson.insert(QStringLiteral("summary"),
+                                  QStringLiteral("通过对象生命周期管理资源"));
+                    lesson.insert(QStringLiteral("content"),
+                                  QStringLiteral("1. 是什么：虚函数表是编译器为含虚函数的类生成的函数指针表。\n"
+                                                 "2. 为什么重要：它让基类指针在运行时找到派生类的正确实现。\n"
+                                                 "3. 核心原理：每个多态对象保存指向虚函数表的指针，调用虚函数时查表跳转。"));
+                    lesson.insert(QStringLiteral("example"),
+                                  QStringLiteral("Shape *s = new Circle(); s->draw(); // 通过虚函数表调用 Circle::draw"));
+                    lesson.insert(QStringLiteral("pitfalls"),
+                                  QJsonArray{QStringLiteral("误区：构造函数里调用虚函数不会分派到派生类。")});
+                    QJsonObject selfCheck;
+                    selfCheck.insert(QStringLiteral("question"),
+                                     QStringLiteral("虚函数表何时创建？"));
+                    selfCheck.insert(QStringLiteral("answer"), QStringLiteral("编译期为每个多态类创建。"));
+                    lesson.insert(QStringLiteral("selfCheck"), selfCheck);
+                    lesson.insert(QStringLiteral("knowledgeType"), QStringLiteral("原理"));
+                    const QByteArray body = chatCompletionBody(
+                        QString::fromUtf8(QJsonDocument(lesson).toJson(QJsonDocument::Compact)));
+                    QByteArray response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                          "Content-Length: " + QByteArray::number(body.size())
+                                          + "\r\nConnection: close\r\n\r\n" + body;
+                    sock->write(response);
+                    sock->flush();
+                    sock->disconnectFromHost();
+                });
+            }
+        });
+    }
+
+    bool start() { return m_server.listen(QHostAddress::LocalHost, 0); }
+    QString baseUrl() const
+    {
+        return QStringLiteral("http://127.0.0.1:%1/v1").arg(m_server.serverPort());
+    }
+
+    int requestCount = 0;
+
+private:
+    QTcpServer m_server;
+};
+
+struct LlmEnvGuard
+{
+    ~LlmEnvGuard()
+    {
+        for (const char *name : {"KF_LLM_ENABLED", "KF_LLM_BASE_URL", "KF_LLM_MODEL",
+                                 "KF_LLM_FALLBACK_MODEL", "KF_LLM_API_KEY", "KF_LLM_TIMEOUT_MS",
+                                 "KF_LLM_MAX_RETRIES"})
+            qunsetenv(name);
+    }
+};
+
+} // namespace
 
 /**
  * @brief 今日学习内容（标题 / 内容 / 示例）与任务呈现（标题 + 预计时间）验收。
@@ -38,10 +143,13 @@ class TestLearningContent : public QObject
 private slots:
     void initTestCase();
     void composePrefersNodeContentAndExtractsExample();
+    void composeExtractsMultilineExampleSection();
+    void hasLessonContentMatchesLessonDepth();
     void composeFallsBackToSourcesWhenContentEmpty();
     void composeGivesLearningPointsWhenNoMaterial();
     void forKnowledgeReadsDiscoverySnippet();
     void todayPageShowsTitleTimeAndContent();
+    void todayPageGeneratesLessonOnDemand();
     void planPageShowsTaskDetailAndStartTodaySignal();
     void githubChromeHeadingsAreFiltered();
 
@@ -109,6 +217,50 @@ void TestLearningContent::composePrefersNodeContentAndExtractsExample()
     QVERIFY(content.fromNodeContent);
     QVERIFY(content.content.contains(QStringLiteral("生命周期绑定")));
     QVERIFY(content.example.contains(QStringLiteral("unique_ptr")));
+}
+
+void TestLearningContent::composeExtractsMultilineExampleSection()
+{
+    domain::KnowledgeNode node;
+    node.id = 11;
+    node.name = QStringLiteral("RAII");
+    node.description = QStringLiteral("资源获取即初始化");
+    node.content = QStringLiteral(
+        "1. 是什么：RAII 把资源生命周期绑定到对象生命周期上。\n\n"
+        "示例：\n"
+        "std::unique_ptr<int> p = std::make_unique<int>(42);\n"
+        "// 离开作用域自动释放\n\n"
+        "常见误区：\n"
+        "手动 delete 容易在异常路径泄漏。\n\n"
+        "自测：\n"
+        "问题：unique_ptr 何时释放？参考答案：析构时。");
+    const domain::LearningContent content =
+        application::LearningContentService::compose(node, QStringLiteral("C++"), {}, {});
+    QVERIFY(content.content.contains(QStringLiteral("常见误区")));
+    QVERIFY(content.example.contains(QStringLiteral("unique_ptr")));
+    QVERIFY2(content.example.contains(QStringLiteral("离开作用域自动释放")),
+             qPrintable(content.example));
+    QVERIFY(!content.example.contains(QStringLiteral("常见误区")));
+}
+
+void TestLearningContent::hasLessonContentMatchesLessonDepth()
+{
+    domain::KnowledgeNode node;
+    QVERIFY(!application::LearningContentService::hasLessonContent(node));
+
+    node.content = QStringLiteral("很短");
+    node.description = QStringLiteral("知识发现候选（任务主题：C++）");
+    QVERIFY(!application::LearningContentService::hasLessonContent(node));
+
+    node.contentOrigin = QStringLiteral("model_generated");
+    QVERIFY(!application::LearningContentService::hasLessonContent(node));
+    node.content = QString(140, QChar(0x5b66));
+    QVERIFY(application::LearningContentService::hasLessonContent(node));
+
+    domain::KnowledgeNode manual;
+    manual.content = QStringLiteral("用户自己写的简短正文");
+    manual.description = QStringLiteral("真实简介");
+    QVERIFY(application::LearningContentService::hasLessonContent(manual));
 }
 
 void TestLearningContent::composeFallsBackToSourcesWhenContentEmpty()
@@ -268,6 +420,74 @@ void TestLearningContent::todayPageShowsTitleTimeAndContent()
     QVERIFY(note != nullptr);
     QVERIFY2(note->text().contains(QStringLiteral("已开始")), qPrintable(note->text()));
     QCOMPARE(contentTitle->text(), QStringLiteral("RAII 资源管理"));
+}
+
+void TestLearningContent::todayPageGeneratesLessonOnDemand()
+{
+    MiniLessonServer server;
+    QVERIFY(server.start());
+    LlmEnvGuard envGuard;
+    qputenv("KF_LLM_ENABLED", "1");
+    qputenv("KF_LLM_BASE_URL", server.baseUrl().toUtf8());
+    qputenv("KF_LLM_MODEL", "test-model");
+    qputenv("KF_LLM_FALLBACK_MODEL", "test-model");
+    qputenv("KF_LLM_API_KEY", "test-key");
+    qputenv("KF_LLM_TIMEOUT_MS", "5000");
+    qputenv("KF_LLM_MAX_RETRIES", "0");
+
+    const qint64 subjectId = createSubject(QStringLiteral("LC 按需微课主题"));
+    QVERIFY(subjectId > 0);
+    qint64 knowledgeId = 0;
+    {
+        application::KnowledgeService knowledge(*m_db);
+        QVERIFY(knowledge
+                    .create(subjectId, QStringLiteral("虚函数表"),
+                            QStringLiteral("知识发现候选（任务主题：C++）"), QString(),
+                            &knowledgeId)
+                    .isOk());
+    }
+    QVERIFY(knowledgeId > 0);
+    QVERIFY(createPlan(subjectId) > 0);
+
+    application::SubjectService subjects(*m_db);
+    application::StudyPlanService plans(*m_db);
+    application::LearningService learning(*m_db);
+    application::KnowledgeService knowledge(*m_db);
+    application::LearningContentService contentService(*m_db);
+
+    presentation::TodayPage page(&subjects, &plans, &learning, nullptr, &knowledge,
+                                 &contentService);
+    page.resize(1000, 760);
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
+
+    auto *taskList = page.findChild<QListWidget *>(QStringLiteral("todayTaskList"));
+    QVERIFY(taskList != nullptr);
+    QVERIFY(taskList->count() >= 1);
+    taskList->setCurrentRow(0);
+
+    auto *contentBody = page.findChild<QLabel *>(QStringLiteral("learningContentBody"));
+    auto *contentExample = page.findChild<QLabel *>(QStringLiteral("learningContentExample"));
+    QVERIFY(contentBody != nullptr && contentExample != nullptr);
+
+    // 空壳知识点：选中任务后先显示「正在生成微课」，后台完成后自动刷新为可学习的微课正文，
+    // 不再只显示资料摘要并让用户自己去打开网页。
+    QTRY_VERIFY_WITH_TIMEOUT(
+        contentBody->text().contains(QStringLiteral("虚函数表是编译器")), 15000);
+    QVERIFY2(contentBody->text().contains(QStringLiteral("常见误区")),
+             qPrintable(contentBody->text()));
+    QVERIFY2(contentBody->text().contains(QStringLiteral("自测")),
+             qPrintable(contentBody->text()));
+    QVERIFY2(contentExample->text().contains(QStringLiteral("虚函数表")),
+             qPrintable(contentExample->text()));
+    QVERIFY(server.requestCount >= 1);
+
+    infra::KnowledgeRepository repo(*m_db);
+    domain::KnowledgeNode stored;
+    QVERIFY(repo.findNode(knowledgeId, &stored).isOk());
+    QCOMPARE(stored.contentOrigin, QStringLiteral("model_generated"));
+    QVERIFY(stored.content.contains(QStringLiteral("虚函数表是编译器")));
+    QVERIFY(!stored.description.startsWith(QStringLiteral("知识发现候选")));
 }
 
 void TestLearningContent::planPageShowsTaskDetailAndStartTodaySignal()

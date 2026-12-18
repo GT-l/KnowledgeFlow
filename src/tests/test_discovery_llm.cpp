@@ -15,6 +15,8 @@
 #include <memory>
 
 #include "Application/KnowledgeDiscoveryEngine.h"
+#include "Application/KnowledgeService.h"
+#include "Application/LearningContentService.h"
 #include "Application/SubjectService.h"
 #include "Application/TopicUnderstandingService.h"
 #include "Domain/AppPaths.h"
@@ -231,6 +233,8 @@ private slots:
     void retriesOnRateLimitAndFallsBackToFallbackModel();
     void timeoutAndFailuresFallBackToRulePathInService();
     void proofreadResourceExtractsValidPointsAndFiltersNoise();
+    void generateLessonParsesStructuredLessonAndRejectsShallow();
+    void generatedLessonIsStoredAndReused();
     void llmConfigStoreRoundTripAndEnvOverride();
     void engineUsesProofreadPointsWithContentAndOverview();
 
@@ -886,7 +890,7 @@ void TestDiscoveryLlm::proofreadResourceExtractsValidPointsAndFiltersNoise()
     const int idx = req.indexOf("\r\n\r\n");
     QVERIFY(idx > 0);
     const QJsonObject body = QJsonDocument::fromJson(req.mid(idx + 4)).object();
-    QCOMPARE(body.value(QStringLiteral("max_tokens")).toInt(), 1400);
+    QCOMPARE(body.value(QStringLiteral("max_tokens")).toInt(), 1800);
     const QJsonArray msgs = body.value(QStringLiteral("messages")).toArray();
     QVERIFY(msgs.size() >= 2);
     QVERIFY(msgs.at(0).toObject().value(QStringLiteral("content")).toString().contains(
@@ -919,6 +923,85 @@ void TestDiscoveryLlm::proofreadResourceExtractsValidPointsAndFiltersNoise()
                  .code(),
              ErrorCode::LlmUnavailable);
     QVERIFY(badOut.isEmpty());
+}
+
+void TestDiscoveryLlm::generateLessonParsesStructuredLessonAndRejectsShallow()
+{
+    FakeLlmServer server;
+    QVERIFY(server.start());
+    setLlmEnv(server.baseUrl(), QStringLiteral("primary-model"),
+              QStringLiteral("fallback-model"), QStringLiteral("test-secret-key"), 3000, 0);
+    OpenAiCompatibleEnhancer enhancer = OpenAiCompatibleEnhancer::fromEnvironment();
+    QVERIFY(enhancer.available());
+
+    QJsonObject lesson;
+    lesson.insert(QStringLiteral("summary"), QStringLiteral("用对象生命周期自动管理资源的技术"));
+    lesson.insert(QStringLiteral("content"),
+                  QStringLiteral("1. 是什么：RAII 把资源的获取与释放绑定到对象构造与析构上。\n"
+                                 "2. 为什么重要：异常路径也能自动释放，避免内存泄漏。\n"
+                                 "3. 怎么用：把资源封装进类，构造时获取、析构时释放。"));
+    lesson.insert(QStringLiteral("example"),
+                  QStringLiteral("class File { FILE *f; public: File(const char *p){f=fopen(p,\"r\");} "
+                                 "~File(){if(f)fclose(f);} };"));
+    // 模型可能把 pitfalls 写成数组、selfCheck 写成 {question, answer} 对象，必须宽松解析。
+    lesson.insert(QStringLiteral("pitfalls"),
+                  QJsonArray{QStringLiteral("误区：只靠手动 delete，异常发生时资源泄漏。"),
+                             QStringLiteral("误区：把同一裸指针交给两个 shared_ptr。")});
+    QJsonObject selfCheck;
+    selfCheck.insert(QStringLiteral("question"), QStringLiteral("unique_ptr 离开作用域会发生什么？"));
+    selfCheck.insert(QStringLiteral("answer"), QStringLiteral("自动释放所管理的对象。"));
+    lesson.insert(QStringLiteral("selfCheck"), selfCheck);
+    lesson.insert(QStringLiteral("knowledgeType"), QStringLiteral("概念"));
+    server.enqueueChat(QString::fromUtf8(QJsonDocument(lesson).toJson(QJsonDocument::Compact)));
+
+    ResourceKnowledgePoint out;
+    const AppError err =
+        enhancer.generateLesson(QStringLiteral("C++"), QStringLiteral("RAII"),
+                                QStringLiteral("RAII 是资源获取即初始化。"), &out);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QCOMPARE(out.title, QStringLiteral("RAII"));
+    QCOMPARE(out.summary, QStringLiteral("用对象生命周期自动管理资源的技术"));
+    QVERIFY(out.content.contains(QStringLiteral("是什么")));
+    QVERIFY2(out.content.contains(QLatin1Char('\n')), "微课正文必须保留多行分点结构");
+    QVERIFY(out.example.contains(QStringLiteral("File")));
+    QVERIFY(out.pitfalls.contains(QStringLiteral("误区")));
+    QVERIFY2(out.pitfalls.contains(QStringLiteral("两个 shared_ptr")), qPrintable(out.pitfalls));
+    QVERIFY(out.selfCheck.contains(QStringLiteral("问题：")));
+    QVERIFY(out.selfCheck.contains(QStringLiteral("参考答案：")));
+    QCOMPARE(out.knowledgeType, QStringLiteral("概念"));
+
+    const QByteArray &req = server.requests.last();
+    const int idx = req.indexOf("\r\n\r\n");
+    QVERIFY(idx > 0);
+    const QJsonObject body = QJsonDocument::fromJson(req.mid(idx + 4)).object();
+    QCOMPARE(body.value(QStringLiteral("max_tokens")).toInt(), 1600);
+    const QJsonArray msgs = body.value(QStringLiteral("messages")).toArray();
+    QVERIFY(msgs.size() >= 2);
+    QVERIFY(msgs.at(0).toObject().value(QStringLiteral("content")).toString().contains(
+        QStringLiteral("微课")));
+    const QString userMsg = msgs.at(1).toObject().value(QStringLiteral("content")).toString();
+    QVERIFY(userMsg.contains(QStringLiteral("RAII")));
+    QVERIFY(userMsg.contains(QStringLiteral("hints")));
+
+    // 过短/缺字段的返回被判为失败，调用方回落资料摘要展示。
+    server.enqueueChat(QStringLiteral("{\"summary\":\"太短\",\"content\":\"只有一句\"}"));
+    ResourceKnowledgePoint shallow;
+    QCOMPARE(enhancer.generateLesson(QStringLiteral("C++"), QStringLiteral("RAII"), QString(),
+                                     &shallow)
+                 .code(),
+             ErrorCode::LlmUnavailable);
+    QVERIFY(shallow.content.isEmpty());
+
+    // 包含未提供的 URL → 拒绝。
+    QJsonObject withUrl = lesson;
+    withUrl.insert(QStringLiteral("content"),
+                   withUrl.value(QStringLiteral("content")).toString()
+                       + QStringLiteral(" 详见 https://evil.example/x"));
+    server.enqueueChat(QString::fromUtf8(QJsonDocument(withUrl).toJson(QJsonDocument::Compact)));
+    QCOMPARE(enhancer.generateLesson(QStringLiteral("C++"), QStringLiteral("RAII"), QString(),
+                                     &shallow)
+                 .code(),
+             ErrorCode::LlmUnavailable);
 }
 
 void TestDiscoveryLlm::llmConfigStoreRoundTripAndEnvOverride()
@@ -1027,6 +1110,8 @@ public:
         p1.summary = QStringLiteral("自动管理内存的对象");
         p1.content = QStringLiteral("智能指针通过 RAII 自动释放内存。");
         p1.example = QStringLiteral("std::shared_ptr<int> p = std::make_shared<int>(42);");
+        p1.pitfalls = QStringLiteral("不要用两个 shared_ptr 分别接管同一裸指针。");
+        p1.selfCheck = QStringLiteral("问题：shared_ptr 何时释放对象？参考答案：引用计数归零时。");
         p1.evidence = QStringLiteral("智能指针用于自动管理内存");
         p1.confidence = 0.85;
         out->append(p1);
@@ -1039,9 +1124,108 @@ public:
         out->append(p2);
         return AppError::ok();
     }
+
+    mutable int lessonCalls = 0;
+    AppError generateLesson(const QString &, const QString &name, const QString &,
+                            ResourceKnowledgePoint *out) const override
+    {
+        if (!out)
+            return AppError(ErrorCode::InvalidArgument, QStringLiteral("null output"));
+        ++lessonCalls;
+        out->title = name;
+        out->summary = name + QStringLiteral("：一句话定义");
+        out->content = QStringLiteral(
+            "1. 是什么：%1 是 %2 学习体系中的核心概念，用来解决一类具体问题。\n"
+            "2. 为什么重要：不理解它，后续的进阶内容会缺少基础，遇到问题时也无法判断该用哪种做法。\n"
+            "3. 核心原理与使用步骤：先明确它的输入与输出，再按「定义 → 适用场景 → 操作步骤 → 验证结果」的顺序理解；"
+            "实际使用时先写最小示例验证，再逐步加入边界情况。")
+                           .arg(name, QStringLiteral("C++"));
+        out->example = QStringLiteral(
+            "示例场景：写一个最小程序，只保留 %1 的关键步骤，运行后观察输出并解释每一步在做什么。")
+                           .arg(name);
+        out->pitfalls = QStringLiteral("常见误区：只背结论不理解原理，换一个场景就不会用。");
+        out->selfCheck = QStringLiteral("问题：%1 解决什么问题？参考答案：结合它适用的场景与边界条件说明。")
+                             .arg(name);
+        out->knowledgeType = QStringLiteral("概念");
+        out->confidence = 0.78;
+        return AppError::ok();
+    }
 };
 
 } // namespace
+
+void TestDiscoveryLlm::generatedLessonIsStoredAndReused()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppPaths::setOverrideRoot(dir.path());
+    Database db(QStringLiteral("kf-lesson-store-test"));
+    QVERIFY(db.open(dir.path() + QStringLiteral("/lesson.db")).isOk());
+    SubjectService subjects(db);
+    qint64 subjectId = 0;
+    QVERIFY(subjects.create(QStringLiteral("C++"), QStringLiteral("C++"), QString(), &subjectId)
+                .isOk());
+    KnowledgeService knowledge(db);
+    qint64 knowledgeId = 0;
+    QVERIFY(knowledge
+                .create(subjectId, QStringLiteral("智能指针"),
+                        QStringLiteral("知识发现候选（任务主题：C++）"), QString(), &knowledgeId)
+                .isOk());
+    QVERIFY(knowledgeId > 0);
+
+    LearningContentService contentService(db);
+    auto enhancer = std::make_shared<FakeProofreadEnhancer>();
+
+    domain::LearningContent content;
+    bool generated = false;
+    const AppError err =
+        contentService.generateLesson(knowledgeId, enhancer, &content, &generated);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QVERIFY(generated);
+    QCOMPARE(enhancer->lessonCalls, 1);
+    QCOMPARE(content.title, QStringLiteral("智能指针"));
+    QVERIFY(content.fromNodeContent);
+    QVERIFY(content.content.contains(QStringLiteral("是什么")));
+    QVERIFY(content.content.contains(QStringLiteral("常见误区")));
+    QVERIFY(content.content.contains(QStringLiteral("自测")));
+    QVERIFY(content.example.contains(QStringLiteral("最小程序")));
+
+    KnowledgeRepository repo(db);
+    KnowledgeNode stored;
+    QVERIFY(repo.findNode(knowledgeId, &stored).isOk());
+    QCOMPARE(stored.contentOrigin, QStringLiteral("model_generated"));
+    QVERIFY(stored.description.contains(QStringLiteral("一句话定义")));
+    QVERIFY(!stored.description.startsWith(QStringLiteral("知识发现候选")));
+    QVERIFY(stored.content.contains(QStringLiteral("核心原理与使用步骤")));
+
+    // 已有实质微课：再次请求不再调用模型。
+    domain::LearningContent again;
+    bool regenerated = true;
+    QVERIFY(contentService.generateLesson(knowledgeId, enhancer, &again, &regenerated).isOk());
+    QVERIFY(!regenerated);
+    QCOMPARE(enhancer->lessonCalls, 1);
+
+    // 空正文 + 通用占位简介 → 需要生成；模型不可用时返回 LlmUnavailable 且不改库。
+    qint64 emptyId = 0;
+    QVERIFY(knowledge
+                .create(subjectId, QStringLiteral("虚函数表"),
+                        QStringLiteral("知识发现候选（任务主题：C++）"), QString(), &emptyId)
+                .isOk());
+    KnowledgeNode before;
+    QVERIFY(repo.findNode(emptyId, &before).isOk());
+    QVERIFY(!LearningContentService::hasLessonContent(before));
+    domain::LearningContent none;
+    bool noneGenerated = true;
+    QCOMPARE(contentService.generateLesson(emptyId, nullptr, &none, &noneGenerated).code(),
+             ErrorCode::LlmUnavailable);
+    QVERIFY(!noneGenerated);
+    KnowledgeNode unchanged;
+    QVERIFY(repo.findNode(emptyId, &unchanged).isOk());
+    QVERIFY(unchanged.content.trimmed().isEmpty());
+
+    db.close();
+    AppPaths::clearOverrideRoot();
+}
 
 void TestDiscoveryLlm::engineUsesProofreadPointsWithContentAndOverview()
 {
@@ -1130,6 +1314,9 @@ void TestDiscoveryLlm::engineUsesProofreadPointsWithContentAndOverview()
             QVERIFY(n.content.contains(QStringLiteral("RAII")));
             QVERIFY(n.content.contains(QStringLiteral("示例")));
             QVERIFY(n.content.contains(QStringLiteral("shared_ptr")));
+            QVERIFY(n.content.contains(QStringLiteral("常见误区")));
+            QVERIFY(n.content.contains(QStringLiteral("自测")));
+            QVERIFY(n.content.contains(QStringLiteral("参考答案")));
             QCOMPARE(n.contentOrigin, QStringLiteral("model_generated"));
         }
         if (n.name == QStringLiteral("C++"))

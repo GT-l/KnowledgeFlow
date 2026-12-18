@@ -53,21 +53,38 @@ struct SemanticRelationSuggestion
 };
 
 /**
- * @brief 资料校对后的一条知识点（标题 / 简介 / 正文 / 示例 / 原文依据）。
+ * @brief 校对/生成后的一条知识点（微课）：标题 / 简介 / 正文 / 示例 / 误区 / 自测 / 原文依据。
  *
  * evidence 必须是页面正文中原样出现的片段（由实现校验），用于防止模型编造；
- * content/example 是模型基于原文的整理，调用方标记为 model_generated。
+ * content/example/pitfalls/selfCheck 是模型基于原文与通用知识整理的教学内容，
+ * 调用方标记为 model_generated；其中 content 要求是「能独立读懂」的分点讲解，
+ * 而不是一句简介（v0.0.13 起）。
  */
 struct ResourceKnowledgePoint
 {
     QString title;
-    QString summary;       ///< 一句话简介
-    QString content;       ///< 2–4 句准确讲解
-    QString example;       ///< 页面中的示例/代码/用法（可为空）
+    QString summary;       ///< 一句话简介（不超过 60 字）
+    QString content;       ///< 分点讲解：是什么 / 为什么重要 / 核心原理或使用步骤
+    QString example;       ///< 完整示例：代码/命令/场景 + 解释（可为空）
+    QString pitfalls;      ///< 常见误区/易错点（可为空）
+    QString selfCheck;     ///< 自测题 + 参考答案（可为空）
     QString evidence;      ///< 原文依据片段（必须能在页面文本中找到）
     QString knowledgeType;
     double confidence = 0.6;
 };
+
+/// 把结构化微课字段拼成知识点正文（保留多行分段；示例/误区/自测各自成节）。
+inline QString formatLessonContent(const ResourceKnowledgePoint &point)
+{
+    QString text = point.content.trimmed();
+    if (!point.example.trimmed().isEmpty())
+        text += QStringLiteral("\n\n示例：\n") + point.example.trimmed();
+    if (!point.pitfalls.trimmed().isEmpty())
+        text += QStringLiteral("\n\n常见误区：\n") + point.pitfalls.trimmed();
+    if (!point.selfCheck.trimmed().isEmpty())
+        text += QStringLiteral("\n\n自测：\n") + point.selfCheck.trimmed();
+    return text;
+}
 
 /**
  * @brief E11 语义增强端口（LLM 可选增强，独立于发现主流程）。
@@ -119,6 +136,21 @@ public:
         if (out)
             out->clear();
         return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 资料校对不可用"));
+    }
+
+    /// 为单个知识点生成一节自包含微课（概念讲解 / 示例 / 常见误区 / 自测）。
+    /// hints 可为空（无资料时由模型结合通用知识讲解）；默认实现返回 LlmUnavailable，
+    /// 调用方回落到已有正文/资料摘要，不得覆盖用户已填内容。
+    virtual AppError generateLesson(const QString &parentTopic, const QString &name,
+                                    const QString &hintText,
+                                    ResourceKnowledgePoint *out) const
+    {
+        Q_UNUSED(parentTopic);
+        Q_UNUSED(name);
+        Q_UNUSED(hintText);
+        if (out)
+            *out = ResourceKnowledgePoint();
+        return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 微课生成不可用"));
     }
 };
 

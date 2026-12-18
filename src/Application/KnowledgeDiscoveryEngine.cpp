@@ -96,12 +96,14 @@ DiscoveryConfig parseConfig(const QString &configJson, const QString &language)
         // 收紧发现预算，避免一次生成拖到几小时且仍然只产出碎片。
         config.maxDepth = qBound(1, config.maxDepth, 3);
         config.maxNodes = qBound(1, config.maxNodes, 30);
-        config.maxPages = qBound(1, config.maxPages, 8);
-        config.maxTotalQueries = qBound(1, config.maxTotalQueries, 16);
+        config.maxPages = qBound(1, config.maxPages, 6);
+        config.maxTotalQueries = qBound(1, config.maxTotalQueries, 12);
         config.maxQueriesPerNode = qBound(1, config.maxQueriesPerNode, 3);
         config.maxResultsPerQuery = qBound(1, config.maxResultsPerQuery, 5);
-        if (config.maxRuntimeSeconds <= 0 || config.maxRuntimeSeconds > 180)
-            config.maxRuntimeSeconds = 180;
+        // 免费模型逐页串行校对，单页 30-60 秒；限制总时长保证一次生成几分钟内结束。
+        // 未被校对的关键词节点会在用户打开任务时按需生成微课（LessonGenerationJob）。
+        if (config.maxRuntimeSeconds <= 0 || config.maxRuntimeSeconds > 120)
+            config.maxRuntimeSeconds = 120;
     }
     return config;
 }
@@ -139,10 +141,8 @@ KnowledgeCandidate makeLlmCandidate(const DiscoveryNodeRecord &node, qint64 pare
     KnowledgeCandidate kc;
     kc.name = node.keyword;
     kc.summary = point.summary;
-    QString content = point.content.trimmed();
-    if (!point.example.trimmed().isEmpty())
-        content += QStringLiteral("\n\n示例：\n") + point.example.trimmed();
-    kc.content = content;
+    // 微课正文：讲解 + 示例 + 常见误区 + 自测（保留多行分段）。
+    kc.content = domain::formatLessonContent(point);
     kc.keywords = QStringList{node.keyword};
     kc.parentId = parentKnowledgeId;
     kc.algorithm = QStringLiteral("e11-llm-proofreader");
@@ -950,9 +950,7 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
             && !overview.isEmpty())
         {
             const domain::ResourceKnowledgePoint &pt = overview.first();
-            QString content = pt.content.trimmed();
-            if (!pt.example.trimmed().isEmpty())
-                content += QStringLiteral("\n\n示例：\n") + pt.example.trimmed();
+            const QString content = domain::formatLessonContent(pt);
             domain::KnowledgeCandidate kc;
             kc.name = task.rootTopic;
             kc.summary = pt.summary;

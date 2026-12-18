@@ -59,6 +59,9 @@ public:
     AppError updateNode(qint64 id, const QString &name, const QString &description,
                         const QString &content, int difficulty, int estimatedMinutes,
                         int importance);
+    /// v0.0.13：写回按需生成的微课正文（content_origin='model_generated'）。
+    /// 仅当原简介为空或仍是通用占位时替换为模型给出的一句话定义；保留用户已填简介。
+    AppError applyGeneratedLesson(qint64 id, const QString &summary, const QString &content);
     AppError confirm(qint64 id);   ///< candidate → confirmed，且 source_type='user'
     AppError archive(qint64 id);   ///< → archived（算法不得恢复/覆盖）
     /// 合并来源到目标：证据/子节点/关系迁到目标，来源标记 merged。

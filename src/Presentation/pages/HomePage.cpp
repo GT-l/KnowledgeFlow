@@ -598,11 +598,11 @@ bool HomePage::generateKnowledgeSystem(const QString &topicText)
     // 因此使用更小的发现预算并限制总时长，保证几分钟内产出可读知识体系。
     config.insert(QStringLiteral("maxDepth"), llmActive ? 2 : 3);
     config.insert(QStringLiteral("maxNodes"), llmActive ? 26 : 80);
-    config.insert(QStringLiteral("maxPages"), llmActive ? 6 : 50);
-    config.insert(QStringLiteral("maxTotalQueries"), llmActive ? 12 : 160);
+    config.insert(QStringLiteral("maxPages"), llmActive ? 4 : 50);
+    config.insert(QStringLiteral("maxTotalQueries"), llmActive ? 8 : 160);
     config.insert(QStringLiteral("maxQueriesPerNode"), llmActive ? 2 : 5);
     config.insert(QStringLiteral("maxResultsPerQuery"), llmActive ? 4 : 6);
-    config.insert(QStringLiteral("maxRuntimeSeconds"), llmActive ? 150 : 300);
+    config.insert(QStringLiteral("maxRuntimeSeconds"), llmActive ? 120 : 300);
     config.insert(QStringLiteral("staleRoundsToStop"), 3);
     config.insert(QStringLiteral("providers"), QJsonArray::fromStringList(providers));
 

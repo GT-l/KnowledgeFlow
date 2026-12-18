@@ -13,6 +13,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QUrl>
+#include <QVector>
 
 #include <cmath>
 #include <utility>
@@ -838,6 +839,36 @@ QString squashForMatch(const QString &text)
     return out;
 }
 
+/// 最长公共子串长度：用于宽松但仍有约束的「原文依据」校验。
+/// 模型常把页面原句里的括号补充略去（如「RAII（资源获取即初始化）把…」写成「RAII 把…」），
+/// 此时只要与页面有 >=8 个连续字符原样重合，就认为依据来自页面而非编造。
+int longestCommonSubstringLength(const QString &a, const QString &b)
+{
+    if (a.isEmpty() || b.isEmpty())
+        return 0;
+    QVector<int> prev(b.size() + 1, 0);
+    QVector<int> cur(b.size() + 1, 0);
+    int best = 0;
+    for (int i = 1; i <= a.size(); ++i)
+    {
+        for (int j = 1; j <= b.size(); ++j)
+        {
+            if (a.at(i - 1) == b.at(j - 1))
+            {
+                cur[j] = prev[j - 1] + 1;
+                if (cur[j] > best)
+                    best = cur[j];
+            }
+            else
+            {
+                cur[j] = 0;
+            }
+        }
+        prev.swap(cur);
+    }
+    return best;
+}
+
 bool isResourceNoiseTitle(const QString &title)
 {
     static const QSet<QString> kNoise = {
@@ -875,6 +906,71 @@ QString clippedField(const QString &text, int maxLength)
     return s;
 }
 
+/// 保留换行的长文本裁剪：微课正文的「1. 2. 3.」分点与示例代码必须保留行结构，
+/// 不能像 clippedField 那样把换行压成空格。
+QString clippedLongText(const QString &text, int maxLength)
+{
+    QString s = text;
+    s.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    s.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    s = s.trimmed();
+    s.replace(QRegularExpression(QStringLiteral("\n{3,}")), QStringLiteral("\n\n"));
+    if (s.size() > maxLength)
+        s = s.left(maxLength - 1) + QStringLiteral("…");
+    return s;
+}
+
+/// 宽松读取模型字段：模型可能把同一字段写成字符串、字符串数组或对象
+/// （例如 pitfalls 返回 ["误区1","误区2"]、selfCheck 返回 {"question","answer"}）。
+/// 统一转成保留换行的纯文本，避免整段内容因类型不符被静默丢弃。
+QString jsonTextValue(const QJsonValue &value, int maxLength)
+{
+    if (value.isString())
+        return clippedLongText(value.toString(), maxLength);
+    if (value.isArray())
+    {
+        QStringList parts;
+        for (const QJsonValue &item : value.toArray())
+        {
+            const QString t = item.isString() ? item.toString().trimmed()
+                                              : jsonTextValue(item, maxLength);
+            if (!t.isEmpty())
+                parts.append(t);
+        }
+        return clippedLongText(parts.join(QLatin1Char('\n')), maxLength);
+    }
+    if (value.isObject())
+    {
+        const QJsonObject obj = value.toObject();
+        const QString question = obj.value(QStringLiteral("question"))
+                                     .toString(obj.value(QStringLiteral("问题")).toString())
+                                     .trimmed();
+        const QString answer = obj.value(QStringLiteral("answer"))
+                                   .toString(obj.value(QStringLiteral("答案")).toString())
+                                   .trimmed();
+        if (!question.isEmpty() || !answer.isEmpty())
+        {
+            QStringList parts;
+            if (!question.isEmpty())
+                parts.append(QStringLiteral("问题：") + question);
+            if (!answer.isEmpty())
+                parts.append(QStringLiteral("参考答案：") + answer);
+            return clippedLongText(parts.join(QLatin1Char('\n')), maxLength);
+        }
+        QStringList parts;
+        for (auto it = obj.begin(); it != obj.end(); ++it)
+        {
+            const QString t = it.value().isString()
+                                  ? it.value().toString().trimmed()
+                                  : jsonTextValue(it.value(), maxLength);
+            if (!t.isEmpty())
+                parts.append(t);
+        }
+        return clippedLongText(parts.join(QLatin1Char('\n')), maxLength);
+    }
+    return QString();
+}
+
 } // namespace
 
 AppError OpenAiCompatibleEnhancer::proofreadResource(
@@ -892,27 +988,50 @@ AppError OpenAiCompatibleEnhancer::proofreadResource(
     if (trimmedPage.size() < 60)
         return AppError::ok(); // 页面正文太短，交由规则抽取
 
+    // parentTopic 为空 = 为根主题生成「学习总览」（导读微课）。
+    const bool overviewMode = parentTopic.trimmed().isEmpty();
     const QString pageSnippet = trimmedPage.left(3500);
-    const QString systemPrompt = QStringLiteral(
-        "你是学习资料校对与知识点整理助手。用户会给出一页网页的正文（可能夹带导航、页脚、"
-        "登录注册、仓库文件列表、标签等噪声）。请从正文中提炼 2-5 个真正值得学习的知识点，"
-        "过滤所有导航菜单、页脚、仓库界面套话、标签列表与评论套话。"
-        "每个知识点字段：title（简短规范的名词短语，2-30 字，优先中文，专有名词保留英文）、"
-        "summary（一句话定义/简介，不超过 50 字）、content（1-3 句准确讲解，不超过 150 字，"
-        "只能依据页面正文，不得编造页面没有的事实）、example（页面中出现的代码片段、命令或具体用法示例，没有就留空）、"
-        "evidence（从页面正文原样摘录的一句依据，10-80 字，不得改写）、"
-        "knowledgeType（概念/原理/方法/示例/工具/术语）、confidence（0-1）。"
-        "只输出一个 JSON 对象：{\"points\":[{\"title\":\"\",\"summary\":\"\",\"content\":\"\","
-        "\"example\":\"\",\"evidence\":\"\",\"knowledgeType\":\"\",\"confidence\":0.7}]}。"
-        "不要输出 URL、Markdown 或解释。");
+    const QString systemPrompt =
+        overviewMode
+            ? QStringLiteral(
+                  "你是学习资料校对与课程设计助手。用户会给出一个学习主题和该主题下已整理的知识点清单摘要。"
+                  "请为主题写一份学习总览（导读微课），帮助自学者先建立整体认识："
+                  "content 分点讲解「是什么 / 包含哪些核心内容（列出 3-5 个模块）/ 建议的学习顺序」，"
+                  "180-350 字；example 给一个能体现主题价值的入门示例并解释；"
+                  "pitfalls 给初学者最容易踩的 1 个误区；selfCheck 给 1 个自测问题与参考答案"
+                  "（格式「问题：……参考答案：……」）；summary 一句话概括主题，不超过 60 字；"
+                  "title 用主题名；evidence 从摘要中原样摘录一句。"
+                  "只输出一个 JSON 对象：{\"points\":[{\"title\":\"\",\"summary\":\"\",\"content\":\"\","
+                  "\"example\":\"\",\"pitfalls\":\"\",\"selfCheck\":\"\",\"evidence\":\"\","
+                  "\"knowledgeType\":\"\",\"confidence\":0.7}]}，points 只放 1 条。"
+                  "不要输出 URL、Markdown 或解释。")
+            : QStringLiteral(
+                  "你是学习资料校对与课程设计助手。用户会给出一页网页的正文（可能夹带导航、页脚、"
+                  "登录注册、仓库文件列表、标签等噪声）。请从正文中提炼 2-3 个真正值得学习的知识点，"
+                  "过滤所有导航菜单、页脚、仓库界面套话、标签列表与评论套话。"
+                  "每个知识点都要写成能让自学者不查资料就学会的微课，不要只给一句简介。字段："
+                  "title（简短规范的名词短语，2-30 字，优先中文，专有名词保留英文）；"
+                  "summary（一句话定义，不超过 60 字）；"
+                  "content（分点讲解，180-350 字，按「是什么 / 为什么重要（解决什么问题）/ 核心原理或使用步骤」展开，"
+                  "用 1. 2. 3. 编号或「是什么：」这样的分段，讲清概念而不是只作介绍）；"
+                  "example（完整示例：优先用页面中的代码/命令，并逐句说明它在做什么；没有则写一个最小示例，不超过 200 字）；"
+                  "pitfalls（1-2 条初学者常见误区或易错点，不超过 120 字）；"
+                  "selfCheck（1 道检验理解的小题与参考答案，格式「问题：……参考答案：……」，不超过 150 字）；"
+                  "evidence（从页面正文原样摘录的一句依据，10-80 字，不得改写）；"
+                  "knowledgeType（概念/原理/方法/示例/工具/术语）；confidence（0-1）。"
+                  "可以用通用知识把概念讲清楚，但不得编造页面里没有的具体数据或链接。"
+                  "只输出一个 JSON 对象：{\"points\":[{\"title\":\"\",\"summary\":\"\",\"content\":\"\","
+                  "\"example\":\"\",\"pitfalls\":\"\",\"selfCheck\":\"\",\"evidence\":\"\","
+                  "\"knowledgeType\":\"\",\"confidence\":0.7}]}。"
+                  "不要输出 URL、Markdown 或解释。");
     QJsonObject req;
-    req.insert(QStringLiteral("topic"), parentTopic);
+    req.insert(QStringLiteral("topic"), parentTopic.trimmed());
     req.insert(QStringLiteral("pageTitle"), pageTitle.left(200));
     req.insert(QStringLiteral("pageText"), pageSnippet);
     const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
 
     QJsonObject obj;
-    const AppError err = chatJson(systemPrompt, userPrompt, &obj, 1400);
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj, overviewMode ? 1400 : 1800);
     if (!err.isOk())
         return err;
     if (!obj.value(QStringLiteral("points")).isArray())
@@ -935,28 +1054,40 @@ AppError OpenAiCompatibleEnhancer::proofreadResource(
         if (!v.isObject())
             continue;
         const QJsonObject item = v.toObject();
-        const QString title = clippedField(item.value(QStringLiteral("title")).toString(), 40);
+        QString title = clippedField(item.value(QStringLiteral("title")).toString(), 40);
+        if (overviewMode)
+            title = parentTopic.trimmed().left(80);
         if (title.size() < 2 || isResourceNoiseTitle(title))
             continue;
         const QString titleKey = squashForMatch(title);
-        if (titleKey.isEmpty() || titleKey == squashedParent || seenTitles.contains(titleKey))
+        if (titleKey.isEmpty() || (!overviewMode && titleKey == squashedParent)
+            || seenTitles.contains(titleKey))
             continue;
-        const QString summary = clippedField(item.value(QStringLiteral("summary")).toString(), 200);
-        const QString content = clippedField(item.value(QStringLiteral("content")).toString(), 1000);
+        const QString summary = clippedField(item.value(QStringLiteral("summary")).toString(), 240);
+        const QString content = jsonTextValue(item.value(QStringLiteral("content")), 2000);
         if (summary.isEmpty() || content.isEmpty())
             continue;
-        const QString example = item.value(QStringLiteral("example")).toString().trimmed().left(800);
+        const QString example = jsonTextValue(item.value(QStringLiteral("example")), 1000);
+        const QString pitfalls = jsonTextValue(item.value(QStringLiteral("pitfalls")), 600);
+        const QString selfCheck = jsonTextValue(item.value(QStringLiteral("selfCheck")), 700);
         QString evidence = item.value(QStringLiteral("evidence")).toString().trimmed().left(300);
         const QString knowledgeType =
             clippedField(item.value(QStringLiteral("knowledgeType")).toString(), 40);
         // 安全：不得编造页面中不存在的 URL。
         if (hasForbiddenUrl(title, allowedUrls) || hasForbiddenUrl(summary, allowedUrls)
             || hasForbiddenUrl(content, allowedUrls) || hasForbiddenUrl(example, allowedUrls)
+            || hasForbiddenUrl(pitfalls, allowedUrls) || hasForbiddenUrl(selfCheck, allowedUrls)
             || hasForbiddenUrl(evidence, allowedUrls))
             continue;
         // 依据校验：evidence 必须是页面正文原样片段；否则至少标题必须出现在正文中。
         QString squashedEvidence = squashForMatch(evidence);
         bool evidenceOk = squashedEvidence.size() >= 6 && squashedPage.contains(squashedEvidence);
+        if (!evidenceOk && squashedEvidence.size() >= 8
+            && longestCommonSubstringLength(squashedEvidence, squashedPage)
+                   >= qMin(8, squashedEvidence.size()))
+        {
+            evidenceOk = true;
+        }
         if (!evidenceOk && titleKey.size() >= 2 && squashedPage.contains(titleKey))
         {
             evidence = title;
@@ -974,12 +1105,89 @@ AppError OpenAiCompatibleEnhancer::proofreadResource(
         point.summary = summary;
         point.content = content;
         point.example = example;
+        point.pitfalls = pitfalls;
+        point.selfCheck = selfCheck;
         point.evidence = evidence;
         point.knowledgeType = knowledgeType;
         point.confidence = confidence;
         out->append(point);
         seenTitles.insert(titleKey);
+        if (overviewMode)
+            break;
     }
+    return AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::generateLesson(const QString &parentTopic, const QString &name,
+                                                  const QString &hintText,
+                                                  domain::ResourceKnowledgePoint *out) const
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("lesson output is null"));
+    *out = domain::ResourceKnowledgePoint();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+    const QString nodeName = name.trimmed();
+    if (nodeName.isEmpty())
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("lesson name is empty"));
+
+    const QString systemPrompt = QStringLiteral(
+        "你是课程设计专家，擅长把知识点写成自学者能独立读懂的微课。"
+        "用户会给出所属主题、知识点名称和少量参考线索（线索可能为空或杂乱，可参考但不必照抄）。"
+        "请为这个知识点写一节完整微课，必须让没学过的人读完就能理解并会用，不要只写简介。"
+        "只输出一个 JSON 对象，字段："
+        "summary（一句话定义，不超过 60 字）；"
+        "content（分点讲解，300-600 字：先准确说明「是什么」，再说明「为什么重要/解决什么问题」，"
+        "再讲「核心原理或使用步骤」并给出 1. 2. 3. 分点，必要时加入对比或类比帮助理解）；"
+        "example（一个完整的具体示例：代码/命令/应用场景，并逐句解释它在演示什么，150-300 字）；"
+        "pitfalls（1-2 条初学者常见误区，每条说明为什么错，80-150 字）；"
+        "selfCheck（1 道检验理解的小题，附参考答案，格式「问题：……参考答案：……」，80-150 字）；"
+        "knowledgeType（概念/原理/方法/示例/工具/术语）。"
+        "讲解要准确、具体，可以结合通用知识，但不要编造不存在的 API 或事实；"
+        "不要输出 URL、Markdown 代码围栏标记或额外解释。");
+    QJsonObject req;
+    req.insert(QStringLiteral("topic"), parentTopic.trimmed());
+    req.insert(QStringLiteral("name"), nodeName.left(80));
+    if (!hintText.trimmed().isEmpty())
+        req.insert(QStringLiteral("hints"), hintText.trimmed().left(2500));
+    const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
+
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj, 1600);
+    if (!err.isOk())
+        return err;
+
+    QStringList allowedUrls;
+    for (const QString &url : extractUrls(hintText))
+        allowedUrls.append(url.toLower());
+    if (anyStringFieldHasForbiddenUrl(obj, allowedUrls))
+        return llmUnavailable(QStringLiteral("微课包含未提供的 URL，已拒绝"));
+
+    const QString summary = clippedField(obj.value(QStringLiteral("summary")).toString(), 240);
+    const QString content = jsonTextValue(obj.value(QStringLiteral("content")), 2000);
+    if (summary.isEmpty() || content.size() < 60)
+        return llmUnavailable(QStringLiteral("模型返回的微课内容过短或缺少字段"));
+    const QString example = jsonTextValue(obj.value(QStringLiteral("example")), 1200);
+    const QString pitfalls = jsonTextValue(obj.value(QStringLiteral("pitfalls")), 700);
+    const QString selfCheck = jsonTextValue(obj.value(QStringLiteral("selfCheck")), 800);
+    // 嵌套对象/数组里的字段也要做 URL 校验（anyStringFieldHasForbiddenUrl 只扫顶层）。
+    if (hasForbiddenUrl(content, allowedUrls) || hasForbiddenUrl(example, allowedUrls)
+        || hasForbiddenUrl(pitfalls, allowedUrls) || hasForbiddenUrl(selfCheck, allowedUrls))
+        return llmUnavailable(QStringLiteral("微课包含未提供的 URL，已拒绝"));
+    QString knowledgeType =
+        clippedField(obj.value(QStringLiteral("knowledgeType")).toString(), 40);
+    if (knowledgeType.isEmpty())
+        knowledgeType = QStringLiteral("概念");
+
+    out->title = nodeName.left(80);
+    out->summary = summary;
+    out->content = content;
+    out->example = example;
+    out->pitfalls = pitfalls;
+    out->selfCheck = selfCheck;
+    out->knowledgeType = knowledgeType;
+    out->confidence = 0.75;
     return AppError::ok();
 }
 

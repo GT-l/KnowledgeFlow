@@ -28,6 +28,8 @@ public:
 
     /// 展示一份学习内容；空内容自动退回空状态提示。
     void setContent(const domain::LearningContent &content);
+    /// 展示「正在生成微课」的进度态（标题 + 说明），生成完成后由调用方切回 setContent。
+    void showGenerating(const QString &title, const QString &message);
     /// 无任务/无知识点时显示明确提示（不伪装成有内容）。
     void showEmpty(const QString &message);
     /// 当前展示的标题（测试/调用方核对用）。

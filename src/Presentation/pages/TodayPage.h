@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QSet>
 #include <QWidget>
 
 #include "Domain/Pacing.h"
@@ -19,6 +20,7 @@ namespace application
 {
 class KnowledgeService;
 class LearningContentService;
+class LessonGenerationJob;
 class LearningService;
 class PacingService;
 class StudyPlanService;
@@ -99,6 +101,8 @@ private:
     QPushButton *m_pacingApply = nullptr;
     QListWidget *m_taskList = nullptr;
     LearningContentPanel *m_contentPanel = nullptr;
+    application::LessonGenerationJob *m_lessonJob = nullptr;
+    QSet<qint64> m_lessonFailed;
     QList<domain::DailyTask> m_tasks;
     qint64 m_currentTaskId = 0;
     domain::PacingAssessment m_assessment;

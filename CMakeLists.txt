@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.0.12 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.0.13 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -85,6 +85,8 @@ add_library(kf_core STATIC
     src/Application/KnowledgeDiscoveryEngine.cpp
     src/Application/KnowledgeDiscoveryJob.h
     src/Application/KnowledgeDiscoveryJob.cpp
+    src/Application/LessonGenerationJob.h
+    src/Application/LessonGenerationJob.cpp
     src/Application/KnowledgeTreeBuilder.h
     src/Application/KnowledgeTreeBuilder.cpp
     src/Application/DiscoveryRelationInferrer.h

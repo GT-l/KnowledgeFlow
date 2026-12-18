@@ -44,7 +44,7 @@ LlmSettings LlmConfigStore::defaults()
     s.config.baseUrl = QString::fromLatin1(kDefaultBaseUrl);
     s.config.model = QString::fromLatin1(kDefaultModel);
     s.config.fallbackModel = QString::fromLatin1(kDefaultFallbackModel);
-    s.config.timeoutMs = 60000;
+    s.config.timeoutMs = 90000;
     s.config.maxRetries = 2;
     return s;
 }
@@ -76,7 +76,7 @@ LlmSettings LlmConfigStore::load()
             if (obj.contains(QStringLiteral("fallbackModel")))
                 s.config.fallbackModel =
                     obj.value(QStringLiteral("fallbackModel")).toString().trimmed();
-            const int timeoutMs = obj.value(QStringLiteral("timeoutMs")).toInt(60000);
+            const int timeoutMs = obj.value(QStringLiteral("timeoutMs")).toInt(90000);
             s.config.timeoutMs = qBound(1000, timeoutMs, 120000);
             const int maxRetries = obj.value(QStringLiteral("maxRetries")).toInt(2);
             s.config.maxRetries = qBound(0, maxRetries, 5);

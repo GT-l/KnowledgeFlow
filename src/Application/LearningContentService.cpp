@@ -6,6 +6,8 @@
 
 #include "Infrastructure/DiscoveryRepository.h"
 #include "Infrastructure/KnowledgeRepository.h"
+#include "Infrastructure/LlmConfigStore.h"
+#include "Infrastructure/OpenAiCompatibleEnhancer.h"
 #include "Infrastructure/SubjectRepository.h"
 
 namespace kf
@@ -92,29 +94,62 @@ QString extractExample(const QString &text)
     }
 
     const QStringList lines = trimmed.split(QLatin1Char('\n'));
+    static const QRegularExpression sectionRe(
+        QStringLiteral("^(常见误区|自测|小结|练习|注意|说明)[：:]"));
+    static const QRegularExpression headerRe(
+        QStringLiteral("^\\s*[#>*\\-]*\\s*(?:示例|示例代码|示例用法|例子)\\s*[：:]\\s*$"));
+    static const QRegularExpression inlineRe(QStringLiteral(
+        "^\\s*[#>*\\-]*\\s*(?:示例|例如|例)\\s*[一二三四五六七八九十0-9]*\\s*[：:，,]\\s*\\S"));
+
+    // 收集「示例：」小节之后的整段内容（保留代码缩进与换行），
+    // 遇到空行或下一个分节标题（常见误区/自测等）为止。
+    const auto collectBlock = [&lines](int startLine) -> QString {
+        QStringList collected;
+        int totalChars = 0;
+        for (int j = startLine; j < lines.size(); ++j)
+        {
+            const QString next = lines.at(j).trimmed();
+            if (next.isEmpty())
+                break;
+            if (sectionRe.match(next).hasMatch())
+                break;
+            collected.append(lines.at(j));
+            totalChars += next.size();
+            if (totalChars >= 800)
+                break;
+        }
+        return collected.join(QLatin1Char('\n')).trimmed();
+    };
+
+    // 2) 显式的「示例：」独立小节标题优先（微课正文统一使用这种结构）。
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        if (!headerRe.match(lines.at(i)).hasMatch())
+            continue;
+        const QString block = collectBlock(i + 1);
+        if (!block.isEmpty())
+            return block;
+    }
+
+    // 3) 行内以「示例：/例如：/例：」开头的句子。
     for (int i = 0; i < lines.size(); ++i)
     {
         const QString line = lines.at(i).trimmed();
-        if (line.isEmpty())
+        if (line.isEmpty() || line.size() < 8 || !inlineRe.match(line).hasMatch())
+            continue;
+        return line;
+    }
+
+    // 4) 较弱的线索：句中提到「示例/例如/举个例子」。
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        const QString line = lines.at(i).trimmed();
+        if (line.isEmpty() || line.size() < 8)
             continue;
         const bool cue = line.contains(QStringLiteral("示例")) || line.contains(QStringLiteral("例如"))
-                         || line.startsWith(QStringLiteral("例："))
-                         || line.startsWith(QStringLiteral("例:"))
                          || line.contains(QStringLiteral("举个例子"));
-        if (!cue)
-            continue;
-        // 只有标题式的「示例：」时取下一行。
-        QString stripped = line;
-        stripped.remove(QRegularExpression(QStringLiteral("^[#>*\\-\\s]*示例[一二三四五六七八九十0-9]*[：:]?\\s*")));
-        stripped.remove(QRegularExpression(QStringLiteral("^[#>*\\-\\s]*例如[：:，,]?\\s*")));
-        if (stripped.size() >= 8)
+        if (cue)
             return line;
-        for (int j = i + 1; j < lines.size(); ++j)
-        {
-            const QString next = lines.at(j).trimmed();
-            if (!next.isEmpty())
-                return next;
-        }
     }
     return QString();
 }
@@ -170,6 +205,132 @@ AppError LearningContentService::forKnowledge(qint64 knowledgeId, domain::Learni
 
     *out = compose(node, subjectName, evidence, results);
     return AppError::ok();
+}
+
+bool LearningContentService::hasLessonContent(const domain::KnowledgeNode &node)
+{
+    const QString content = node.content.trimmed();
+    if (content.isEmpty())
+        return false;
+    if (node.contentOrigin == QStringLiteral("model_generated"))
+        return content.size() >= 120;
+    // 人工/导入的正文不自动覆盖：只要不是空壳占位就视为已有内容。
+    return content.size() >= 40 || !isGenericNodeDescription(node.description);
+}
+
+AppError LearningContentService::generateLesson(qint64 knowledgeId,
+                                                domain::LearningContent *out,
+                                                bool *generated)
+{
+    if (generated)
+        *generated = false;
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("null learning content output"));
+    if (knowledgeId <= 0)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("knowledge id must be positive"));
+
+    infra::KnowledgeRepository repo(m_db);
+    domain::KnowledgeNode node;
+    const AppError findErr = repo.findNode(knowledgeId, &node);
+    if (!findErr.isOk())
+        return findErr;
+    if (hasLessonContent(node))
+        return forKnowledge(knowledgeId, out);
+
+    QString note;
+    const std::shared_ptr<domain::ISemanticEnhancer> enhancer =
+        infra::LlmConfigStore::makeEnhancer(&note);
+    if (!enhancer)
+    {
+        return AppError(ErrorCode::LlmUnavailable,
+                        note.isEmpty() ? QStringLiteral("AI 增强未启用") : note);
+    }
+    return generateLesson(knowledgeId, enhancer, out, generated);
+}
+
+AppError LearningContentService::generateLesson(
+    qint64 knowledgeId, const std::shared_ptr<domain::ISemanticEnhancer> &enhancer,
+    domain::LearningContent *out, bool *generated)
+{
+    if (generated)
+        *generated = false;
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("null learning content output"));
+    if (knowledgeId <= 0)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("knowledge id must be positive"));
+
+    infra::KnowledgeRepository repo(m_db);
+    domain::KnowledgeNode node;
+    const AppError findErr = repo.findNode(knowledgeId, &node);
+    if (!findErr.isOk())
+        return findErr;
+    if (hasLessonContent(node))
+        return forKnowledge(knowledgeId, out);
+    if (!enhancer || !enhancer->available())
+    {
+        return AppError(ErrorCode::LlmUnavailable,
+                        QStringLiteral("AI 增强未启用或配置不完整"));
+    }
+
+    QString subjectName;
+    domain::Subject subject;
+    if (infra::SubjectRepository(m_db).findById(node.subjectId, &subject).isOk())
+        subjectName = subject.name.trimmed();
+
+    // 参考线索：已有简介 + 原文依据 + 公开资料摘要（模型可参考，不必照抄）。
+    QStringList hints;
+    if (!isGenericNodeDescription(node.description))
+    {
+        hints.append(QStringLiteral("已有简介：%1").arg(node.description.trimmed().left(200)));
+    }
+    QList<domain::KnowledgeEvidence> evidence;
+    (void)repo.listEvidence(knowledgeId, &evidence);
+    int evidenceCount = 0;
+    for (const domain::KnowledgeEvidence &ev : evidence)
+    {
+        const QString t = ev.evidenceText.trimmed();
+        if (t.isEmpty() || isSystemTrace(t))
+            continue;
+        hints.append(t.left(300));
+        if (++evidenceCount >= 4)
+            break;
+    }
+    QList<domain::DiscoveryResultRecord> results;
+    (void)infra::DiscoveryRepository(m_db).listResultsByKnowledge(knowledgeId, &results);
+    int resultCount = 0;
+    for (const domain::DiscoveryResultRecord &r : results)
+    {
+        const QString snippet = r.snippet.trimmed();
+        if (snippet.isEmpty() || snippet.startsWith(QStringLiteral("标签"))
+            || snippet.startsWith(QStringLiteral("标签:")))
+            continue;
+        hints.append(QStringLiteral("《%1》：%2").arg(sourceLabel(r), clipped(snippet, 260)));
+        if (++resultCount >= 4)
+            break;
+    }
+    const QString hintText = hints.join(QLatin1Char('\n')).left(2500);
+
+    domain::ResourceKnowledgePoint lesson;
+    const AppError genErr = enhancer->generateLesson(subjectName, node.name, hintText, &lesson);
+    if (!genErr.isOk())
+        return genErr;
+    const QString lessonText = domain::formatLessonContent(lesson);
+    if (lessonText.trimmed().isEmpty())
+    {
+        return AppError(ErrorCode::LlmUnavailable,
+                        QStringLiteral("模型未返回有效微课内容"));
+    }
+
+    const AppError updateErr = repo.applyGeneratedLesson(node.id, lesson.summary, lessonText);
+    if (!updateErr.isOk())
+        return updateErr;
+    if (generated)
+        *generated = true;
+    return forKnowledge(knowledgeId, out);
 }
 
 domain::LearningContent LearningContentService::compose(

@@ -766,6 +766,46 @@ AppError KnowledgeRepository::updateNode(qint64 id, const QString &name,
     return AppError::ok();
 }
 
+AppError KnowledgeRepository::applyGeneratedLesson(qint64 id, const QString &summary,
+                                                   const QString &content)
+{
+    const QString body = content.trimmed();
+    if (id <= 0 || body.isEmpty())
+    {
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("invalid generated lesson arguments"));
+    }
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+    }
+
+    QSqlQuery q(db);
+    // 只补全内容与占位简介；不改 review_status / source_type / 用户已填简介。
+    if (!q.prepare(QStringLiteral(
+            "UPDATE knowledge_points SET content=:c,content_origin='model_generated',"
+            "description=CASE WHEN description='' OR description LIKE '知识发现候选%' "
+            "OR description LIKE '来自知识发现任务%' THEN :d ELSE description END,"
+            "updated_at=:ts WHERE id=:id")))
+    {
+        return sqlError(QStringLiteral("prepare apply generated lesson"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":c"), body);
+    q.bindValue(QStringLiteral(":d"), summary.trimmed());
+    q.bindValue(QStringLiteral(":ts"), Database::nowIsoUtc());
+    q.bindValue(QStringLiteral(":id"), id);
+    if (!q.exec())
+        return sqlError(QStringLiteral("apply generated lesson"), q.lastError());
+    if (q.numRowsAffected() != 1)
+    {
+        return AppError(ErrorCode::NotFound,
+                        QStringLiteral("knowledge node %1 not found").arg(id));
+    }
+    return AppError::ok();
+}
+
 AppError KnowledgeRepository::confirm(qint64 id)
 {
     const QSqlDatabase db = m_db.acquireForCurrentThread();

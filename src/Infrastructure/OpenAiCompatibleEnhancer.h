@@ -64,11 +64,16 @@ public:
     domain::AppError suggestRelations(const QList<domain::SemanticNodeRef> &nodes,
                                       QList<domain::SemanticRelationSuggestion> *out) const override;
 
-    /// 校对一页公开资料并整理为若干可学习知识点（标题/简介/正文/示例/原文依据）。
+    /// 校对一页公开资料并整理为若干可学习知识点（标题/简介/微课正文/示例/误区/自测/原文依据）。
     /// 只依据页面正文，输出条目必须通过原文依据校验；导航/页脚等噪声标题被丢弃。
     domain::AppError proofreadResource(const QString &parentTopic, const QString &pageTitle,
                                        const QString &pageText,
                                        QList<domain::ResourceKnowledgePoint> *out) const override;
+
+    /// 为单个知识点生成一节自包含微课（300-600 字分点讲解 + 示例 + 误区 + 自测）。
+    domain::AppError generateLesson(const QString &parentTopic, const QString &name,
+                                    const QString &hintText,
+                                    domain::ResourceKnowledgePoint *out) const override;
 
     /// 连接与模型可用性自检（设置页「测试连接」用）；不返回 Key。
     domain::AppError ping(QString *messageOut = nullptr) const;

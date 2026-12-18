@@ -47,9 +47,14 @@
 
 ## 5. CI 与 GitHub Release（回填）
 
-- 发版提交：待回填。
-- 标签 `v0.0.13` 的 tag run：待回填（macOS arm64 / macOS Intel x64 / Windows x64 三车道 + release job）。
-- Release v0.0.13 资产字节数：待回填。
+- 发版提交：`7db4083`（release(v0.0.13)，含版本 0.0.12 → 0.0.13、微课级内容与按需生成、测试与发布说明）。
+- 标签 `v0.0.13`（附注 tag，指向 `7db4083`）→ tag run `50259226454`（2026-12-18T08:42Z 创建，排队约 7 分钟后执行，08:55Z 完成）：**macOS arm64 / macOS Intel x64 / Windows x64 三车道全部 success，release job success**。
+- main push run `50259196486`（head `7db4083`）：**success**。
+- **Release v0.0.13**（2026-12-18T08:54:32Z 发布）仅 3 个安装包：
+  - `KnowledgeFlow-0.0.13-macOS-arm64.dmg` — 29,324,719 字节
+  - `KnowledgeFlow-0.0.13-macOS-x64.dmg` — 29,447,765 字节
+  - `KnowledgeFlow-0.0.13-Windows-x64.zip` — 40,524,745 字节
+- 产物验证：三车道均通过编译 + 0 warning + 全量回归门禁；Windows 包含 `platforms/qwindows.dll`、`sqldrivers/qsqlite.dll` 硬校验与启动冒烟；macOS 包含 `appicon.icns`。
 
 ## 6. 已知限制
 

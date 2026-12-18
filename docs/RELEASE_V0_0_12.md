@@ -29,9 +29,16 @@
 
 ## 4. CI 与 GitHub Release（回填）
 
-- 发版提交：待回填。
-- 标签 `v0.0.12` 的 tag run：待回填（macOS arm64 / macOS Intel x64 / Windows x64 三车道 + release job）。
-- Release v0.0.12 资产字节数：待回填。
+- 发版提交：`5e654d3`（release(v0.0.12)，含版本 0.0.11 → 0.0.12、功能与布局修复、发布说明）；首轮 tag run 暴露 macOS Intel x64 失败后追加 `e8d0995`（结果卡显示后立即滚动到视口，见下），最终 tag 指向 `e8d0995`。
+- 首轮 tag run `50239906712`（head `5e654d3`）：Windows x64 success、macOS arm64 success、macOS Intel x64 failure —— `kf_quick_discovery::oneClickBuildsCppKnowledgeSystem` 的 `QCOMPARE(spy.count(), 1)` 失败（结果卡显示后只靠 `QTimer::singleShot(0)` 滚动，测试在定时器触发前点击「生成学习计划 →」，按钮仍在滚动区视口外导致点击未命中）；release job 未创建 Release。
+- 修复：`HomePage::showResult` 先激活布局并立即 `ensureWidgetVisible` 滚动一次，再保留下一拍补滚；`kf_quick_discovery` 测试点击前先 `ensureWidgetVisible` 并处理事件。本地 55/55 套件、0 warning 复验通过。
+- tag `v0.0.12`（附注 tag，指向 `e8d0995`）→ tag run `50242131016`（2026-12-18T06:42Z 起，耗时约 11 分钟）：**macOS arm64 / macOS Intel x64 / Windows x64 三车道全部 success，release job success**。
+- main push run `50242105146`（head `e8d0995`）：Windows x64 / macOS arm64 success；macOS Intel x64 与 tag run 同一提交（tag run 已 success）。
+- **Release v0.0.12**（2026-12-18T06:54:01Z 发布）仅 3 个安装包：
+  - `KnowledgeFlow-0.0.12-macOS-arm64.dmg` — 29,216,586 字节
+  - `KnowledgeFlow-0.0.12-macOS-x64.dmg` — 29,367,205 字节
+  - `KnowledgeFlow-0.0.12-Windows-x64.zip` — 40,508,891 字节
+- 产物验证：三车道均通过编译 + 0 warning + 全量回归门禁；Windows 包含 `platforms/qwindows.dll`、`sqldrivers/qsqlite.dll` 硬校验与启动冒烟；macOS 包含 `appicon.icns`。
 
 ## 5. 已知限制
 

@@ -11,6 +11,7 @@ class QLineEdit;
 class QListWidget;
 class QProgressBar;
 class QPushButton;
+class QScrollArea;
 class QTreeWidget;
 class QVBoxLayout;
 
@@ -118,6 +119,7 @@ private:
     QPushButton *m_openKnowledgeButton = nullptr;
     QPushButton *m_goPlanButton = nullptr;
     QTreeWidget *m_resultTree = nullptr;
+    QScrollArea *m_scroll = nullptr;
 
     QVBoxLayout *m_contentLay = nullptr;
     QLabel *m_emptyLabel = nullptr;

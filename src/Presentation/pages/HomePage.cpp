@@ -31,6 +31,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -114,6 +115,7 @@ void HomePage::buildUi()
     pageOuter->setContentsMargins(0, 0, 0, 0);
     pageOuter->setSpacing(0);
     auto *scroll = new QScrollArea(this);
+    m_scroll = scroll;
     scroll->setObjectName(QStringLiteral("homeScroll"));
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -718,6 +720,15 @@ void HomePage::showResult(const QString &topic, int nodeCount, int uniqueSources
         m_openKnowledgeButton->setEnabled(m_subjectId > 0);
     if (m_goPlanButton)
         m_goPlanButton->setEnabled(m_subjectId > 0);
+    // 首页内容在滚动区里：生成完成后自动滚到结果卡，确保下一步按钮在视口内可点
+    // （小窗口/大字体下结果卡可能落在折叠线以下，用户会以为「没有入口」）。
+    if (m_scroll && m_resultCard)
+    {
+        QTimer::singleShot(0, this, [this]() {
+            if (m_scroll && m_resultCard)
+                m_scroll->ensureWidgetVisible(m_resultCard, 0, 12);
+        });
+    }
 }
 
 void HomePage::refreshResultTree()

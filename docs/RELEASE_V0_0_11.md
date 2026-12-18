@@ -26,9 +26,18 @@
 - 本地全量门禁：**55/55 套件通过、0 warning**（`kf_learning_content` 新增 7 项用例，含学习内容生成、今日/计划页任务与内容面板、GitHub 页面框架过滤；`test_ui` 新增自定义标题栏与侧栏滚动；`test_quick_discovery` 新增 chip 点击生成）。
 - 与 v0.0.10 合并后重新执行全量测试：55/55 通过。
 
-## 4. CI 与 GitHub Release
+## 4. CI 与 GitHub Release（回填）
 
-（待 CI 完成后回填 tag run、三车道结果与 Release 资产字节数）
+- 发版提交：`6b13432`（release(v0.0.11)，含版本 0.0.10 → 0.0.11 与发布说明）；首轮 tag run 暴露 macOS x64 门禁失败后追加 `54009d6`（首页生成结果后自动滚动到结果卡，见下），最终 tag 指向 `54009d6`。
+- 首轮 tag run `50190223565`（head `6b13432`）：Windows x64 success、macOS arm64 success、macOS Intel x64 failure —— `kf_quick_discovery::oneClickBuildsCppKnowledgeSystem` 的 `QCOMPARE` 不一致（首页加入滚动区后，结果卡「生成学习计划 →」在 macOS x64 默认窗口尺寸下落在视口外，点击未命中）；release job 因阻断车道失败而拦截，未创建 Release。
+- 修复：`HomePage::showResult` 显示结果卡后用 `QScrollArea::ensureWidgetVisible` 自动把结果卡滚动进视口（事件循环下一拍执行）；本地 `kf_quick_discovery` / `kf_learning_content` / `kf_ui` 3/3 通过。
+- tag `v0.0.11`（附注 tag，指向 `54009d6`）→ tag run `50192405723`（2026-12-18T00:27Z 起，耗时 10m15s）：**macOS arm64 / macOS Intel x64 / Windows x64 三车道全部 success，release job success**。
+- main push run `50192306699`（head `54009d6`）：Windows x64 / macOS Intel x64 success；arm64 车道受 runner 容量排队影响收尾较慢（非代码失败；同一提交的 tag run arm64 已 success）。
+- **Release v0.0.11**（2026-12-18T00:37:17Z 发布）仅 3 个安装包：
+  - `KnowledgeFlow-0.0.11-macOS-arm64.dmg` — 29,148,664 字节
+  - `KnowledgeFlow-0.0.11-macOS-x64.dmg` — 29,363,195 字节
+  - `KnowledgeFlow-0.0.11-Windows-x64.zip` — 40,449,621 字节
+- 产物验证：三车道均通过编译 + 0 warning + 全量回归门禁；Windows 包含 `platforms/qwindows.dll`、`sqldrivers/qsqlite.dll` 硬校验与 6 秒启动冒烟；macOS 包含 `appicon.icns`。
 
 ## 5. 已知限制
 

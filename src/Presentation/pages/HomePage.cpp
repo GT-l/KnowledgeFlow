@@ -782,6 +782,13 @@ void HomePage::showResult(const QString &topic, int nodeCount, int uniqueSources
     // （小窗口/大字体下结果卡可能落在折叠线以下，用户会以为「没有入口」）。
     if (m_scroll && m_resultCard)
     {
+        // 先立即滚动一次（先激活布局，让刚显示的结果卡拿到真实几何），
+        // 再在事件循环下一拍补一次：仅靠 singleShot 时，测试/快速点击可能在
+        // 定时器触发前就点「生成学习计划」，按钮仍在视口外导致点击未命中
+        // （macOS x64 车道 v0.0.11/v0.0.12 两次复现）。
+        if (m_scroll->widget() && m_scroll->widget()->layout())
+            m_scroll->widget()->layout()->activate();
+        m_scroll->ensureWidgetVisible(m_resultCard, 0, 12);
         QTimer::singleShot(0, this, [this]() {
             if (m_scroll && m_resultCard)
                 m_scroll->ensureWidgetVisible(m_resultCard, 0, 12);

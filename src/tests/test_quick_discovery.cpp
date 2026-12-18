@@ -5,6 +5,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTreeWidget>
@@ -199,6 +200,13 @@ void TestQuickDiscovery::oneClickBuildsCppKnowledgeSystem()
     auto *goPlan = page.findChild<QPushButton *>(QStringLiteral("homeGoPlanButton"));
     QVERIFY2(goPlan != nullptr, "result card must offer a next-step shortcut to study plan");
     QVERIFY(goPlan->isVisible());
+    // 结果卡位于滚动区内：点击前先把它滚进视口并让布局生效，
+    // 避免不同平台/窗口尺寸下按钮落在视口外导致点击未命中（macOS x64 车道曾失败）。
+    if (auto *scroll = page.findChild<QScrollArea *>(QStringLiteral("homeScroll")))
+    {
+        scroll->ensureWidgetVisible(goPlan, 0, 12);
+        QCoreApplication::processEvents();
+    }
     QSignalSpy spy(&page, &HomePage::requestGeneratePlan);
     QTest::mouseClick(goPlan, Qt::LeftButton);
     QCOMPARE(spy.count(), 1);

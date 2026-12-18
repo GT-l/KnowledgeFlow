@@ -293,12 +293,16 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
         const QString updateSql =
             bindParent
                 ? QStringLiteral(
-                      "UPDATE knowledge_points SET description=:d, keywords=:kw, algorithm=:alg, "
+                      "UPDATE knowledge_points SET description=:d, "
+                      "content=CASE WHEN :c1<>'' THEN :c2 ELSE content END, "
+                      "keywords=:kw, algorithm=:alg, "
                       "algorithm_version=:av, score=:sc, confidence=:cf, difficulty=:diff, "
                       "estimated_minutes=:mins, importance=:imp, content_origin=:co, "
                       "parent_id=COALESCE(parent_id,:p), updated_at=:ts WHERE id=:id")
                 : QStringLiteral(
-                      "UPDATE knowledge_points SET description=:d, keywords=:kw, algorithm=:alg, "
+                      "UPDATE knowledge_points SET description=:d, "
+                      "content=CASE WHEN :c1<>'' THEN :c2 ELSE content END, "
+                      "keywords=:kw, algorithm=:alg, "
                       "algorithm_version=:av, score=:sc, confidence=:cf, difficulty=:diff, "
                       "estimated_minutes=:mins, importance=:imp, content_origin=:co, "
                       "updated_at=:ts WHERE id=:id");
@@ -307,6 +311,8 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
             return sqlError(QStringLiteral("prepare update candidate"), q.lastError());
         }
         q.bindValue(QStringLiteral(":d"), nonNullText(candidate.summary));
+        q.bindValue(QStringLiteral(":c1"), nonNullText(candidate.content));
+        q.bindValue(QStringLiteral(":c2"), nonNullText(candidate.content));
         q.bindValue(QStringLiteral(":kw"), nonNullText(candidate.keywords.join(QLatin1Char(','))));
         q.bindValue(QStringLiteral(":alg"), nonNullText(candidate.algorithm));
         q.bindValue(QStringLiteral(":av"), nonNullText(candidate.algorithmVersion));
@@ -352,7 +358,7 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
             "(subject_id,parent_id,name,description,content,difficulty,estimated_minutes,"
             "importance,review_status,keywords,algorithm,algorithm_version,score,confidence,"
             "source_type,content_origin,created_at,updated_at) "
-            "VALUES (:s,:p,:n,:d,'',:diff,:mins,:imp,'candidate',:kw,:alg,:av,:sc,:cf,'auto',"
+            "VALUES (:s,:p,:n,:d,:c,:diff,:mins,:imp,'candidate',:kw,:alg,:av,:sc,:cf,'auto',"
             ":co,:ts,:ts)")))
     {
         return sqlError(QStringLiteral("prepare insert candidate"), q.lastError());
@@ -362,6 +368,7 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
                 candidate.parentId > 0 ? QVariant(candidate.parentId) : QVariant());
     q.bindValue(QStringLiteral(":n"), nonNullText(candidate.name));
     q.bindValue(QStringLiteral(":d"), nonNullText(candidate.summary));
+    q.bindValue(QStringLiteral(":c"), nonNullText(candidate.content));
     q.bindValue(QStringLiteral(":kw"), nonNullText(candidate.keywords.join(QLatin1Char(','))));
     q.bindValue(QStringLiteral(":alg"), nonNullText(candidate.algorithm));
     q.bindValue(QStringLiteral(":av"), nonNullText(candidate.algorithmVersion));
@@ -387,6 +394,37 @@ AppError KnowledgeRepository::upsertCandidate(qint64 subjectId,
         *outOutcome = UpsertOutcome::Created;
     if (outId)
         *outId = knowledgeId;
+    return AppError::ok();
+}
+
+AppError KnowledgeRepository::removeEmptyDiscoveryNodes(qint64 subjectId, int *removed)
+{
+    if (removed)
+        *removed = 0;
+    if (subjectId <= 0)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("subjectId must be positive"));
+    const QSqlDatabase db = m_db.acquireForCurrentThread();
+    if (!db.isValid() || !db.isOpen())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("no thread-local sqlite connection for knowledge"));
+    }
+    // 旧版知识发现只留下「知识发现候选（任务主题：…）」这类空壳标题（无正文），
+    // 重新生成时清掉它们，避免旧碎片污染新的知识体系；有正文/用户编辑过的点一律保留。
+    QSqlQuery q(db);
+    if (!q.prepare(QStringLiteral(
+            "DELETE FROM knowledge_points WHERE subject_id=:s AND content='' "
+            "AND (description LIKE '知识发现候选%' OR description LIKE '来自知识发现任务%') "
+            "AND (algorithm LIKE 'e11-%' OR algorithm LIKE 'e10-%')")))
+    {
+        return sqlError(QStringLiteral("prepare remove empty discovery nodes"), q.lastError());
+    }
+    q.bindValue(QStringLiteral(":s"), subjectId);
+    if (!q.exec())
+        return sqlError(QStringLiteral("remove empty discovery nodes"), q.lastError());
+    if (removed)
+        *removed = q.numRowsAffected();
     return AppError::ok();
 }
 

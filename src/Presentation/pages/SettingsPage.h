@@ -68,6 +68,9 @@ public:
     /// E01：到期则执行一次自动备份（定时器与测试共用入口）；返回是否真正执行了备份。
     bool runAutoBackupIfDue(const QDateTime &nowUtc);
 
+    /// 保存 AI 增强配置（本机 llm.json）；启用时顺带测试连接。返回是否保存成功。
+    bool saveLlmSettings();
+
     QString selectedBackupPath() const { return m_selectedBackupPath; }
 
 private:
@@ -96,6 +99,14 @@ private:
 
     QPushButton *m_verifyButton = nullptr;
     QLabel *m_verifyResult = nullptr;
+
+    QCheckBox *m_llmEnabledCheck = nullptr;
+    QLineEdit *m_llmBaseUrlEdit = nullptr;
+    QLineEdit *m_llmModelEdit = nullptr;
+    QLineEdit *m_llmFallbackEdit = nullptr;
+    QLineEdit *m_llmKeyEdit = nullptr;
+    QPushButton *m_llmSaveButton = nullptr;
+    QLabel *m_llmStatus = nullptr;
 
     QPushButton *m_restoreChooseButton = nullptr;
     QPushButton *m_restoreButton = nullptr;

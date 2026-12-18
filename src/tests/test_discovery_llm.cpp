@@ -14,7 +14,14 @@
 
 #include <memory>
 
+#include "Application/KnowledgeDiscoveryEngine.h"
+#include "Application/SubjectService.h"
 #include "Application/TopicUnderstandingService.h"
+#include "Domain/AppPaths.h"
+#include "Infrastructure/Database.h"
+#include "Infrastructure/DiscoveryRepository.h"
+#include "Infrastructure/KnowledgeRepository.h"
+#include "Infrastructure/LlmConfigStore.h"
 #include "Domain/Llm.h"
 #include "Infrastructure/DomainProfileStore.h"
 #include "Infrastructure/NullSemanticEnhancer.h"
@@ -223,6 +230,9 @@ private slots:
     void malformedResponsesFailSafelyAndTolerantParsingWorks();
     void retriesOnRateLimitAndFallsBackToFallbackModel();
     void timeoutAndFailuresFallBackToRulePathInService();
+    void proofreadResourceExtractsValidPointsAndFiltersNoise();
+    void llmConfigStoreRoundTripAndEnvOverride();
+    void engineUsesProofreadPointsWithContentAndOverview();
 
 private:
     static QString missingUserPath(const QTemporaryDir &dir)
@@ -813,6 +823,327 @@ void TestDiscoveryLlm::timeoutAndFailuresFallBackToRulePathInService()
         QVERIFY(kw.source != KeywordSource::Llm);
     }
     QVERIFY(hasRuleKeyword);
+}
+
+
+void TestDiscoveryLlm::proofreadResourceExtractsValidPointsAndFiltersNoise()
+{
+    FakeLlmServer server;
+    QVERIFY(server.start());
+    setLlmEnv(server.baseUrl(), QStringLiteral("primary-model"),
+              QStringLiteral("fallback-model"), QStringLiteral("test-secret-key"), 3000, 0);
+    OpenAiCompatibleEnhancer enhancer = OpenAiCompatibleEnhancer::fromEnvironment();
+    QVERIFY(enhancer.available());
+
+    const QString pageText = QStringLiteral(
+        "C++ 智能指针用于自动管理内存。std::shared_ptr 通过引用计数共享所有权。"
+        "示例：std::shared_ptr<int> p = std::make_shared<int>(42); "
+        "RAII 是资源获取即初始化，对象析构时自动释放资源。");
+    QJsonObject valid;
+    valid.insert(QStringLiteral("title"), QStringLiteral("智能指针"));
+    valid.insert(QStringLiteral("summary"), QStringLiteral("自动管理内存的对象"));
+    valid.insert(QStringLiteral("content"), QStringLiteral("智能指针通过 RAII 自动释放内存。"));
+    valid.insert(QStringLiteral("example"),
+                 QStringLiteral("std::shared_ptr<int> p = std::make_shared<int>(42);"));
+    valid.insert(QStringLiteral("evidence"), QStringLiteral("C++ 智能指针用于自动管理内存"));
+    valid.insert(QStringLiteral("knowledgeType"), QStringLiteral("概念"));
+    valid.insert(QStringLiteral("confidence"), 0.9);
+    QJsonObject noise;
+    noise.insert(QStringLiteral("title"), QStringLiteral("Navigation Menu"));
+    noise.insert(QStringLiteral("summary"), QStringLiteral("导航"));
+    noise.insert(QStringLiteral("content"), QStringLiteral("导航菜单"));
+    noise.insert(QStringLiteral("evidence"), QStringLiteral("Navigation Menu"));
+    QJsonObject fabricated;
+    fabricated.insert(QStringLiteral("title"), QStringLiteral("虚构概念"));
+    fabricated.insert(QStringLiteral("summary"), QStringLiteral("编造"));
+    fabricated.insert(QStringLiteral("content"), QStringLiteral("页面没有的内容"));
+    fabricated.insert(QStringLiteral("evidence"), QStringLiteral("这句话根本不在页面里"));
+    QJsonObject duplicate = valid;
+    duplicate.insert(QStringLiteral("summary"), QStringLiteral("重复条目"));
+    QJsonObject badUrl = valid;
+    badUrl.insert(QStringLiteral("title"), QStringLiteral("带链接概念"));
+    badUrl.insert(QStringLiteral("summary"), QStringLiteral("见 https://evil.example/x"));
+    QJsonObject points;
+    points.insert(QStringLiteral("points"),
+                  QJsonArray{valid, noise, fabricated, duplicate, badUrl});
+    server.enqueueChat(QString::fromUtf8(QJsonDocument(points).toJson(QJsonDocument::Compact)));
+
+    QList<ResourceKnowledgePoint> out;
+    const AppError err = enhancer.proofreadResource(QStringLiteral("C++"),
+                                                    QStringLiteral("C++ 智能指针"), pageText, &out);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+    QCOMPARE(out.size(), 1);
+    QCOMPARE(out.at(0).title, QStringLiteral("智能指针"));
+    QCOMPARE(out.at(0).summary, QStringLiteral("自动管理内存的对象"));
+    QVERIFY(out.at(0).content.contains(QStringLiteral("RAII")));
+    QVERIFY(out.at(0).example.contains(QStringLiteral("shared_ptr")));
+    QCOMPARE(out.at(0).evidence, QStringLiteral("C++ 智能指针用于自动管理内存"));
+    QCOMPARE(out.at(0).knowledgeType, QStringLiteral("概念"));
+    QCOMPARE(out.at(0).confidence, 0.9);
+
+    QVERIFY(!server.requests.isEmpty());
+    const QByteArray &req = server.requests.last();
+    const int idx = req.indexOf("\r\n\r\n");
+    QVERIFY(idx > 0);
+    const QJsonObject body = QJsonDocument::fromJson(req.mid(idx + 4)).object();
+    QCOMPARE(body.value(QStringLiteral("max_tokens")).toInt(), 1400);
+    const QJsonArray msgs = body.value(QStringLiteral("messages")).toArray();
+    QVERIFY(msgs.size() >= 2);
+    QVERIFY(msgs.at(0).toObject().value(QStringLiteral("content")).toString().contains(
+        QStringLiteral("知识点")));
+    QVERIFY(msgs.at(1).toObject().value(QStringLiteral("content")).toString().contains(
+        QStringLiteral("pageText")));
+
+    // 连接自检。
+    server.enqueueChat(QStringLiteral("{\"ok\":true,\"message\":\"pong\"}"));
+    QString pingMessage;
+    const AppError pingErr = enhancer.ping(&pingMessage);
+    QVERIFY2(pingErr.isOk(), qPrintable(pingErr.message()));
+    QVERIFY(pingMessage.contains(QStringLiteral("primary-model")));
+    QVERIFY(!pingMessage.contains(QStringLiteral("test-secret-key")));
+
+    // 页面太短：不发请求，直接返回空列表交由规则抽取。
+    const int requestsBefore = server.requests.size();
+    QList<ResourceKnowledgePoint> shortOut;
+    QVERIFY(enhancer.proofreadResource(QStringLiteral("C++"), QStringLiteral("t"),
+                                       QStringLiteral("太短"), &shortOut)
+                .isOk());
+    QVERIFY(shortOut.isEmpty());
+    QCOMPARE(server.requests.size(), requestsBefore);
+
+    // 返回缺少 points 数组 → LlmUnavailable。
+    server.enqueueChat(QStringLiteral("{\"foo\":1}"));
+    QList<ResourceKnowledgePoint> badOut;
+    QCOMPARE(enhancer.proofreadResource(QStringLiteral("C++"), QStringLiteral("t"), pageText,
+                                        &badOut)
+                 .code(),
+             ErrorCode::LlmUnavailable);
+    QVERIFY(badOut.isEmpty());
+}
+
+void TestDiscoveryLlm::llmConfigStoreRoundTripAndEnvOverride()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppPaths::setOverrideRoot(dir.path());
+    clearLlmEnv();
+
+    const LlmSettings defaults = LlmConfigStore::defaults();
+    QVERIFY(!defaults.config.enabled);
+    QVERIFY(defaults.config.baseUrl.contains(QStringLiteral("bigmodel.cn")));
+    QCOMPARE(defaults.config.model, QStringLiteral("glm-4-flash-250414"));
+    QVERIFY(!LlmConfigStore::hasSavedApiKey());
+    QString note;
+    QVERIFY(LlmConfigStore::makeEnhancer(&note) == nullptr);
+    QVERIFY(!note.isEmpty());
+
+    LlmSettings saved = defaults;
+    saved.config.enabled = true;
+    saved.config.baseUrl = QStringLiteral("http://127.0.0.1:9/v1");
+    saved.config.model = QStringLiteral("m1");
+    saved.config.fallbackModel = QStringLiteral("m2");
+    saved.apiKey = QStringLiteral("local-secret-key");
+    QString saveError;
+    QVERIFY2(LlmConfigStore::save(saved, &saveError), qPrintable(saveError));
+
+    const LlmSettings loaded = LlmConfigStore::load();
+    QVERIFY(loaded.config.enabled);
+    QCOMPARE(loaded.config.baseUrl, QStringLiteral("http://127.0.0.1:9/v1"));
+    QCOMPARE(loaded.config.model, QStringLiteral("m1"));
+    QCOMPARE(loaded.config.fallbackModel, QStringLiteral("m2"));
+    QCOMPARE(loaded.apiKey, QStringLiteral("local-secret-key"));
+    QVERIFY(LlmConfigStore::hasSavedApiKey());
+
+    auto enhancer = LlmConfigStore::makeEnhancer(&note);
+    QVERIFY(enhancer != nullptr);
+    QVERIFY(enhancer->available());
+    QCOMPARE(enhancer->configuredModel(), QStringLiteral("m1"));
+    QVERIFY(note.isEmpty());
+
+    // 环境变量覆盖本机配置（便于 CI / 临时切换模型）。
+    qputenv("KF_LLM_MODEL", "env-model");
+    QCOMPARE(LlmConfigStore::load().config.model, QStringLiteral("env-model"));
+    qputenv("KF_LLM_ENABLED", "0");
+    QVERIFY(!LlmConfigStore::load().config.enabled);
+    QVERIFY(LlmConfigStore::makeEnhancer(&note) == nullptr);
+
+    clearLlmEnv();
+    AppPaths::clearOverrideRoot();
+}
+
+namespace
+{
+
+class FakeProofreadEnhancer : public ISemanticEnhancer
+{
+public:
+    bool available() const override { return true; }
+    QString name() const override { return QStringLiteral("fake-proofread"); }
+    AppError enhanceTopic(const QString &, const QStringList &, TopicProfile *) const override
+    {
+        return AppError::ok();
+    }
+    AppError suggestDimensions(const TopicProfile &, QList<DiscoveryDimension> *) const override
+    {
+        return AppError::ok();
+    }
+    AppError suggestKeywords(const TopicProfile &, const QList<ExpandedKeyword> &,
+                             QList<ExpandedKeyword> *) const override
+    {
+        return AppError::ok();
+    }
+    AppError summarize(const QString &, const QStringList &, QString *) const override
+    {
+        return AppError::ok();
+    }
+    AppError suggestRelations(const QList<SemanticNodeRef> &,
+                              QList<SemanticRelationSuggestion> *) const override
+    {
+        return AppError::ok();
+    }
+    AppError proofreadResource(const QString &parentTopic, const QString &,
+                               const QString &pageText,
+                               QList<ResourceKnowledgePoint> *out) const override
+    {
+        if (!out)
+            return AppError(ErrorCode::InvalidArgument, QStringLiteral("null output"));
+        out->clear();
+        if (parentTopic.isEmpty())
+        {
+            ResourceKnowledgePoint overview;
+            overview.title = QStringLiteral("C++ 总览");
+            overview.summary = QStringLiteral("C++ 学习总览");
+            overview.content = QStringLiteral("C++ 包含智能指针与 RAII 等核心概念。");
+            overview.example = QStringLiteral("std::shared_ptr<int> p;");
+            overview.evidence = QStringLiteral("- 智能指针：自动管理内存");
+            overview.confidence = 0.8;
+            out->append(overview);
+            return AppError::ok();
+        }
+        if (!pageText.contains(QStringLiteral("智能指针")))
+            return AppError::ok();
+        ResourceKnowledgePoint p1;
+        p1.title = QStringLiteral("智能指针");
+        p1.summary = QStringLiteral("自动管理内存的对象");
+        p1.content = QStringLiteral("智能指针通过 RAII 自动释放内存。");
+        p1.example = QStringLiteral("std::shared_ptr<int> p = std::make_shared<int>(42);");
+        p1.evidence = QStringLiteral("智能指针用于自动管理内存");
+        p1.confidence = 0.85;
+        out->append(p1);
+        ResourceKnowledgePoint p2;
+        p2.title = QStringLiteral("RAII");
+        p2.summary = QStringLiteral("资源获取即初始化");
+        p2.content = QStringLiteral("RAII 在对象构造时获取资源，析构时释放。");
+        p2.evidence = QStringLiteral("RAII 是资源获取即初始化");
+        p2.confidence = 0.8;
+        out->append(p2);
+        return AppError::ok();
+    }
+};
+
+} // namespace
+
+void TestDiscoveryLlm::engineUsesProofreadPointsWithContentAndOverview()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppPaths::setOverrideRoot(dir.path());
+    Database db(QStringLiteral("kf-llm-engine-test"));
+    QVERIFY(db.open(dir.path() + QStringLiteral("/engine.db")).isOk());
+    SubjectService subjects(db);
+    qint64 subjectId = 0;
+    QVERIFY(subjects.create(QStringLiteral("C++"), QStringLiteral("C++"), QString(), &subjectId).isOk());
+
+    DiscoveryRepository repo(db);
+    DiscoveryTaskRecord task;
+    task.subjectId = subjectId;
+    task.rootTopic = QStringLiteral("C++");
+    task.language = QStringLiteral("zh");
+    task.configJson = QStringLiteral(
+        "{\"language\":\"zh\",\"maxDepth\":2,\"maxNodes\":20,\"maxPages\":10,"
+        "\"maxTotalQueries\":20,\"maxQueriesPerNode\":2,\"maxResultsPerQuery\":2,"
+        "\"staleRoundsToStop\":3,\"useLlmEnhancement\":true}");
+    qint64 taskId = 0;
+    QVERIFY(repo.createTask(task, &taskId).isOk());
+    DiscoveryNodeRecord root;
+    root.taskId = taskId;
+    root.subjectId = subjectId;
+    root.keyword = QStringLiteral("C++");
+    root.normalizedKeyword = QStringLiteral("c++");
+    root.depth = 0;
+    root.priority = 1.0;
+    root.status = DiscoveryNodeStatus::Pending;
+    root.sourceOrigin = QStringLiteral("root");
+    qint64 rootId = 0;
+    bool inserted = false;
+    QVERIFY(repo.addNode(root, &rootId, &inserted).isOk());
+
+    DiscoverySourceCallbacks cb;
+    cb.enhancer = std::make_shared<FakeProofreadEnhancer>();
+    cb.search = [](const QString &keyword, const QString &, int, const QStringList &,
+                   CancellationToken, QList<SearchResultItem> *out) -> AppError {
+        out->clear();
+        if (keyword == QStringLiteral("C++"))
+        {
+            SearchResultItem item;
+            item.providerId = QStringLiteral("fixture");
+            item.sourceName = QStringLiteral("Fixture Docs");
+            item.sourceType = QStringLiteral("official_docs");
+            item.title = QStringLiteral("C++ 智能指针");
+            item.url = QUrl(QStringLiteral("https://docs.test/cpp"));
+            item.snippet = QStringLiteral("fixture");
+            out->append(item);
+        }
+        return AppError::ok();
+    };
+    cb.fetch = [](const QString &, CancellationToken, QString *content, QString *title,
+                  QString *effectiveUrl) -> AppError {
+        *content = QStringLiteral(
+            "<html><body><h1>C++</h1><nav>Navigation Menu</nav>"
+            "<p>智能指针用于自动管理内存，RAII 是资源获取即初始化。</p></body></html>");
+        if (title)
+            *title = QStringLiteral("C++ 智能指针");
+        if (effectiveUrl)
+            *effectiveUrl = QStringLiteral("https://docs.test/cpp");
+        return AppError::ok();
+    };
+
+    KnowledgeDiscoveryEngine engine(db, cb);
+    DiscoveryRunSummary summary;
+    const AppError err =
+        engine.run(taskId, std::make_shared<DiscoveryControl>(), nullptr, &summary);
+    QVERIFY2(err.isOk(), qPrintable(err.message()));
+
+    QList<KnowledgeNode> nodes;
+    KnowledgeRepository knowledge(db);
+    QVERIFY(knowledge.listNodes(subjectId, &nodes).isOk());
+    bool hasSmart = false;
+    bool hasOverview = false;
+    for (const KnowledgeNode &n : nodes)
+    {
+        QVERIFY2(n.name != QStringLiteral("Navigation Menu"),
+                 "LLM 校对模式不得把导航标题当作知识点");
+        if (n.name == QStringLiteral("智能指针"))
+        {
+            hasSmart = true;
+            QCOMPARE(n.description, QStringLiteral("自动管理内存的对象"));
+            QVERIFY(n.content.contains(QStringLiteral("RAII")));
+            QVERIFY(n.content.contains(QStringLiteral("示例")));
+            QVERIFY(n.content.contains(QStringLiteral("shared_ptr")));
+            QCOMPARE(n.contentOrigin, QStringLiteral("model_generated"));
+        }
+        if (n.name == QStringLiteral("C++"))
+        {
+            hasOverview = true;
+            QVERIFY(!n.content.trimmed().isEmpty());
+            QVERIFY(n.description != QStringLiteral("知识发现候选（任务主题：C++）"));
+        }
+    }
+    QVERIFY2(hasSmart, "应生成带正文的智能指针知识点");
+    QVERIFY2(hasOverview, "根主题应获得 LLM 总览内容");
+
+    db.close();
+    AppPaths::clearOverrideRoot();
 }
 
 QTEST_MAIN(TestDiscoveryLlm)

@@ -5,8 +5,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
+#include <QUrl>
 
 #include "Application/KnowledgeCandidateExtractor.h"
+#include "Infrastructure/HtmlContentParser.h"
 #include "Application/SearchFusion.h"
 #include "Application/SubjectGuard.h"
 #include "Infrastructure/DiscoveryRepository.h"
@@ -79,10 +81,27 @@ DiscoveryConfig parseConfig(const QString &configJson, const QString &language)
     if (obj.contains(QStringLiteral("staleRoundsToStop")))
         config.staleRoundsToStop =
             obj.value(QStringLiteral("staleRoundsToStop")).toInt(config.staleRoundsToStop);
+    if (obj.contains(QStringLiteral("useLlmEnhancement")))
+        config.useLlmEnhancement = obj.value(QStringLiteral("useLlmEnhancement")).toBool(false);
+    else if (obj.contains(QStringLiteral("llmEnhanced")))
+        config.useLlmEnhancement = obj.value(QStringLiteral("llmEnhanced")).toBool(false);
     if (obj.contains(QStringLiteral("providers")) && obj.value(QStringLiteral("providers")).isArray())
     {
         for (const QJsonValue &v : obj.value(QStringLiteral("providers")).toArray())
             config.providers.append(v.toString());
+    }
+    if (config.useLlmEnhancement)
+    {
+        // LLM 校对逐页串行调用大模型，免费模型单次约 10-30 秒；
+        // 收紧发现预算，避免一次生成拖到几小时且仍然只产出碎片。
+        config.maxDepth = qBound(1, config.maxDepth, 3);
+        config.maxNodes = qBound(1, config.maxNodes, 30);
+        config.maxPages = qBound(1, config.maxPages, 8);
+        config.maxTotalQueries = qBound(1, config.maxTotalQueries, 16);
+        config.maxQueriesPerNode = qBound(1, config.maxQueriesPerNode, 3);
+        config.maxResultsPerQuery = qBound(1, config.maxResultsPerQuery, 5);
+        if (config.maxRuntimeSeconds <= 0 || config.maxRuntimeSeconds > 180)
+            config.maxRuntimeSeconds = 180;
     }
     return config;
 }
@@ -108,6 +127,43 @@ KnowledgeCandidate makeNodeCandidate(const DiscoveryNodeRecord &node, const Disc
         ev.evidenceText = evidenceText.trimmed();
         ev.weight = weight;
         ev.relationType = QStringLiteral("evidence");
+        kc.evidence.append(ev);
+    }
+    return kc;
+}
+
+KnowledgeCandidate makeLlmCandidate(const DiscoveryNodeRecord &node, qint64 parentKnowledgeId,
+                                      const domain::ResourceKnowledgePoint &point,
+                                      const QString &pageUrl, double priority)
+{
+    KnowledgeCandidate kc;
+    kc.name = node.keyword;
+    kc.summary = point.summary;
+    QString content = point.content.trimmed();
+    if (!point.example.trimmed().isEmpty())
+        content += QStringLiteral("\n\n示例：\n") + point.example.trimmed();
+    kc.content = content;
+    kc.keywords = QStringList{node.keyword};
+    kc.parentId = parentKnowledgeId;
+    kc.algorithm = QStringLiteral("e11-llm-proofreader");
+    kc.algorithmVersion = QStringLiteral("e11-llm-v1");
+    kc.confidence = qBound(0.3, point.confidence, 0.95);
+    kc.score = priority;
+    kc.contentOrigin = QStringLiteral("model_generated");
+    kc.difficulty = qBound(1, 1 + qMin(node.depth, 4), 5);
+    kc.importance = priority >= 0.75 ? 3 : (priority >= 0.55 ? 2 : 1);
+    kc.estimatedMinutes = qBound(10, 15 + 5 * node.depth, 90);
+    if (!point.evidence.trimmed().isEmpty())
+    {
+        domain::CandidateEvidence ev;
+        ev.resourceId = 0;
+        ev.segmentId = 0;
+        ev.evidenceText = point.evidence.trimmed().left(220);
+        if (!pageUrl.trimmed().isEmpty())
+            ev.evidenceText += QStringLiteral("（来源页面：%1）").arg(pageUrl.trimmed());
+        ev.weight = priority;
+        ev.relationType = QStringLiteral("evidence");
+        ev.originType = QStringLiteral("source_quote");
         kc.evidence.append(ev);
     }
     return kc;
@@ -173,6 +229,11 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
         return err;
 
     const DiscoveryConfig config = parseConfig(task.configJson, task.language);
+    const std::shared_ptr<domain::ISemanticEnhancer> enhancer =
+        (config.useLlmEnhancement && m_source.enhancer && m_source.enhancer->available())
+            ? m_source.enhancer
+            : nullptr;
+    QStringList learnedDigestLines;
     if (config.maxDepth < 0 || config.maxNodes < 1 || config.maxPages < 0
         || config.maxTotalQueries < 1 || config.staleRoundsToStop < 1)
     {
@@ -593,9 +654,113 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
                                                             0, hash, QString());
                         }
 
-                        QList<DiscoveredCandidate> candidates;
                         const QString pageUrl = effectiveUrl.trimmed().isEmpty() ? page.url
                                                                                   : effectiveUrl;
+                        // 先用 HTML 解析器清洗成正文（去脚本/样式/导航/页脚），供 LLM 校对。
+                        QString plainText;
+                        {
+                            infra::HtmlContentParser parser;
+                            domain::CleanDocument clean;
+                            if (parser.parse(content, &clean).isOk()
+                                && !clean.fullText.trimmed().isEmpty())
+                                plainText = clean.fullText;
+                            else
+                                plainText = content;
+                        }
+                        QList<domain::ResourceKnowledgePoint> llmPoints;
+                        bool usedLlm = false;
+                        if (enhancer && plainText.trimmed().size() >= 20)
+                        {
+                            const AppError perr = enhancer->proofreadResource(
+                                node.keyword, title, plainText, &llmPoints);
+                            if (perr.isOk() && !llmPoints.isEmpty())
+                                usedLlm = true;
+                        }
+                        if (usedLlm)
+                        {
+                            // LLM 校对路径：把页面整理成若干条带标题/简介/正文/示例/依据的知识点，
+                            // 不再把页面里的导航标题、仓库菜单等碎片当成知识点。
+                            for (const domain::ResourceKnowledgePoint &point : llmPoints)
+                            {
+                                const int childDepth = node.depth + 1;
+                                if (childDepth > config.maxDepth)
+                                {
+                                    depthLimited = true;
+                                    continue;
+                                }
+                                if (totalNodes >= config.maxNodes)
+                                {
+                                    nodesBudgetHit = true;
+                                    break;
+                                }
+                                const QString titleText = point.title.trimmed();
+                                const QString norm =
+                                    KnowledgeCandidateExtractor::normalizeKeyword(titleText);
+                                if (norm.isEmpty() || norm == node.normalizedKeyword)
+                                    continue;
+                                DiscoveryNodeRecord child;
+                                child.taskId = taskId;
+                                child.subjectId = task.subjectId;
+                                child.parentNodeId = node.id;
+                                child.parentKnowledgeId = nodeKnowledgeId;
+                                child.keyword = titleText;
+                                child.normalizedKeyword = norm;
+                                child.depth = childDepth;
+                                child.priority = qBound(0.45, 0.55 + point.confidence * 0.35, 0.9);
+                                child.status = DiscoveryNodeStatus::Pending;
+                                child.sourceOrigin = QStringLiteral("llm_proofread");
+                                child.reason = QStringLiteral("LLM 校对资料：%1")
+                                                   .arg(title.trimmed().isEmpty()
+                                                            ? QUrl(pageUrl).host()
+                                                            : title.trimmed());
+                                qint64 childId = 0;
+                                bool inserted = false;
+                                const AppError addErr = repo.addNode(child, &childId, &inserted);
+                                if (!addErr.isOk())
+                                {
+                                    fatalError = addErr;
+                                    errorText = addErr.message();
+                                    stop = DiscoveryStopReason::Failed;
+                                    break;
+                                }
+                                if (!inserted)
+                                {
+                                    ++nodesDuplicate;
+                                    continue;
+                                }
+                                ++nodesAdded;
+                                ++totalNodes;
+                                if (childDepth > maxDepthReached)
+                                    maxDepthReached = childDepth;
+
+                                const KnowledgeCandidate kc = makeLlmCandidate(
+                                    child, nodeKnowledgeId, point, pageUrl, child.priority);
+                                qint64 childKid = 0;
+                                infra::KnowledgeRepository::UpsertOutcome uo =
+                                    infra::KnowledgeRepository::UpsertOutcome::Created;
+                                const AppError kerr2 =
+                                    knowledge.upsertCandidate(task.subjectId, kc, &uo, &childKid);
+                                if (!kerr2.isOk())
+                                {
+                                    fatalError = kerr2;
+                                    errorText = kerr2.message();
+                                    stop = DiscoveryStopReason::Failed;
+                                    break;
+                                }
+                                if (childKid > 0)
+                                {
+                                    repo.setNodeKnowledgeId(childId, childKid);
+                                    if (uo == infra::KnowledgeRepository::UpsertOutcome::Created)
+                                        ++candidatesCreated;
+                                }
+                                if (learnedDigestLines.size() < 80)
+                                    learnedDigestLines.append(
+                                        QStringLiteral("- %1：%2").arg(titleText, point.summary));
+                            }
+                        }
+                        else
+                        {
+                        QList<DiscoveredCandidate> candidates;
                         const AppError xerr = KnowledgeCandidateExtractor::extract(
                             content, pageUrl, node.keyword, m_source.extraction, &candidates);
                         if (!xerr.isOk())
@@ -673,6 +838,7 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
                                 if (uo == infra::KnowledgeRepository::UpsertOutcome::Created)
                                     ++candidatesCreated;
                             }
+                        }
                         }
                         if (stop == DiscoveryStopReason::Failed)
                             break;
@@ -756,6 +922,83 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
     if (stop == DiscoveryStopReason::Failed && errorText.isEmpty())
         errorText = fatalError.isOk() ? QStringLiteral("discovery run failed")
                                       : fatalError.message();
+
+    // LLM 模式：用本次校对出的知识点摘要为根主题生成总览（简介/内容/示例），
+    // 让「今日任务」里的第一个任务（主题总览）也有可学习内容，而不是占位句。
+    if (enhancer && onlyNodeId == 0 && stop != DiscoveryStopReason::Failed
+        && !learnedDigestLines.isEmpty())
+    {
+        QList<DiscoveryNodeRecord> allNodes;
+        DiscoveryNodeRecord rootNode;
+        bool hasRoot = false;
+        if (repo.listNodes(taskId, -1, 1000, &allNodes).isOk())
+        {
+            for (const DiscoveryNodeRecord &n : allNodes)
+            {
+                if (n.depth == 0)
+                {
+                    rootNode = n;
+                    hasRoot = true;
+                    break;
+                }
+            }
+        }
+        const QString digest = learnedDigestLines.join(QLatin1Char('\n')).left(6000);
+        QList<domain::ResourceKnowledgePoint> overview;
+        if (hasRoot && rootNode.knowledgeId > 0 && digest.size() >= 16
+            && enhancer->proofreadResource(QString(), task.rootTopic, digest, &overview).isOk()
+            && !overview.isEmpty())
+        {
+            const domain::ResourceKnowledgePoint &pt = overview.first();
+            QString content = pt.content.trimmed();
+            if (!pt.example.trimmed().isEmpty())
+                content += QStringLiteral("\n\n示例：\n") + pt.example.trimmed();
+            domain::KnowledgeCandidate kc;
+            kc.name = task.rootTopic;
+            kc.summary = pt.summary;
+            kc.content = content;
+            kc.keywords = QStringList{task.rootTopic};
+            kc.parentId = 0;
+            kc.algorithm = QStringLiteral("e11-llm-proofreader");
+            kc.algorithmVersion = QStringLiteral("e11-llm-v1");
+            kc.confidence = 0.8;
+            kc.score = 1.0;
+            kc.contentOrigin = QStringLiteral("model_generated");
+            kc.difficulty = 1;
+            kc.importance = 3;
+            kc.estimatedMinutes = 15;
+            domain::CandidateEvidence ev;
+            ev.evidenceText = pt.evidence.trimmed().left(220);
+            ev.weight = 1.0;
+            ev.relationType = QStringLiteral("summary");
+            ev.originType = QStringLiteral("system_summary");
+            kc.evidence.append(ev);
+            qint64 rootKid = 0;
+            infra::KnowledgeRepository::UpsertOutcome rootOutcome =
+                infra::KnowledgeRepository::UpsertOutcome::Created;
+            const AppError oerr =
+                knowledge.upsertCandidate(task.subjectId, kc, &rootOutcome, &rootKid);
+            if (oerr.isOk()
+                && rootOutcome == infra::KnowledgeRepository::UpsertOutcome::Protected)
+            {
+                // 根主题此前已被确认且只是占位描述时，补上总览内容（保留用户已填内容）。
+                domain::KnowledgeNode existing;
+                if (knowledge.findNode(rootNode.knowledgeId, &existing).isOk())
+                {
+                    const QString desc = existing.description.trimmed();
+                    const bool placeholder =
+                        desc.isEmpty() || desc.startsWith(QStringLiteral("知识发现候选"))
+                        || desc.startsWith(QStringLiteral("来自知识发现任务"));
+                    if (existing.content.trimmed().isEmpty() && placeholder)
+                    {
+                        (void)knowledge.updateNode(existing.id, existing.name, pt.summary, content,
+                                                   existing.difficulty, existing.estimatedMinutes,
+                                                   existing.importance);
+                    }
+                }
+            }
+        }
+    }
 
     refreshCounters();
     const DiscoveryTaskStatus taskStatus =

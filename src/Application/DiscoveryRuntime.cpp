@@ -1,6 +1,9 @@
 #include "Application/DiscoveryRuntime.h"
 
+#include <QSet>
 #include <QUrl>
+
+#include <memory>
 
 #include "Infrastructure/HttpFetcher.h"
 
@@ -14,7 +17,10 @@ DiscoverySourceCallbacks makeDiscoverySourceCallbacks(const ProviderRegistry &re
                                                       const domain::HttpFetchOptions &http)
 {
     DiscoverySourceCallbacks cb;
-    cb.search = [&registry, providerIds](const QString &keyword, const QString &language,
+    // 单轮发现内记住失败的来源（如网络不可达），后续查询直接跳过，
+    // 避免同一个不可达站点在每个关键词上反复等待超时拖慢整次生成。
+    auto deadProviders = std::make_shared<QSet<QString>>();
+    cb.search = [&registry, providerIds, deadProviders](const QString &keyword, const QString &language,
                                          int maxResults, const QStringList &providers,
                                          domain::CancellationToken token,
                                          QList<domain::SearchResultItem> *out) -> domain::AppError {
@@ -57,6 +63,10 @@ DiscoverySourceCallbacks makeDiscoverySourceCallbacks(const ProviderRegistry &re
         {
             if (!provider)
                 continue;
+            const domain::ProviderInfo targetInfo = provider->providerInfo();
+            const QString targetId = targetInfo.id.isEmpty() ? provider->name() : targetInfo.id;
+            if (deadProviders->contains(targetId))
+                continue;
             domain::SearchRequest request;
             request.subjectId = 0;
             request.keyword = trimmed;
@@ -65,7 +75,11 @@ DiscoverySourceCallbacks makeDiscoverySourceCallbacks(const ProviderRegistry &re
             QList<domain::SearchResultItem> items;
             const domain::AppError err = provider->search(request, token, &items);
             if (!err.isOk())
+            {
+                if (!token.isCancelled())
+                    deadProviders->insert(targetId);
                 continue; // 单源失败隔离：继续其他来源
+            }
             const domain::ProviderInfo info = provider->providerInfo();
             for (domain::SearchResultItem item : items)
             {

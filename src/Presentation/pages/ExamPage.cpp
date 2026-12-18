@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QHBoxLayout>
+#include <QScrollArea>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -24,6 +25,7 @@
 #include "Domain/Question.h"
 #include "Domain/Subject.h"
 #include "Presentation/Theme.h"
+#include "Presentation/UiKit.h"
 
 namespace kf
 {
@@ -86,7 +88,21 @@ ExamPage::ExamPage(application::ExamService *exams,
     , m_knowledge(knowledge)
 {
     setObjectName(QStringLiteral("examPage"));
-    auto *outer = new QVBoxLayout(this);
+    // 整页放入滚动区：最小窗口（960×600）下控制条折行后页面仍可完整滚动查看，不被裁切。
+    auto *pageOuter = new QVBoxLayout(this);
+    pageOuter->setContentsMargins(0, 0, 0, 0);
+    pageOuter->setSpacing(0);
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("examScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    auto *content = new QWidget(scroll);
+    content->setObjectName(QStringLiteral("examContent"));
+    scroll->setWidget(content);
+    pageOuter->addWidget(scroll);
+    auto *outer = new QVBoxLayout(content);
     outer->setContentsMargins(24, 20, 24, 20);
     outer->setSpacing(10);
 
@@ -173,57 +189,59 @@ ExamPage::ExamPage(application::ExamService *exams,
 QWidget *ExamPage::makeControlBar()
 {
     auto *bar = new QWidget(this);
-    auto *lay = new QHBoxLayout(bar);
-    lay->setContentsMargins(0, 0, 0, 0);
-    lay->setSpacing(8);
+    // 控件较多：使用可换行 FlowLayout，最小窗口（960×600）下自动折行而不是互相挤压截断。
+    auto *lay = new FlowLayout(bar, 0, 8, 8);
 
-    const auto addLabel = [bar, lay](const QString &text) {
-        auto *label = new QLabel(text, bar);
+    // 「标签 + 控件」成组放入同一个小容器，折行时标签不会和对应控件被拆到两行。
+    const auto makeField = [bar](const QString &labelText,
+                                 const QList<QWidget *> &controls) -> QWidget * {
+        auto *field = new QWidget(bar);
+        auto *row = new QHBoxLayout(field);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(6);
+        auto *label = new QLabel(labelText, field);
         label->setFont(Theme::fontSecondary());
-        lay->addWidget(label);
+        row->addWidget(label);
+        for (QWidget *control : controls)
+            row->addWidget(control);
+        return field;
     };
 
-    addLabel(QStringLiteral("主题"));
     m_subjectCombo = new QComboBox(bar);
     m_subjectCombo->setObjectName(QStringLiteral("examSubjectCombo"));
-    m_subjectCombo->setMinimumWidth(140);
+    m_subjectCombo->setMinimumWidth(170);
     connect(m_subjectCombo, &QComboBox::currentIndexChanged, this,
             [this](int) { onSubjectChanged(); });
-    lay->addWidget(m_subjectCombo, 1);
+    lay->addWidget(makeField(QStringLiteral("主题"), {m_subjectCombo}));
 
-    addLabel(QStringLiteral("名称"));
     m_nameEdit = new QLineEdit(bar);
     m_nameEdit->setObjectName(QStringLiteral("examNameEdit"));
     m_nameEdit->setPlaceholderText(QStringLiteral("考试名称（可留空）"));
-    lay->addWidget(m_nameEdit, 1);
+    m_nameEdit->setMinimumWidth(150);
+    lay->addWidget(makeField(QStringLiteral("名称"), {m_nameEdit}));
 
-    addLabel(QStringLiteral("题量"));
     m_countSpin = new QSpinBox(bar);
     m_countSpin->setObjectName(QStringLiteral("examCountSpin"));
     m_countSpin->setRange(1, 100);
     m_countSpin->setValue(10);
-    lay->addWidget(m_countSpin);
+    lay->addWidget(makeField(QStringLiteral("题量"), {m_countSpin}));
 
-    addLabel(QStringLiteral("时限"));
     m_timeLimitSpin = new QSpinBox(bar);
     m_timeLimitSpin->setObjectName(QStringLiteral("examTimeLimitSpin"));
     m_timeLimitSpin->setRange(1, 240);
     m_timeLimitSpin->setValue(30);
     m_timeLimitSpin->setSuffix(QStringLiteral(" 分钟"));
-    lay->addWidget(m_timeLimitSpin);
+    lay->addWidget(makeField(QStringLiteral("时限"), {m_timeLimitSpin}));
 
-    addLabel(QStringLiteral("种子"));
     m_seedSpin = new QSpinBox(bar);
     m_seedSpin->setObjectName(QStringLiteral("examSeedSpin"));
     m_seedSpin->setRange(0, 999999);
-    lay->addWidget(m_seedSpin);
-
     auto *randomButton = new QPushButton(QStringLiteral("随机"), bar);
     randomButton->setObjectName(QStringLiteral("examRandomSeedButton"));
     connect(randomButton, &QPushButton::clicked, this, [this] {
         m_seedSpin->setValue(QRandomGenerator::global()->bounded(1000000));
     });
-    lay->addWidget(randomButton);
+    lay->addWidget(makeField(QStringLiteral("种子"), {m_seedSpin, randomButton}));
 
     m_startButton = new QPushButton(QStringLiteral("开始考试"), bar);
     m_startButton->setObjectName(QStringLiteral("examStartButton"));
@@ -233,7 +251,6 @@ QWidget *ExamPage::makeControlBar()
 
     return bar;
 }
-
 QWidget *ExamPage::makePaperPane()
 {
     auto *pane = new QWidget(this);

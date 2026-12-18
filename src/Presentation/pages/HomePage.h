@@ -3,7 +3,10 @@
 #include <QList>
 #include <QWidget>
 
+#include <memory>
+
 #include "Application/KnowledgeDiscoveryEngine.h"
+#include "Domain/Llm.h"
 
 class QFrame;
 class QLabel;
@@ -51,6 +54,8 @@ struct QuickDiscoveryServices
     application::AcquisitionService *acquisition = nullptr;
     infra::Database *database = nullptr;
     application::DiscoverySourceCallbacks discoveryCallbacks;
+    /// 可选 LLM 增强器（测试注入用；为空时由页面从本机 LLM 配置创建）。
+    std::shared_ptr<domain::ISemanticEnhancer> enhancer;
 };
 
 class HomePage : public QWidget

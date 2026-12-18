@@ -3,6 +3,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QScrollArea>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -23,6 +24,7 @@
 #include "Domain/Knowledge.h"
 #include "Domain/Subject.h"
 #include "Presentation/Theme.h"
+#include "Presentation/UiKit.h"
 
 namespace kf
 {
@@ -96,7 +98,21 @@ QuizPage::QuizPage(application::SubjectService *subjects,
     , m_quiz(quiz)
 {
     setObjectName(QStringLiteral("quizPage"));
-    auto *outer = new QVBoxLayout(this);
+    // 整页放入滚动区：最小窗口（960×600）下控制条折行后页面仍可完整滚动查看，不被裁切。
+    auto *pageOuter = new QVBoxLayout(this);
+    pageOuter->setContentsMargins(0, 0, 0, 0);
+    pageOuter->setSpacing(0);
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("quizScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    auto *content = new QWidget(scroll);
+    content->setObjectName(QStringLiteral("quizContent"));
+    scroll->setWidget(content);
+    pageOuter->addWidget(scroll);
+    auto *outer = new QVBoxLayout(content);
     outer->setContentsMargins(24, 20, 24, 20);
     outer->setSpacing(12);
 
@@ -153,25 +169,31 @@ void QuizPage::showEvent(QShowEvent *event)
 QWidget *QuizPage::makeControlBar()
 {
     auto *bar = new QWidget(this);
-    auto *lay = new QHBoxLayout(bar);
-    lay->setContentsMargins(0, 0, 0, 0);
-    lay->setSpacing(8);
+    // 控件较多：使用可换行 FlowLayout，最小窗口（960×600）下自动折行而不是互相挤压截断。
+    auto *lay = new FlowLayout(bar, 0, 8, 8);
 
-    const auto addLabel = [bar, lay](const QString &text) {
-        auto *label = new QLabel(text, bar);
+    // 「标签 + 控件」成组放入同一个小容器，折行时标签不会和对应控件被拆到两行。
+    const auto makeField = [bar](const QString &labelText,
+                                 const QList<QWidget *> &controls) -> QWidget * {
+        auto *field = new QWidget(bar);
+        auto *row = new QHBoxLayout(field);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(6);
+        auto *label = new QLabel(labelText, field);
         label->setFont(Theme::fontSecondary());
-        lay->addWidget(label);
+        row->addWidget(label);
+        for (QWidget *control : controls)
+            row->addWidget(control);
+        return field;
     };
 
-    addLabel(QStringLiteral("主题"));
     m_subjectCombo = new QComboBox(bar);
     m_subjectCombo->setObjectName(QStringLiteral("quizSubjectCombo"));
-    m_subjectCombo->setMinimumWidth(140);
+    m_subjectCombo->setMinimumWidth(170);
     connect(m_subjectCombo, &QComboBox::currentIndexChanged, this,
             [this](int) { reloadRange(); });
-    lay->addWidget(m_subjectCombo, 1);
+    lay->addWidget(makeField(QStringLiteral("主题"), {m_subjectCombo}));
 
-    addLabel(QStringLiteral("模式"));
     m_modeCombo = new QComboBox(bar);
     m_modeCombo->setObjectName(QStringLiteral("quizModeCombo"));
     for (const domain::QuizMode mode : {domain::QuizMode::Topic, domain::QuizMode::Chapter,
@@ -185,48 +207,43 @@ QWidget *QuizPage::makeControlBar()
             m_rangeCombo->setEnabled(m_modeCombo->currentData().toInt()
                                      == static_cast<int>(domain::QuizMode::Chapter));
     });
-    lay->addWidget(m_modeCombo);
+    lay->addWidget(makeField(QStringLiteral("模式"), {m_modeCombo}));
 
-    addLabel(QStringLiteral("范围"));
     m_rangeCombo = new QComboBox(bar);
     m_rangeCombo->setObjectName(QStringLiteral("quizRangeCombo"));
-    m_rangeCombo->setMinimumWidth(140);
+    m_rangeCombo->setMinimumWidth(170);
     m_rangeCombo->setEnabled(false);
-    lay->addWidget(m_rangeCombo);
+    lay->addWidget(makeField(QStringLiteral("范围"), {m_rangeCombo}));
 
-    addLabel(QStringLiteral("题量"));
     m_countSpin = new QSpinBox(bar);
     m_countSpin->setObjectName(QStringLiteral("quizCountSpin"));
     m_countSpin->setRange(1, 50);
     m_countSpin->setValue(10);
-    lay->addWidget(m_countSpin);
+    lay->addWidget(makeField(QStringLiteral("题量"), {m_countSpin}));
 
-    addLabel(QStringLiteral("难度"));
     m_minDifficultyCombo = new QComboBox(bar);
     m_minDifficultyCombo->setObjectName(QStringLiteral("quizMinDifficultyCombo"));
     for (int difficulty = 1; difficulty <= 5; ++difficulty)
         m_minDifficultyCombo->addItem(difficultyLabel(difficulty), difficulty);
-    lay->addWidget(m_minDifficultyCombo);
-    addLabel(QStringLiteral("–"));
+    auto *dashLabel = new QLabel(QStringLiteral("–"), bar);
+    dashLabel->setFont(Theme::fontSecondary());
     m_maxDifficultyCombo = new QComboBox(bar);
     m_maxDifficultyCombo->setObjectName(QStringLiteral("quizMaxDifficultyCombo"));
     for (int difficulty = 1; difficulty <= 5; ++difficulty)
         m_maxDifficultyCombo->addItem(difficultyLabel(difficulty), difficulty);
     m_maxDifficultyCombo->setCurrentIndex(4);
-    lay->addWidget(m_maxDifficultyCombo);
+    lay->addWidget(makeField(QStringLiteral("难度"),
+                             {m_minDifficultyCombo, dashLabel, m_maxDifficultyCombo}));
 
-    addLabel(QStringLiteral("种子"));
     m_seedSpin = new QSpinBox(bar);
     m_seedSpin->setObjectName(QStringLiteral("quizSeedSpin"));
     m_seedSpin->setRange(0, 999999);
-    lay->addWidget(m_seedSpin);
-
     auto *randomButton = new QPushButton(QStringLiteral("随机"), bar);
     randomButton->setObjectName(QStringLiteral("quizRandomSeedButton"));
     connect(randomButton, &QPushButton::clicked, this, [this] {
         m_seedSpin->setValue(QRandomGenerator::global()->bounded(1000000));
     });
-    lay->addWidget(randomButton);
+    lay->addWidget(makeField(QStringLiteral("种子"), {m_seedSpin, randomButton}));
 
     m_composeButton = new QPushButton(QStringLiteral("组卷"), bar);
     m_composeButton->setObjectName(QStringLiteral("quizComposeButton"));

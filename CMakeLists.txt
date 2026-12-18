@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.0.11 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.0.12 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -292,6 +292,10 @@ add_library(kf_core STATIC
     src/Infrastructure/NullSemanticEnhancer.cpp
     src/Infrastructure/OpenAiCompatibleEnhancer.h
     src/Infrastructure/OpenAiCompatibleEnhancer.cpp
+    src/Infrastructure/LlmConfigStore.h
+    src/Infrastructure/LlmConfigStore.cpp
+    src/Infrastructure/NetworkProxy.h
+    src/Infrastructure/NetworkProxy.cpp
     resources/kf_resources.qrc
     src/Infrastructure/PlanRepository.h
     src/Infrastructure/PlanRepository.cpp

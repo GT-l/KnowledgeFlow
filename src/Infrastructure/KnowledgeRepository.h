@@ -43,6 +43,8 @@ public:
                               UpsertOutcome *outOutcome, qint64 *outId);
     AppError listCandidates(qint64 subjectId, QList<domain::KnowledgeCandidate> *out);
     AppError countBySubject(qint64 subjectId, int *out);
+    /// 清理旧版知识发现留下的空壳候选（无正文、通用占位描述、e10/e11 算法），返回删除条数。
+    AppError removeEmptyDiscoveryNodes(qint64 subjectId, int *removed);
     AppError countByReviewStatus(qint64 subjectId, const QString &status, int *out);
 
     // ---- A08：知识点人工整理与知识树 ----

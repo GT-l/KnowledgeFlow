@@ -53,6 +53,23 @@ struct SemanticRelationSuggestion
 };
 
 /**
+ * @brief 资料校对后的一条知识点（标题 / 简介 / 正文 / 示例 / 原文依据）。
+ *
+ * evidence 必须是页面正文中原样出现的片段（由实现校验），用于防止模型编造；
+ * content/example 是模型基于原文的整理，调用方标记为 model_generated。
+ */
+struct ResourceKnowledgePoint
+{
+    QString title;
+    QString summary;       ///< 一句话简介
+    QString content;       ///< 2–4 句准确讲解
+    QString example;       ///< 页面中的示例/代码/用法（可为空）
+    QString evidence;      ///< 原文依据片段（必须能在页面文本中找到）
+    QString knowledgeType;
+    double confidence = 0.6;
+};
+
+/**
  * @brief E11 语义增强端口（LLM 可选增强，独立于发现主流程）。
  *
  * 默认实现 Null 不可用；任何失败/超时/限流返回 AppError（LlmUnavailable 等），
@@ -89,6 +106,20 @@ public:
     /// 建议节点间关系（调用方校验 id 与证据并统一写 pending，不自动确认）。
     virtual AppError suggestRelations(const QList<SemanticNodeRef> &nodes,
                                       QList<SemanticRelationSuggestion> *out) const = 0;
+
+    /// 校对并整理一页公开资料：抽取真正可学习的知识点（过滤导航/页脚/菜单等噪声）。
+    /// 默认实现返回 LlmUnavailable（调用方回落规则抽取）；输出条目必须带原文依据。
+    virtual AppError proofreadResource(const QString &parentTopic, const QString &pageTitle,
+                                       const QString &pageText,
+                                       QList<ResourceKnowledgePoint> *out) const
+    {
+        Q_UNUSED(parentTopic);
+        Q_UNUSED(pageTitle);
+        Q_UNUSED(pageText);
+        if (out)
+            out->clear();
+        return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 资料校对不可用"));
+    }
 };
 
 } // namespace domain

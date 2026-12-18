@@ -28,12 +28,15 @@
 #include "Domain/AppPaths.h"
 #include "Infrastructure/Database.h"
 #include "Infrastructure/Logger.h"
+#include "Infrastructure/NetworkProxy.h"
 #include "Presentation/MainWindow.h"
 #include "Presentation/Theme.h"
 
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
+    // 代理环境（HTTP_PROXY/HTTPS_PROXY）下让大模型与资料抓取请求走代理。
+    kf::infra::applyEnvironmentProxy();
     QCoreApplication::setOrganizationName(kf::domain::AppPaths::organizationName());
     QCoreApplication::setApplicationName(kf::domain::AppPaths::applicationName());
     // 应用图标：窗口标题栏、任务栏/Dock、关于框统一使用（资源见 kf_resources.qrc）。

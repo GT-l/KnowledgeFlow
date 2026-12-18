@@ -126,6 +126,51 @@ AppError KnowledgeTreeBuilder::build(qint64 subjectId, qint64 taskId,
                 parentKnowledgeId = node.parentKnowledgeId;
         }
 
+        // 引擎（LLM 资料校对）已经写入正文/非通用简介的知识点：构建树时只补挂父子关系，
+        // 绝不用「知识发现候选」占位简介覆盖已有学习内容。
+        if (node.knowledgeId > 0)
+        {
+            KnowledgeNode existingNode;
+            bool haveNode = false;
+            if (knowledgeById.contains(node.knowledgeId))
+            {
+                existingNode = knowledgeById.value(node.knowledgeId);
+                haveNode = true;
+            }
+            else if (knowledge.findNode(node.knowledgeId, &existingNode).isOk())
+            {
+                knowledgeById.insert(node.knowledgeId, existingNode);
+                haveNode = true;
+            }
+            const QString desc = existingNode.description.trimmed();
+            const bool meaningful = haveNode
+                && (!existingNode.content.trimmed().isEmpty()
+                    || (!desc.isEmpty() && !desc.startsWith(QStringLiteral("知识发现候选"))
+                        && !desc.startsWith(QStringLiteral("来自知识发现任务"))));
+            if (meaningful)
+            {
+                nodeKnowledge.insert(node.id, node.knowledgeId);
+                if (options.assignParents && parentKnowledgeId > 0
+                    && node.knowledgeId != parentKnowledgeId)
+                {
+                    const bool isAutoCandidate =
+                        existingNode.reviewStatus == KnowledgeReviewStatus::Candidate
+                        && existingNode.sourceType == QStringLiteral("auto");
+                    if (isAutoCandidate && existingNode.parentId != parentKnowledgeId)
+                    {
+                        if (knowledge.setParent(node.knowledgeId, parentKnowledgeId).isOk())
+                        {
+                            existingNode.parentId = parentKnowledgeId;
+                            knowledgeById.insert(node.knowledgeId, existingNode);
+                            ++local.parentAssigned;
+                        }
+                    }
+                }
+                ++local.updated;
+                continue;
+            }
+        }
+
         const QString nameKey = options.mergeNormalizedNames ? normalizedName(node.keyword)
                                                             : QString();
         if (!nameKey.isEmpty() && !knowledgeByExactName.contains(node.keyword.trimmed())

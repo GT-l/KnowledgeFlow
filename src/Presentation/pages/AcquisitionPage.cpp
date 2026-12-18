@@ -22,6 +22,7 @@
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
+#include <memory>
 #include <utility>
 
 #include "Application/AcquisitionService.h"
@@ -41,6 +42,8 @@
 #include "Infrastructure/DiscoveryRepository.h"
 #include "Infrastructure/DomainProfileStore.h"
 #include "Infrastructure/KnowledgeRepository.h"
+#include "Infrastructure/LlmConfigStore.h"
+#include "Infrastructure/OpenAiCompatibleEnhancer.h"
 #include "Infrastructure/RelationRepository.h"
 #include "Infrastructure/SubjectRepository.h"
 #include "Presentation/Theme.h"
@@ -918,35 +921,48 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     sectionLayout->addWidget(stepsHint);
 
     // ---- 1. 主题配置 ----
+    // 两行布局：第一行「根主题输入框 + 分析按钮」自适应撑满，第二行预算参数自动换行。
+    // 旧版把所有控件塞进同一个 FlowLayout，输入框会被压到只剩几十像素、占位文字被截断。
     auto *configRow = new QWidget(m_discSection);
-    auto *configLayout = new FlowLayout(configRow, 0, 8, 8);
-    m_discTopicEdit = new QLineEdit(configRow);
+    auto *configOuter = new QVBoxLayout(configRow);
+    configOuter->setContentsMargins(0, 0, 0, 0);
+    configOuter->setSpacing(8);
+    auto *topicRow = new QWidget(configRow);
+    auto *topicLayout = new QHBoxLayout(topicRow);
+    topicLayout->setContentsMargins(0, 0, 0, 0);
+    topicLayout->setSpacing(8);
+    m_discTopicEdit = new QLineEdit(topicRow);
     m_discTopicEdit->setObjectName(QStringLiteral("discTopicEdit"));
     m_discTopicEdit->setPlaceholderText(QStringLiteral("根主题，例如：C++ / 数据结构"));
     m_discTopicEdit->setClearButtonEnabled(true);
-    configLayout->addWidget(m_discTopicEdit, 1);
-    m_discAnalyzeButton = new QPushButton(QStringLiteral("① 分析主题与关键词"), configRow);
+    m_discTopicEdit->setMinimumWidth(200);
+    topicLayout->addWidget(m_discTopicEdit, 1);
+    m_discAnalyzeButton = new QPushButton(QStringLiteral("① 分析主题与关键词"), topicRow);
     m_discAnalyzeButton->setObjectName(QStringLiteral("discAnalyzeButton"));
     // 样式由 Theme.cpp 的统一主按钮 QSS 提供（含圆角/内边距/三态），不再内联覆盖。
-    configLayout->addWidget(m_discAnalyzeButton);
-    m_discDepthSpin = new QSpinBox(configRow);
+    topicLayout->addWidget(m_discAnalyzeButton);
+    configOuter->addWidget(topicRow);
+    auto *paramRow = new QWidget(configRow);
+    auto *configLayout = new FlowLayout(paramRow, 0, 8, 8);
+    m_discDepthSpin = new QSpinBox(paramRow);
     m_discDepthSpin->setObjectName(QStringLiteral("discDepthSpin"));
     m_discDepthSpin->setRange(0, 6);
     m_discDepthSpin->setValue(4);
     m_discDepthSpin->setPrefix(QStringLiteral("深度 "));
     configLayout->addWidget(m_discDepthSpin);
-    m_discMaxNodesSpin = new QSpinBox(configRow);
+    m_discMaxNodesSpin = new QSpinBox(paramRow);
     m_discMaxNodesSpin->setObjectName(QStringLiteral("discMaxNodesSpin"));
     m_discMaxNodesSpin->setRange(1, 500);
     m_discMaxNodesSpin->setValue(40);
     m_discMaxNodesSpin->setPrefix(QStringLiteral("节点 "));
     configLayout->addWidget(m_discMaxNodesSpin);
-    m_discMaxPagesSpin = new QSpinBox(configRow);
+    m_discMaxPagesSpin = new QSpinBox(paramRow);
     m_discMaxPagesSpin->setObjectName(QStringLiteral("discMaxPagesSpin"));
     m_discMaxPagesSpin->setRange(0, 200);
     m_discMaxPagesSpin->setValue(30);
     m_discMaxPagesSpin->setPrefix(QStringLiteral("页面 "));
     configLayout->addWidget(m_discMaxPagesSpin);
+    configOuter->addWidget(paramRow);
     sectionLayout->addWidget(configRow);
 
     m_discDomainLabel = new QLabel(QStringLiteral("领域识别：尚未分析主题"), m_discSection);
@@ -955,23 +971,24 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     sectionLayout->addWidget(m_discDomainLabel);
 
     auto *sourceRow = new QWidget(m_discSection);
-    auto *sourceLayout = new QHBoxLayout(sourceRow);
+    // 提示文字放上方、列表占满整行宽度：旧版把提示和列表并排，窄窗口下列表被挤到
+    // 只剩一列宽度，来源名称被截成「Stack Excha...」「GitH...」。
+    auto *sourceLayout = new QVBoxLayout(sourceRow);
     sourceLayout->setContentsMargins(0, 0, 0, 0);
-    sourceLayout->setSpacing(8);
+    sourceLayout->setSpacing(6);
     auto *sourceHint = new QLabel(QStringLiteral("发现来源（勾选参与搜索的来源）："), sourceRow);
     sourceHint->setFont(Theme::fontSecondary());
     sourceLayout->addWidget(sourceHint);
     m_discSourceList = new QListWidget(sourceRow);
     m_discSourceList->setObjectName(QStringLiteral("discSourceList"));
-    // UX：显式给每个来源一行可点击区域（旧版 LeftToRight + 64px 高度让勾选框挤在一起，
-    // 用户反馈「选项选不中」）。统一用可换行的网格 + 固定行高，点击整行即可切换勾选。
-    m_discSourceList->setFlow(QListView::LeftToRight);
-    m_discSourceList->setWrapping(true);
-    m_discSourceList->setResizeMode(QListView::Adjust);
-    m_discSourceList->setGridSize(QSize(210, 36));
-    m_discSourceList->setSpacing(4);
-    m_discSourceList->setMinimumHeight(80);
-    m_discSourceList->setMaximumHeight(116);
+    // UX：每个来源独占一行、整行可点击切换勾选。
+    // 旧版横向网格（LeftToRight + 固定 gridSize）在 Qt 列表模式下会把名称裁成
+    // 「Stack Excha...」「维基...」，这里改为单列纵向列表，名称完整显示、窄窗口也不挤压。
+    m_discSourceList->setFlow(QListView::TopToBottom);
+    m_discSourceList->setWrapping(false);
+    m_discSourceList->setUniformItemSizes(true);
+    m_discSourceList->setMinimumHeight(120);
+    m_discSourceList->setMaximumHeight(210);
     m_discSourceList->setAlternatingRowColors(true);
     if (m_acquisition)
     {
@@ -983,6 +1000,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
                 provider && provider->capabilities().keywordSearch;
             auto *item = new QListWidgetItem(info.displayName.isEmpty() ? info.id : info.displayName,
                                              m_discSourceList);
+            item->setSizeHint(QSize(0, 32));
             item->setData(Qt::UserRole, info.id);
             item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
             item->setCheckState(supportsKeyword ? Qt::Checked : Qt::Unchecked);
@@ -991,6 +1009,7 @@ void AcquisitionPage::buildDiscoverySection(QVBoxLayout *outer)
     if (m_discSourceList->count() == 0)
     {
         auto *item = new QListWidgetItem(QStringLiteral("离线（仅本地/已采集内容）"), m_discSourceList);
+        item->setSizeHint(QSize(0, 32));
         item->setData(Qt::UserRole, QStringLiteral("offline"));
         item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
         item->setCheckState(Qt::Unchecked);
@@ -1193,11 +1212,13 @@ bool AcquisitionPage::analyzeDiscoveryTopic(const QString &topic)
         return false;
     }
     infra::DomainProfileStore store;
-    application::TopicUnderstandingService service(store);
+    std::shared_ptr<domain::ISemanticEnhancer> enhancer = infra::LlmConfigStore::makeEnhancer();
+    const bool llmActive = enhancer && enhancer->available();
+    application::TopicUnderstandingService service(store, llmActive ? enhancer.get() : nullptr);
     domain::TopicUnderstandingRequest request;
     request.topic = trimmed;
     request.language = QStringLiteral("zh");
-    request.llmEnhanced = false;
+    request.llmEnhanced = llmActive;
     domain::TopicUnderstandingResult result;
     const domain::AppError err = service.analyze(request, &result);
     if (!err.isOk())
@@ -1214,8 +1235,10 @@ bool AcquisitionPage::analyzeDiscoveryTopic(const QString &topic)
     if (domainText.isEmpty())
         domainText = QStringLiteral("通用");
     m_discDomainLabel->setText(
-        QStringLiteral("领域识别：%1（规则/领域包，置信度 %2）")
-            .arg(domainText)
+        QStringLiteral("领域识别：%1（%2，置信度 %3）")
+            .arg(domainText,
+                 llmActive ? QStringLiteral("规则/领域包 + AI 关键词丰富")
+                           : QStringLiteral("规则/领域包"))
             .arg(result.profile.confidence, 0, 'f', 2));
 
     m_discKeywordList->blockSignals(true);
@@ -1240,9 +1263,10 @@ bool AcquisitionPage::analyzeDiscoveryTopic(const QString &topic)
     if (m_discKeywordList->count() > 0)
         m_discKeywordList->setCurrentRow(0);
     showDiscoveryKeywordDetail();
-    setDiscoveryStatus(QStringLiteral("已分析主题「%1」：生成 %2 个关键词候选（勾选后开始发现）。")
+    setDiscoveryStatus(QStringLiteral("已分析主题「%1」：生成 %2 个关键词候选%3（勾选后开始发现）。")
                            .arg(trimmed)
-                           .arg(m_discKeywordList->count()),
+                           .arg(m_discKeywordList->count())
+                           .arg(llmActive ? QStringLiteral("，已用 AI 丰富关键词") : QString()),
                        false);
     return true;
 }
@@ -1425,8 +1449,17 @@ bool AcquisitionPage::startDiscovery(const QString &topic)
                 selectedProviders.append(item->data(Qt::UserRole).toString());
         }
     }
+    std::shared_ptr<domain::ISemanticEnhancer> enhancer = infra::LlmConfigStore::makeEnhancer();
+    const bool llmActive = enhancer && enhancer->available();
+    // 重新生成前清掉旧版发现留下的空壳候选（无正文/占位简介），避免旧碎片继续混在树里。
+    {
+        infra::KnowledgeRepository knowledgeRepo(*m_database);
+        int removed = 0;
+        (void)knowledgeRepo.removeEmptyDiscoveryNodes(subjectId, &removed);
+    }
     QJsonObject config;
     config.insert(QStringLiteral("language"), QStringLiteral("zh"));
+    config.insert(QStringLiteral("useLlmEnhancement"), llmActive);
     config.insert(QStringLiteral("maxDepth"), m_discDepthSpin ? m_discDepthSpin->value() : 2);
     config.insert(QStringLiteral("maxNodes"), m_discMaxNodesSpin ? m_discMaxNodesSpin->value() : 40);
     config.insert(QStringLiteral("maxPages"), m_discMaxPagesSpin ? m_discMaxPagesSpin->value() : 30);
@@ -1512,6 +1545,8 @@ bool AcquisitionPage::startDiscovery(const QString &topic)
     application::DiscoverySourceCallbacks callbacks = m_discoveryCallbacks;
     if (!callbacks.search && !callbacks.fetch && m_acquisition)
         callbacks = application::makeDiscoverySourceCallbacks(m_acquisition->providerRegistry());
+    if (llmActive)
+        callbacks.enhancer = enhancer;
     m_discoveryJob = new application::KnowledgeDiscoveryJob(*m_database, callbacks, this);
     connect(m_discoveryJob, &application::KnowledgeDiscoveryJob::progress, this,
             &AcquisitionPage::onDiscoveryProgress);
@@ -1946,6 +1981,8 @@ bool AcquisitionPage::reexpandSelectedDiscoveryNode()
     application::DiscoverySourceCallbacks callbacks = m_discoveryCallbacks;
     if (!callbacks.search && !callbacks.fetch && m_acquisition)
         callbacks = application::makeDiscoverySourceCallbacks(m_acquisition->providerRegistry());
+    if (!callbacks.enhancer)
+        callbacks.enhancer = infra::LlmConfigStore::makeEnhancer();
     application::KnowledgeDiscoveryEngine engine(*m_database, callbacks);
     domain::DiscoveryRunSummary summary;
     const domain::AppError err = engine.expandSingleNode(

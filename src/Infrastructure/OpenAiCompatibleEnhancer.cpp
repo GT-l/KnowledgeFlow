@@ -256,7 +256,7 @@ HttpResult postJson(const QUrl &url, const QByteArray &payload,
     loop.exec();
     timeoutTimer.stop();
 
-    if (!tooLarge)
+    if (!tooLarge && reply->isOpen())
     {
         const QByteArray trailing = reply->readAll();
         received += trailing.size();
@@ -386,7 +386,7 @@ QString OpenAiCompatibleEnhancer::name() const
 
 AppError OpenAiCompatibleEnhancer::chatJson(const QString &systemPrompt,
                                             const QString &userPrompt,
-                                            QJsonObject *outObject) const
+                                            QJsonObject *outObject, int maxTokens) const
 {
     if (outObject)
         *outObject = QJsonObject();
@@ -431,6 +431,7 @@ AppError OpenAiCompatibleEnhancer::chatJson(const QString &systemPrompt,
         userMsg.insert(QStringLiteral("content"), userPrompt);
         messages.append(userMsg);
         payload.insert(QStringLiteral("messages"), messages);
+        payload.insert(QStringLiteral("max_tokens"), qBound(64, maxTokens, 4096));
         QJsonObject responseFormat;
         responseFormat.insert(QStringLiteral("type"), QStringLiteral("json_object"));
         payload.insert(QStringLiteral("response_format"), responseFormat);
@@ -672,14 +673,18 @@ AppError OpenAiCompatibleEnhancer::suggestKeywords(const TopicProfile &profile,
         return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
 
     const QString systemPrompt = QStringLiteral(
-        "你是学习知识发现系统的语义增强器。只输出一个 JSON 对象："
+        "你是学习知识发现系统的语义增强器。根据主题与已有词，补充 6-10 个真正值得学习的"
+        "具体子主题/核心概念/方法/原理类关键词（优先中文，专有名词保留英文），"
+        "不要只给同义词、缩写或泛泛的词，不要与已有词重复，不要编造无关内容。"
+        "reason 不超过 8 个字。只输出一个 JSON 对象："
         "{\"keywords\":[{\"keyword\":\"关键词\",\"dimension\":\"维度key\","
         "\"relationToRoot\":\"synonym|broader|narrower|sibling|related|subtopic\","
-        "\"knowledgeType\":\"知识类型\",\"priority\":0.3,\"reason\":\"原因\",\"language\":\"zh\"}]}。"
-        "不要重复已有词，不要输出 URL、来源或证据。");
+        "\"knowledgeType\":\"知识类型\",\"priority\":0.45,\"reason\":\"原因\",\"language\":\"zh\"}]}。"
+        "不要输出 URL、来源或证据。");
     QJsonObject req;
     req.insert(QStringLiteral("topic"), profile.topic);
     req.insert(QStringLiteral("primaryDomain"), profile.primaryDomain);
+    req.insert(QStringLiteral("knowledgeTypes"), QJsonArray::fromStringList(profile.knowledgeTypes));
     QJsonArray existingArr;
     for (int i = 0; i < existing.size() && i < 80; ++i)
         existingArr.append(existing.at(i).keyword);
@@ -687,7 +692,7 @@ AppError OpenAiCompatibleEnhancer::suggestKeywords(const TopicProfile &profile,
     const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
 
     QJsonObject obj;
-    const AppError err = chatJson(systemPrompt, userPrompt, &obj);
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj, 800);
     if (!err.isOk())
         return err;
     if (!obj.value(QStringLiteral("keywords")).isArray())
@@ -792,6 +797,189 @@ AppError OpenAiCompatibleEnhancer::summarize(const QString &name,
     if (hasForbiddenUrl(text, allowedLower))
         return llmUnavailable(QStringLiteral("摘要包含未提供的 URL，已拒绝"));
     *summary = text.left(800);
+    return AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::ping(QString *messageOut) const
+{
+    if (messageOut)
+        messageOut->clear();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+    QJsonObject obj;
+    const AppError err = chatJson(
+        QStringLiteral("你是连接测试助手。只输出一个 JSON 对象：{\"ok\":true,\"message\":\"pong\"}。"),
+        QStringLiteral("ping"), &obj);
+    if (!err.isOk())
+        return err;
+    if (messageOut)
+    {
+        *messageOut = QStringLiteral("连接成功（模型：%1%2）")
+                          .arg(m_config.model,
+                               m_config.fallbackModel.trimmed().isEmpty()
+                                   ? QString()
+                                   : QStringLiteral("，备用：%1").arg(m_config.fallbackModel));
+    }
+    return AppError::ok();
+}
+
+namespace
+{
+
+QString squashForMatch(const QString &text)
+{
+    QString out;
+    out.reserve(text.size());
+    for (const QChar ch : text)
+    {
+        if (ch.isLetterOrNumber())
+            out.append(ch.toLower());
+    }
+    return out;
+}
+
+bool isResourceNoiseTitle(const QString &title)
+{
+    static const QSet<QString> kNoise = {
+        QStringLiteral("navigationmenu"), QStringLiteral("repositorynavigation"),
+        QStringLiteral("repositoryfilesnavigation"), QStringLiteral("footernavigation"),
+        QStringLiteral("about"), QStringLiteral("latestcommit"), QStringLiteral("foldersandfiles"),
+        QStringLiteral("features"), QStringLiteral("documentation"), QStringLiteral("contributions"),
+        QStringLiteral("sponsorthisproject"), QStringLiteral("usedby"), QStringLiteral("contributors"),
+        QStringLiteral("languages"), QStringLiteral("footer"), QStringLiteral("topics"),
+        QStringLiteral("resources"), QStringLiteral("codeofconduct"), QStringLiteral("contributing"),
+        QStringLiteral("stars"), QStringLiteral("watchers"), QStringLiteral("forks"),
+        QStringLiteral("signin"), QStringLiteral("signup"), QStringLiteral("releases"),
+        QStringLiteral("packages"), QStringLiteral("security"), QStringLiteral("insights"),
+        QStringLiteral("actions"), QStringLiteral("projects"), QStringLiteral("wiki"),
+        QStringLiteral("discussions"), QStringLiteral("issues"), QStringLiteral("pullrequests"),
+        QStringLiteral("commits"), QStringLiteral("branches"), QStringLiteral("tags"),
+        QStringLiteral("readme"), QStringLiteral("license"), QStringLiteral("activity"),
+        QStringLiteral("customproperties"), QStringLiteral("settings"), QStringLiteral("more"),
+        QStringLiteral("导航"), QStringLiteral("菜单"), QStringLiteral("登录"), QStringLiteral("注册"),
+        QStringLiteral("首页"), QStringLiteral("目录"), QStringLiteral("相关推荐"),
+        QStringLiteral("评论区"), QStringLiteral("分享"), QStringLiteral("上一篇"),
+        QStringLiteral("下一篇"), QStringLiteral("参考文献"), QStringLiteral("外部链接"),
+        QStringLiteral("参见"), QStringLiteral("另见")};
+    QString key = title.trimmed().toLower();
+    key.remove(QRegularExpression(QStringLiteral("[\\s\\p{P}\\p{S}]+")));
+    return kNoise.contains(key);
+}
+
+QString clippedField(const QString &text, int maxLength)
+{
+    QString s = text.trimmed();
+    s.replace(QRegularExpression(QStringLiteral("\\s+")), QStringLiteral(" "));
+    if (s.size() > maxLength)
+        s = s.left(maxLength - 1) + QStringLiteral("…");
+    return s;
+}
+
+} // namespace
+
+AppError OpenAiCompatibleEnhancer::proofreadResource(
+    const QString &parentTopic, const QString &pageTitle, const QString &pageText,
+    QList<domain::ResourceKnowledgePoint> *out) const
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("proofread output is null"));
+    out->clear();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+
+    const QString trimmedPage = pageText.trimmed();
+    if (trimmedPage.size() < 60)
+        return AppError::ok(); // 页面正文太短，交由规则抽取
+
+    const QString pageSnippet = trimmedPage.left(3500);
+    const QString systemPrompt = QStringLiteral(
+        "你是学习资料校对与知识点整理助手。用户会给出一页网页的正文（可能夹带导航、页脚、"
+        "登录注册、仓库文件列表、标签等噪声）。请从正文中提炼 2-5 个真正值得学习的知识点，"
+        "过滤所有导航菜单、页脚、仓库界面套话、标签列表与评论套话。"
+        "每个知识点字段：title（简短规范的名词短语，2-30 字，优先中文，专有名词保留英文）、"
+        "summary（一句话定义/简介，不超过 50 字）、content（1-3 句准确讲解，不超过 150 字，"
+        "只能依据页面正文，不得编造页面没有的事实）、example（页面中出现的代码片段、命令或具体用法示例，没有就留空）、"
+        "evidence（从页面正文原样摘录的一句依据，10-80 字，不得改写）、"
+        "knowledgeType（概念/原理/方法/示例/工具/术语）、confidence（0-1）。"
+        "只输出一个 JSON 对象：{\"points\":[{\"title\":\"\",\"summary\":\"\",\"content\":\"\","
+        "\"example\":\"\",\"evidence\":\"\",\"knowledgeType\":\"\",\"confidence\":0.7}]}。"
+        "不要输出 URL、Markdown 或解释。");
+    QJsonObject req;
+    req.insert(QStringLiteral("topic"), parentTopic);
+    req.insert(QStringLiteral("pageTitle"), pageTitle.left(200));
+    req.insert(QStringLiteral("pageText"), pageSnippet);
+    const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
+
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj, 1400);
+    if (!err.isOk())
+        return err;
+    if (!obj.value(QStringLiteral("points")).isArray())
+    {
+        return llmUnavailable(QStringLiteral("返回缺少 points 数组"));
+    }
+
+    QStringList allowedUrls;
+    for (const QString &url : extractUrls(pageSnippet))
+        allowedUrls.append(url.toLower());
+    const QString squashedPage = squashForMatch(pageSnippet);
+    const QString squashedParent = squashForMatch(parentTopic);
+
+    QSet<QString> seenTitles;
+    const QJsonArray arr = obj.value(QStringLiteral("points")).toArray();
+    for (const QJsonValue &v : arr)
+    {
+        if (out->size() >= 8)
+            break;
+        if (!v.isObject())
+            continue;
+        const QJsonObject item = v.toObject();
+        const QString title = clippedField(item.value(QStringLiteral("title")).toString(), 40);
+        if (title.size() < 2 || isResourceNoiseTitle(title))
+            continue;
+        const QString titleKey = squashForMatch(title);
+        if (titleKey.isEmpty() || titleKey == squashedParent || seenTitles.contains(titleKey))
+            continue;
+        const QString summary = clippedField(item.value(QStringLiteral("summary")).toString(), 200);
+        const QString content = clippedField(item.value(QStringLiteral("content")).toString(), 1000);
+        if (summary.isEmpty() || content.isEmpty())
+            continue;
+        const QString example = item.value(QStringLiteral("example")).toString().trimmed().left(800);
+        QString evidence = item.value(QStringLiteral("evidence")).toString().trimmed().left(300);
+        const QString knowledgeType =
+            clippedField(item.value(QStringLiteral("knowledgeType")).toString(), 40);
+        // 安全：不得编造页面中不存在的 URL。
+        if (hasForbiddenUrl(title, allowedUrls) || hasForbiddenUrl(summary, allowedUrls)
+            || hasForbiddenUrl(content, allowedUrls) || hasForbiddenUrl(example, allowedUrls)
+            || hasForbiddenUrl(evidence, allowedUrls))
+            continue;
+        // 依据校验：evidence 必须是页面正文原样片段；否则至少标题必须出现在正文中。
+        QString squashedEvidence = squashForMatch(evidence);
+        bool evidenceOk = squashedEvidence.size() >= 6 && squashedPage.contains(squashedEvidence);
+        if (!evidenceOk && titleKey.size() >= 2 && squashedPage.contains(titleKey))
+        {
+            evidence = title;
+            evidenceOk = true;
+        }
+        if (!evidenceOk)
+            continue;
+        double confidence = item.value(QStringLiteral("confidence")).toDouble(0.6);
+        if (!std::isfinite(confidence))
+            confidence = 0.6;
+        confidence = qBound(0.3, confidence, 0.95);
+
+        domain::ResourceKnowledgePoint point;
+        point.title = title;
+        point.summary = summary;
+        point.content = content;
+        point.example = example;
+        point.evidence = evidence;
+        point.knowledgeType = knowledgeType;
+        point.confidence = confidence;
+        out->append(point);
+        seenTitles.insert(titleKey);
+    }
     return AppError::ok();
 }
 

@@ -15,6 +15,7 @@
 #include <QSet>
 #include <QShowEvent>
 #include <QSpinBox>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QTextBrowser>
 #include <QTimer>
@@ -83,7 +84,17 @@ KnowledgePage::KnowledgePage(application::SubjectService *subjects,
     split->addWidget(left);
 
     // ---- 右：详情、结构、证据 ----
-    auto *right = new QWidget(split);
+    // 详情表单行数多，最小窗口（960×600）下必须可滚动：否则 QFormLayout 被压扁，
+    // 标签与输入框互相重叠。
+    auto *rightScroll = new QScrollArea(split);
+    rightScroll->setObjectName(QStringLiteral("knowledgeRightScroll"));
+    rightScroll->setWidgetResizable(true);
+    rightScroll->setFrameShape(QFrame::NoFrame);
+    rightScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    rightScroll->viewport()->setAutoFillBackground(false);
+    auto *right = new QWidget(rightScroll);
+    right->setObjectName(QStringLiteral("knowledgeRightContent"));
+    rightScroll->setWidget(right);
     auto *rightLay = new QVBoxLayout(right);
     rightLay->setContentsMargins(12, 0, 0, 0);
 
@@ -137,8 +148,9 @@ KnowledgePage::KnowledgePage(application::SubjectService *subjects,
     rightLay->addWidget(new QLabel(QStringLiteral("来源证据（原文片段与定位）"), right));
     m_evidence = new QTextBrowser(right);
     m_evidence->setObjectName(QStringLiteral("knowledgeEvidence"));
+    m_evidence->setMinimumHeight(140);
     rightLay->addWidget(m_evidence, 1);
-    split->addWidget(right);
+    split->addWidget(rightScroll);
     split->setStretchFactor(0, 2);
     split->setStretchFactor(1, 3);
     lay->addWidget(split, 1);

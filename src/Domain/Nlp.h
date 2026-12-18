@@ -147,6 +147,7 @@ struct KnowledgeCandidate
 {
     QString name;
     QString summary;           // 自动截取的上下文片段（系统整理文本，非原文断言）
+    QString content;           // 知识点正文（LLM 校对后的讲解；空表示未生成）
     double score = 0.0;
     double confidence = 0.0;   // 0~1；样本不足时显著偏低
     QString algorithm;

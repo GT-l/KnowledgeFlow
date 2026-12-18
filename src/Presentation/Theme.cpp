@@ -214,8 +214,9 @@ void Theme::apply()
         "{ background: #F1F3F7; color: #A6AEBD; }"
         "QLineEdit#topicInput { font-size: 17px; min-height: 46px; padding: 6px 14px; }"
         // 下拉框/日期/自旋框右侧给箭头留位置，文字不再压到箭头上。
-        "QComboBox { padding-right: 28px; }"
-        "QDateEdit { padding-right: 28px; }"
+        // 主题/来源等下拉框在空状态或短文本时会被压缩到只剩箭头，统一给最小宽度。
+        "QComboBox { padding-right: 28px; min-width: 150px; }"
+        "QDateEdit { padding-right: 28px; min-width: 130px; }"
         "QSpinBox, QDoubleSpinBox { padding-right: 24px; }"
 
         // 箭头统一用资源 PNG（:/icons/chevron-*.png）。旧实现照搬 CSS 的
@@ -307,7 +308,12 @@ void Theme::apply()
         "  border-radius: 8px; padding: 8px 10px; color: %2; font-size: 12px; }"
         "QScrollArea#planScroll, QScrollArea#planScroll > QWidget, QWidget#planContent, "
         "QScrollArea#todayScroll, QScrollArea#todayScroll > QWidget, QWidget#todayContent, "
-        "QScrollArea#homeScroll, QScrollArea#homeScroll > QWidget, QWidget#homeContent "
+        "QScrollArea#homeScroll, QScrollArea#homeScroll > QWidget, QWidget#homeContent, "
+        "QScrollArea#settingsScroll, QScrollArea#settingsScroll > QWidget, QWidget#settingsContent, "
+        "QScrollArea#examScroll, QScrollArea#examScroll > QWidget, QWidget#examContent, "
+        "QScrollArea#quizScroll, QScrollArea#quizScroll > QWidget, QWidget#quizContent, "
+        "QScrollArea#knowledgeRightScroll, QScrollArea#knowledgeRightScroll > QWidget, "
+        "QWidget#knowledgeRightContent "
         "{ background: transparent; border: none; }"
 
         // ---- 列表/树/表：交替行 + 自定义勾选框 ----

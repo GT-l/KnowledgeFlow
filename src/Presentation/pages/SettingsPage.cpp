@@ -9,14 +9,19 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include "Application/BackupService.h"
+#include "Infrastructure/LlmConfigStore.h"
+#include "Infrastructure/OpenAiCompatibleEnhancer.h"
 #include "Domain/Backup.h"
 #include "Presentation/Theme.h"
+#include "Presentation/UiKit.h"
 
 namespace kf
 {
@@ -25,13 +30,6 @@ namespace presentation
 
 namespace
 {
-
-QLabel *makeSectionTitle(const QString &text, QWidget *parent)
-{
-    auto *label = new QLabel(text, parent);
-    label->setFont(Theme::fontBody());
-    return label;
-}
 
 QLabel *makeNote(const QString &text, QWidget *parent)
 {
@@ -88,11 +86,24 @@ SettingsPage::SettingsPage(application::BackupService *backup, const QString &da
     , m_databasePath(databasePath)
 {
     setObjectName(QStringLiteral("settingsPage"));
-    auto *outer = new QVBoxLayout(this);
+    auto *pageOuter = new QVBoxLayout(this);
+    pageOuter->setContentsMargins(0, 0, 0, 0);
+    pageOuter->setSpacing(0);
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(QStringLiteral("settingsScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    auto *content = new QWidget(scroll);
+    content->setObjectName(QStringLiteral("settingsContent"));
+    scroll->setWidget(content);
+    pageOuter->addWidget(scroll);
+    auto *outer = new QVBoxLayout(content);
     outer->setContentsMargins(24, 20, 24, 20);
     outer->setSpacing(12);
 
-    auto *title = new QLabel(QStringLiteral("设置"), this);
+    auto *title = new QLabel(QStringLiteral("设置"), content);
     title->setFont(Theme::fontTitle());
     outer->addWidget(title);
 
@@ -104,6 +115,74 @@ SettingsPage::SettingsPage(application::BackupService *backup, const QString &da
         this);
     appearance->setObjectName(QStringLiteral("settingsAppearanceNote"));
     outer->addWidget(appearance);
+
+    // ---- AI 增强（免费大模型 API：智谱 GLM，OpenAI 兼容端点） ----
+    outer->addWidget(makeSectionTitle(QStringLiteral("AI 增强（免费大模型 API）"), content));
+    outer->addWidget(makeNote(
+        QStringLiteral("启用后：① 分析主题时用大模型丰富搜索关键词；② 抓取到的网页资料先由大模型"
+                       "校对整理成「标题 / 简介 / 正文 / 示例 / 原文依据」的知识点，再写入知识体系；"
+                       "③ 未启用或调用失败时自动回落规则算法。免费方案：智谱开放平台 "
+                       "open.bigmodel.cn 注册后创建 API Key，默认模型 glm-4-flash-250414（免费）。"
+                       "API Key 仅保存在本机数据目录的 llm.json，不写入日志、数据库或安装包。"),
+        content));
+
+    auto *llmCheckRow = new QWidget(content);
+    auto *llmCheckLayout = new FlowLayout(llmCheckRow, 0, 10, 8);
+    m_llmEnabledCheck = new QCheckBox(QStringLiteral("启用 AI 增强（关键词丰富 + 资料校对）"),
+                                      llmCheckRow);
+    m_llmEnabledCheck->setObjectName(QStringLiteral("settingsLlmEnabledCheck"));
+    llmCheckLayout->addWidget(m_llmEnabledCheck);
+    outer->addWidget(llmCheckRow);
+
+    auto *llmEndpointRow = new QWidget(content);
+    auto *llmEndpointLayout = new FlowLayout(llmEndpointRow, 0, 8, 8);
+    m_llmBaseUrlEdit = new QLineEdit(llmEndpointRow);
+    m_llmBaseUrlEdit->setObjectName(QStringLiteral("settingsLlmBaseUrlEdit"));
+    m_llmBaseUrlEdit->setPlaceholderText(QStringLiteral("Base URL（OpenAI 兼容，如 https://open.bigmodel.cn/api/paas/v4）"));
+    m_llmBaseUrlEdit->setMinimumWidth(280);
+    llmEndpointLayout->addWidget(m_llmBaseUrlEdit);
+    m_llmModelEdit = new QLineEdit(llmEndpointRow);
+    m_llmModelEdit->setObjectName(QStringLiteral("settingsLlmModelEdit"));
+    m_llmModelEdit->setPlaceholderText(QStringLiteral("主模型，如 glm-4-flash-250414"));
+    m_llmModelEdit->setMinimumWidth(180);
+    llmEndpointLayout->addWidget(m_llmModelEdit);
+    m_llmFallbackEdit = new QLineEdit(llmEndpointRow);
+    m_llmFallbackEdit->setObjectName(QStringLiteral("settingsLlmFallbackEdit"));
+    m_llmFallbackEdit->setPlaceholderText(QStringLiteral("备用模型（可空）"));
+    m_llmFallbackEdit->setMinimumWidth(160);
+    llmEndpointLayout->addWidget(m_llmFallbackEdit);
+    outer->addWidget(llmEndpointRow);
+
+    auto *llmKeyRow = new QWidget(content);
+    auto *llmKeyLayout = new FlowLayout(llmKeyRow, 0, 8, 8);
+    m_llmKeyEdit = new QLineEdit(llmKeyRow);
+    m_llmKeyEdit->setObjectName(QStringLiteral("settingsLlmKeyEdit"));
+    m_llmKeyEdit->setEchoMode(QLineEdit::Password);
+    m_llmKeyEdit->setPlaceholderText(QStringLiteral("API Key（留空表示保持已保存的 Key）"));
+    m_llmKeyEdit->setMinimumWidth(320);
+    llmKeyLayout->addWidget(m_llmKeyEdit);
+    m_llmSaveButton = new QPushButton(QStringLiteral("保存并测试连接"), llmKeyRow);
+    m_llmSaveButton->setObjectName(QStringLiteral("settingsLlmSaveButton"));
+    llmKeyLayout->addWidget(m_llmSaveButton);
+    outer->addWidget(llmKeyRow);
+
+    m_llmStatus = makeResultLabel(QStringLiteral("settingsLlmStatus"), content);
+    outer->addWidget(m_llmStatus);
+
+    {
+        const infra::LlmSettings saved = infra::LlmConfigStore::load();
+        m_llmEnabledCheck->setChecked(saved.config.enabled);
+        m_llmBaseUrlEdit->setText(saved.config.baseUrl);
+        m_llmModelEdit->setText(saved.config.model);
+        m_llmFallbackEdit->setText(saved.config.fallbackModel);
+        if (!saved.apiKey.isEmpty())
+            m_llmKeyEdit->setPlaceholderText(QStringLiteral("API Key 已保存（留空保持不变）"));
+        if (saved.config.enabled && !saved.apiKey.isEmpty())
+            m_llmStatus->setText(QStringLiteral("AI 增强已启用（主模型：%1，备用：%2）。")
+                                     .arg(saved.config.model, saved.config.fallbackModel));
+        else
+            m_llmStatus->setText(QStringLiteral("AI 增强未启用：当前使用规则算法，不发起任何大模型请求。"));
+    }
 
     // ---- 数据目录 ----
     outer->addWidget(makeSectionTitle(QStringLiteral("数据与备份"), this));
@@ -249,6 +328,7 @@ SettingsPage::SettingsPage(application::BackupService *backup, const QString &da
     connect(m_restoreChooseButton, &QPushButton::clicked, this, &SettingsPage::chooseBackupToRestore);
     connect(m_restoreButton, &QPushButton::clicked, this, &SettingsPage::chooseRestoreTarget);
     connect(m_autoSaveButton, &QPushButton::clicked, this, [this] { saveAutoBackupSettings(); });
+    connect(m_llmSaveButton, &QPushButton::clicked, this, [this] { saveLlmSettings(); });
 
     refreshAutoBackupUi();
 
@@ -258,6 +338,86 @@ SettingsPage::SettingsPage(application::BackupService *backup, const QString &da
     connect(m_autoTimer, &QTimer::timeout, this,
             [this] { runAutoBackupIfDue(QDateTime::currentDateTimeUtc()); });
     m_autoTimer->start();
+}
+
+bool SettingsPage::saveLlmSettings()
+{
+    if (!m_llmEnabledCheck || !m_llmBaseUrlEdit || !m_llmModelEdit || !m_llmKeyEdit || !m_llmStatus)
+        return false;
+    infra::LlmSettings settings = infra::LlmConfigStore::load();
+    settings.config.enabled = m_llmEnabledCheck->isChecked();
+    settings.config.baseUrl = m_llmBaseUrlEdit->text().trimmed();
+    settings.config.model = m_llmModelEdit->text().trimmed();
+    settings.config.fallbackModel = m_llmFallbackEdit ? m_llmFallbackEdit->text().trimmed()
+                                                       : QString();
+    const QString newKey = m_llmKeyEdit->text().trimmed();
+    if (!newKey.isEmpty())
+        settings.apiKey = newKey;
+
+    const QUrl url(settings.config.baseUrl);
+    if (settings.config.baseUrl.isEmpty() || !url.isValid()
+        || (url.scheme() != QStringLiteral("http") && url.scheme() != QStringLiteral("https"))
+        || url.host().isEmpty())
+    {
+        m_llmStatus->setText(QStringLiteral("保存失败：Base URL 需为有效的 http/https 地址。"));
+        setLabelError(m_llmStatus, true);
+        return false;
+    }
+    if (settings.config.model.isEmpty())
+    {
+        m_llmStatus->setText(QStringLiteral("保存失败：请填写主模型名称（如 glm-4-flash-250414）。"));
+        setLabelError(m_llmStatus, true);
+        return false;
+    }
+    if (settings.config.enabled && settings.apiKey.trimmed().isEmpty())
+    {
+        m_llmStatus->setText(QStringLiteral("保存失败：启用 AI 增强前请填写 API Key。"));
+        setLabelError(m_llmStatus, true);
+        return false;
+    }
+
+    QString saveError;
+    if (!infra::LlmConfigStore::save(settings, &saveError))
+    {
+        m_llmStatus->setText(QStringLiteral("保存失败：%1").arg(saveError));
+        setLabelError(m_llmStatus, true);
+        return false;
+    }
+    m_llmKeyEdit->clear();
+    if (!settings.apiKey.isEmpty())
+        m_llmKeyEdit->setPlaceholderText(QStringLiteral("API Key 已保存（留空保持不变）"));
+
+    if (!settings.config.enabled)
+    {
+        m_llmStatus->setText(QStringLiteral("已保存：AI 增强未启用，继续使用规则算法。"));
+        setLabelError(m_llmStatus, false);
+        return true;
+    }
+
+    m_llmStatus->setText(QStringLiteral("已保存，正在测试连接…"));
+    setLabelError(m_llmStatus, false);
+    auto enhancer = infra::LlmConfigStore::makeEnhancer();
+    if (!enhancer || !enhancer->available())
+    {
+        m_llmStatus->setText(QStringLiteral("已保存，但配置不完整，AI 增强暂不可用。"));
+        setLabelError(m_llmStatus, true);
+        return true;
+    }
+    QString message;
+    const domain::AppError pingErr = enhancer->ping(&message);
+    if (pingErr.isOk())
+    {
+        m_llmStatus->setText(QStringLiteral("已保存；%1。AI 增强已生效。").arg(message));
+        setLabelError(m_llmStatus, false);
+    }
+    else
+    {
+        m_llmStatus->setText(
+            QStringLiteral("已保存，但连接测试失败：%1（调用时会自动回落规则算法）。")
+                .arg(pingErr.message()));
+        setLabelError(m_llmStatus, true);
+    }
+    return true;
 }
 
 void SettingsPage::chooseBackupDirectory()

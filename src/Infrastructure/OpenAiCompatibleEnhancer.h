@@ -64,6 +64,15 @@ public:
     domain::AppError suggestRelations(const QList<domain::SemanticNodeRef> &nodes,
                                       QList<domain::SemanticRelationSuggestion> *out) const override;
 
+    /// 校对一页公开资料并整理为若干可学习知识点（标题/简介/正文/示例/原文依据）。
+    /// 只依据页面正文，输出条目必须通过原文依据校验；导航/页脚等噪声标题被丢弃。
+    domain::AppError proofreadResource(const QString &parentTopic, const QString &pageTitle,
+                                       const QString &pageText,
+                                       QList<domain::ResourceKnowledgePoint> *out) const override;
+
+    /// 连接与模型可用性自检（设置页「测试连接」用）；不返回 Key。
+    domain::AppError ping(QString *messageOut = nullptr) const;
+
     /// 测试/诊断用：已配置模型名与是否需要 Key（不暴露 Key 本身）。
     QString configuredModel() const { return m_config.model; }
     QString configuredFallbackModel() const { return m_config.fallbackModel; }
@@ -71,7 +80,7 @@ public:
 
 private:
     domain::AppError chatJson(const QString &systemPrompt, const QString &userPrompt,
-                              QJsonObject *outObject) const;
+                              QJsonObject *outObject, int maxTokens = 4096) const;
 
     domain::LlmConfig m_config;
     QString m_apiKey;

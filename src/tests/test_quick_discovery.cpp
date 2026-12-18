@@ -12,15 +12,20 @@
 
 #include <memory>
 
+#include "Application/AcquisitionService.h"
 #include "Application/AdaptivePlanService.h"
+#include "Application/DiscoveryRuntime.h"
 #include "Application/KnowledgeCandidateExtractor.h"
 #include "Application/KnowledgeService.h"
+#include "Application/ProviderRegistry.h"
 #include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
 #include "Domain/AppPaths.h"
 #include "Domain/Discovery.h"
 #include "Domain/Knowledge.h"
 #include "Infrastructure/Database.h"
+#include "Infrastructure/NetworkProxy.h"
+#include "Infrastructure/OpenAiCompatibleEnhancer.h"
 #include "Presentation/pages/HomePage.h"
 #include "Presentation/pages/PlanPage.h"
 
@@ -114,6 +119,7 @@ private slots:
     void resultCardOffersPlanShortcut();
     void generateForSubjectCreatesVisiblePlan();
     void chipClickUsesTopicAndStartsGeneration();
+    void liveZhipuDiscoveryProducesReadableKnowledge();
 
 private:
     QTemporaryDir m_dir;
@@ -278,6 +284,110 @@ void TestQuickDiscovery::chipClickUsesTopicAndStartsGeneration()
     QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 20000);
     QVERIFY2(!cppChip->isEnabled() || tree->topLevelItemCount() > 0,
              "chip click must actually start generation");
+}
+
+
+void TestQuickDiscovery::liveZhipuDiscoveryProducesReadableKnowledge()
+{
+    // 真实联网 + 真实大模型端到端验收：默认跳过（CI 无 Key/网络），
+    // 本地显式设置 KF_LIVE_LLM_TEST=1 与 KF_LLM_API_KEY 后运行。
+    if (qEnvironmentVariableIsEmpty("KF_LIVE_LLM_TEST")
+        || qEnvironmentVariableIsEmpty("KF_LLM_API_KEY"))
+    {
+        QTest::qSkip("未设置 KF_LIVE_LLM_TEST / KF_LLM_API_KEY，跳过真实大模型联网测试",
+                     __FILE__, __LINE__);
+        return;
+    }
+    // 真实联网测试：如果运行环境通过环境变量指定代理，让 Qt 请求走代理。
+    kf::infra::applyEnvironmentProxy();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    AppPaths::setOverrideRoot(dir.path());
+    {
+        Database db(QStringLiteral("kf-live-llm-test"));
+        QVERIFY(db.open(dir.path() + QStringLiteral("/live.db")).isOk());
+        SubjectService subjects(db);
+        KnowledgeService knowledge(db);
+        ProviderRegistry providers;
+        DefaultProviderOptions options;
+        options.braveApiKey = qEnvironmentVariable("KF_BRAVE_API_KEY");
+        options.githubToken = qEnvironmentVariable("KF_GITHUB_TOKEN");
+        options.crossrefMailto = qEnvironmentVariable("KF_CROSSREF_MAILTO");
+        QVERIFY(registerDefaultProviders(&providers, options).isOk());
+        AcquisitionService acquisition(db, providers, QStringLiteral("wikipedia"));
+
+        LlmConfig config;
+        config.enabled = true;
+        config.baseUrl = qEnvironmentVariable(
+            "KF_LLM_BASE_URL", QStringLiteral("https://open.bigmodel.cn/api/paas/v4"));
+        config.model = qEnvironmentVariable("KF_LLM_MODEL", QStringLiteral("glm-4-flash-250414"));
+        config.fallbackModel =
+            qEnvironmentVariable("KF_LLM_FALLBACK_MODEL", QStringLiteral("glm-4.7-flash"));
+        config.timeoutMs = 60000;
+        config.maxRetries = 2;
+        auto enhancer = std::make_shared<OpenAiCompatibleEnhancer>(
+            config, qEnvironmentVariable("KF_LLM_API_KEY"));
+        QVERIFY2(enhancer->available(), "真实 LLM 增强器应可用");
+
+        QuickDiscoveryServices services;
+        services.subjects = &subjects;
+        services.knowledge = &knowledge;
+        services.acquisition = &acquisition;
+        services.database = &db;
+        services.discoveryCallbacks = makeDiscoverySourceCallbacks(providers);
+        services.enhancer = enhancer;
+
+        HomePage page(services);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QVERIFY2(page.generateKnowledgeSystem(QStringLiteral("C++")),
+                 "应启动真实联网知识发现");
+        auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));
+        QVERIFY(tree != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 300000);
+
+        QList<KnowledgeNode> nodes;
+        QList<Subject> subjectsList;
+        int count = 0;
+        QVERIFY(subjects.list(&count, &subjectsList).isOk());
+        qint64 subjectId = 0;
+        for (const Subject &s : subjectsList)
+            if (s.name == QStringLiteral("C++"))
+                subjectId = s.id;
+        QVERIFY(subjectId > 0);
+        nodes.clear();
+        QVERIFY(knowledge.list(subjectId, &nodes).isOk());
+
+        const QStringList junkTitles = {
+            QStringLiteral("Navigation Menu"), QStringLiteral("Repository navigation"),
+            QStringLiteral("About"), QStringLiteral("Latest commit"),
+            QStringLiteral("Folders and files"), QStringLiteral("Features"),
+            QStringLiteral("Documentation"), QStringLiteral("Contributors")};
+        int readable = 0;
+        int withExample = 0;
+        for (const KnowledgeNode &n : nodes)
+        {
+            QVERIFY2(!junkTitles.contains(n.name),
+                     qPrintable(QStringLiteral("碎片标题不应成为知识点：%1").arg(n.name)));
+            if (!n.content.trimmed().isEmpty())
+            {
+                ++readable;
+                QVERIFY2(!n.description.startsWith(QStringLiteral("知识发现候选")),
+                         qPrintable(QStringLiteral("有正文的知识点不应保留占位简介：%1").arg(n.name)));
+                if (n.content.contains(QStringLiteral("示例")))
+                    ++withExample;
+                qInfo().noquote() << "LIVE NODE:" << n.name << "|" << n.description.left(60)
+                                  << "| contentLen=" << n.content.size();
+            }
+        }
+        qInfo().noquote() << "LIVE SUMMARY: total=" << nodes.size() << "readable=" << readable
+                          << "withExample=" << withExample;
+        QVERIFY2(readable >= 3,
+                 qPrintable(QStringLiteral("真实大模型应产出至少 3 条带正文的知识点，实际 %1")
+                                .arg(readable)));
+        db.close();
+    }
+    AppPaths::setOverrideRoot(m_dir.path());
 }
 
 QTEST_MAIN(TestQuickDiscovery)

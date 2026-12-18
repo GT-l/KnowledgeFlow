@@ -13,6 +13,7 @@
 #include "Domain/AppError.h"
 #include "Domain/CancellationToken.h"
 #include "Domain/Discovery.h"
+#include "Domain/Llm.h"
 #include "Infrastructure/Database.h"
 
 namespace kf
@@ -36,6 +37,8 @@ struct DiscoverySourceCallbacks
     SearchFn search;
     FetchFn fetch;
     CandidateExtractionOptions extraction;
+    /// 可选 LLM 增强器：配置 useLlmEnhancement=true 且 available() 时用于资料校对。
+    std::shared_ptr<domain::ISemanticEnhancer> enhancer;
 };
 
 /**

@@ -82,13 +82,14 @@ python3 scripts/eval_curriculum.py --baseline resources/eval/baseline_cpp.json \
 ## 5. 门禁与 CI
 
 - 本地：`bash scripts/run_tests.sh` → 66/66 套件通过、0 warning（`build/test-results`）；`kf_e12j_acceptance` 7 项通过。
-- push run 与 tag `v0.1.0` run 的 CI 结果（三车道 + release）待完成后回填到 `PROJECT_PLAN.md` 与 `docs/RELEASE_V0_1_0.md`。
+- push run `50490948348`（#144，`a593913`）三车道 success、release skipped（10m18s）；tag run `50495135702`（#146，`a593913`）三车道 + release job 全 success（13m52s），GitHub Release v0.1.0 于 2026-12-19T14:03:24Z 发布（macOS arm64 DMG 29,555,160 B / macOS x64 DMG 29,327,233 B / Windows x64 zip 40,736,151 B + 源码包）。
+- 过程说明：tag 首次重跑 run `50491043134`（#145）Windows x64 车道在回归门禁步骤长时间未完成（同一提交 push run 的 Windows 车道正常通过，判定 runner 异常），删除并重建 tag 触发 #146，旧 run 被并发组取消（43m43s）。
 - E12-H run `50483871046`（`de95792`）三车道 success、release skipped；E12-I run `50484858446`（`290714f`）三车道 success、release skipped。
 - E12-J 首轮 push run `50487591593` / tag run `50487620979`（commit `9063d77`）：macOS arm64 与 Intel x64 车道 success，**Windows x64 车道失败**——0-warning 门禁命中 MSVC C4456（`StudySessionPage.cpp` 练习作答控件查找处两个 `edit` 局部变量遮蔽），tag release job 因此被阻断未发版。
 - 修复 `e189a6d`（重命名 `lineEdit` / `plainEdit`，不改行为）后重新 push + 强推移动 tag `v0.1.0` → push run `50488788974`、tag run `50488794835`（2026-12-19T12:43Z 创建）：Windows x64、Intel x64 success；**macOS arm64 失败**——`kf_ui` 的 `TestUi::homeEmptyStateNavigatesToSubjects` 在 `QTest::qWaitForWindowExposed(&win)` 默认 5s 超时（冷启动首个窗口未及时 expose，测试基础设施抖动，非业务断言失败），release job 被阻断。
-- 修复：新增 `src/tests/TestUiUtils.h`（分片等待 + 显式泵事件，默认 30s），替换 15 个 UI 测试文件共 99 处窗口暴露等待；不改业务逻辑与业务断言；本地 `bash scripts/run_tests.sh` 66/66、0 warning；tag `v0.1.0` 再次移动重跑，结果待完成后回填。
+- 修复：新增 `src/tests/TestUiUtils.h`（分片等待 + 显式泵事件，默认 30s），替换 15 个 UI 测试文件共 99 处窗口暴露等待；不改业务逻辑与业务断言；本地 `bash scripts/run_tests.sh` 66/66、0 warning；tag `v0.1.0` 再次移动至 `a593913` 并强推。
 
 ## 6. 结论
 
 - 本地验收通过：真实服务链「主题 → 课程 → 16 项讲解 → 六题型练习/判分 → 真实计时 → 完成与自动复习 → 掌握度/状态 → 每日总结 → 首页/我的学习展示」已打通并有自动化证据；30 天模拟与降级 / 紧凑窗口场景通过；**B 部分通过**（域外主题 signal-processing 降级不达标、AI 模式未测，沿用 E12-B 已知限制）。
-- 发版：版本号升至 **v0.1.0**，按 `docs/RELEASE_V0_1_0.md` 记录 tag / CI / Release 资产。
+- 发版：版本号升至 **v0.1.0**，GitHub Release v0.1.0 已发布（tag `v0.1.0` → `a593913`，三车道 + release job 全 success；资产大小与 SHA-256 见 `docs/RELEASE_V0_1_0.md` §5）。

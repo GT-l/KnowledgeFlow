@@ -256,9 +256,10 @@ AppError CurriculumRepository::listLessons(qint64 subjectId, QList<LessonRow> *o
     QSqlDatabase db = m_db.acquireForCurrentThread();
     QSqlQuery q(db);
     q.prepare(QStringLiteral(
-        "SELECT id,module_id,subject_id,title,order_index,estimated_minutes,difficulty,status,"
-        "content_origin,user_modified,prerequisite_lesson_ids_json,goals_json "
-        "FROM curriculum_lessons WHERE subject_id=? ORDER BY module_id,order_index,id"));
+        "SELECT l.id,l.module_id,l.subject_id,l.title,l.order_index,l.estimated_minutes,l.difficulty,"
+        "l.status,l.content_origin,l.user_modified,l.prerequisite_lesson_ids_json,l.goals_json "
+        "FROM curriculum_lessons l LEFT JOIN curriculum_modules m ON m.id=l.module_id "
+        "WHERE l.subject_id=? ORDER BY COALESCE(m.order_index,l.module_id), l.order_index, l.id"));
     q.addBindValue(subjectId);
     if (!q.exec())
         return dbError(q, QStringLiteral("list curriculum lessons"));
@@ -288,6 +289,67 @@ AppError CurriculumRepository::listLessons(qint64 subjectId, QList<LessonRow> *o
     return AppError::ok();
 }
 
+AppError CurriculumRepository::findLesson(qint64 lessonId, LessonRow *out) const
+{
+    if (!out || lessonId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("参数非法"));
+    QSqlDatabase db = m_db.acquireForCurrentThread();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT id,module_id,subject_id,title,order_index,estimated_minutes,difficulty,status,"
+        "content_origin,user_modified,prerequisite_lesson_ids_json,goals_json "
+        "FROM curriculum_lessons WHERE id=?"));
+    q.addBindValue(lessonId);
+    if (!q.exec())
+        return dbError(q, QStringLiteral("find curriculum lesson"));
+    if (!q.next())
+        return AppError(ErrorCode::NotFound, QStringLiteral("课时不存在：%1").arg(lessonId));
+    LessonRow row;
+    row.id = q.value(0).toLongLong();
+    row.moduleId = q.value(1).toLongLong();
+    row.subjectId = q.value(2).toLongLong();
+    row.title = q.value(3).toString();
+    row.orderIndex = q.value(4).toInt();
+    row.estimatedMinutes = q.value(5).toInt();
+    row.difficulty = q.value(6).toInt();
+    const QString status = q.value(7).toString();
+    row.status = status == QStringLiteral("ready")
+                     ? domain::LessonStatus::Ready
+                     : (status == QStringLiteral("generating")
+                            ? domain::LessonStatus::Generating
+                            : (status == QStringLiteral("failed") ? domain::LessonStatus::Failed
+                                                                  : domain::LessonStatus::Draft));
+    row.contentOrigin = q.value(8).toString();
+    row.userModified = q.value(9).toBool();
+    row.prerequisiteTitles = stringListFromJson(q.value(10).toString());
+    row.goals = stringListFromJson(q.value(11).toString());
+    *out = row;
+    return AppError::ok();
+}
+
+AppError CurriculumRepository::listLessonKnowledgeIds(qint64 lessonId, QList<qint64> *out) const
+{
+    if (!out || lessonId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("参数非法"));
+    out->clear();
+    QSqlDatabase db = m_db.acquireForCurrentThread();
+    QSqlQuery q(db);
+    // primary 主教学归属排最前，其余按 sort_order。
+    q.prepare(QStringLiteral(
+        "SELECT knowledge_id FROM lesson_knowledge_mapping WHERE lesson_id=? "
+        "ORDER BY CASE teaching_role WHEN 'primary' THEN 0 ELSE 1 END, sort_order, id"));
+    q.addBindValue(lessonId);
+    if (!q.exec())
+        return dbError(q, QStringLiteral("list lesson knowledge mapping"));
+    while (q.next())
+    {
+        const qint64 id = q.value(0).toLongLong();
+        if (!out->contains(id))
+            out->append(id);
+    }
+    return AppError::ok();
+}
+
 AppError CurriculumRepository::listReadyLessons(qint64 subjectId, QList<LessonRow> *out) const
 {
     const AppError err = listLessons(subjectId, out);
@@ -307,8 +369,8 @@ AppError CurriculumRepository::listSections(qint64 lessonId, QList<SectionRow> *
     QSqlDatabase db = m_db.acquireForCurrentThread();
     QSqlQuery q(db);
     q.prepare(QStringLiteral(
-        "SELECT id,lesson_id,section_type,content,evidence_json,origin FROM lesson_sections "
-        "WHERE lesson_id=? ORDER BY order_index,id"));
+        "SELECT id,lesson_id,section_type,content,evidence_json,origin,order_index,domain_template "
+        "FROM lesson_sections WHERE lesson_id=? ORDER BY order_index,id"));
     q.addBindValue(lessonId);
     if (!q.exec())
         return dbError(q, QStringLiteral("list lesson sections"));
@@ -317,20 +379,12 @@ AppError CurriculumRepository::listSections(qint64 lessonId, QList<SectionRow> *
         SectionRow row;
         row.id = q.value(0).toLongLong();
         row.lessonId = q.value(1).toLongLong();
-        const QString type = q.value(2).toString();
-        if (type == QStringLiteral("objective")) row.type = domain::SectionType::Objective;
-        else if (type == QStringLiteral("principle")) row.type = domain::SectionType::Principle;
-        else if (type == QStringLiteral("example")) row.type = domain::SectionType::Example;
-        else if (type == QStringLiteral("self_check")) row.type = domain::SectionType::SelfCheck;
-        else if (type == QStringLiteral("why")) row.type = domain::SectionType::Why;
-        else if (type == QStringLiteral("steps")) row.type = domain::SectionType::Steps;
-        else if (type == QStringLiteral("pitfall")) row.type = domain::SectionType::Pitfall;
-        else if (type == QStringLiteral("practice")) row.type = domain::SectionType::Practice;
-        else if (type == QStringLiteral("summary")) row.type = domain::SectionType::Summary;
-        else if (type == QStringLiteral("source")) row.type = domain::SectionType::Source;
+        row.type = domain::sectionTypeFromString(q.value(2).toString());
         row.content = q.value(3).toString();
         row.evidenceJson = q.value(4).toString();
         row.origin = q.value(5).toString();
+        row.orderIndex = q.value(6).toInt();
+        row.domainTemplate = q.value(7).toString();
         out->append(row);
     }
     return AppError::ok();
@@ -338,7 +392,8 @@ AppError CurriculumRepository::listSections(qint64 lessonId, QList<SectionRow> *
 
 AppError CurriculumRepository::saveSections(qint64 lessonId,
                                             const QList<domain::SectionDraft> &sections,
-                                            const QString &origin)
+                                            const QString &origin,
+                                            const QString &domainTemplate)
 {
     if (lessonId <= 0)
         return AppError(ErrorCode::InvalidArgument, QStringLiteral("lessonId 非法"));
@@ -351,6 +406,8 @@ AppError CurriculumRepository::saveSections(qint64 lessonId,
     del.addBindValue(lessonId);
     if (!del.exec())
         return dbError(del, QStringLiteral("clear lesson sections"));
+    const QString tmpl = domainTemplate.trimmed().isEmpty() ? QStringLiteral("generic")
+                                                             : domainTemplate.trimmed();
     int order = 0;
     for (const domain::SectionDraft &section : sections)
     {
@@ -364,8 +421,8 @@ AppError CurriculumRepository::saveSections(qint64 lessonId,
         q.addBindValue(domain::toString(section.type));
         q.addBindValue(section.content);
         q.addBindValue(order++);
-        q.addBindValue(QStringLiteral("generic"));
-        q.addBindValue(section.evidenceJson);
+        q.addBindValue(tmpl);
+        q.addBindValue(section.evidenceJson.isEmpty() ? QStringLiteral("[]") : section.evidenceJson);
         q.addBindValue(origin.isEmpty() ? domain::toString(section.origin) : origin);
         q.addBindValue(Database::nowIsoUtc());
         if (!q.exec())
@@ -420,7 +477,8 @@ AppError CurriculumRepository::createJob(qint64 subjectId, const QString &stage,
     q.addBindValue(0);
     q.addBindValue(0);
     q.addBindValue(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
-    q.addBindValue(QString());
+    // 注意：QString() 是 null，Qt SQL 会绑定成 NULL；error_message 有 NOT NULL 约束，必须绑空串。
+    q.addBindValue(QStringLiteral(""));
     const QString now = Database::nowIsoUtc();
     q.addBindValue(now);
     q.addBindValue(now);
@@ -441,11 +499,42 @@ AppError CurriculumRepository::updateJob(qint64 jobId, const QString &status, in
     q.addBindValue(status);
     q.addBindValue(retryCount);
     q.addBindValue(tokenUsed);
-    q.addBindValue(errorMessage);
+    q.addBindValue(errorMessage.isNull() ? QStringLiteral("") : errorMessage);
     q.addBindValue(Database::nowIsoUtc());
     q.addBindValue(jobId);
     if (!q.exec())
         return dbError(q, QStringLiteral("update generation job"));
+    return AppError::ok();
+}
+
+AppError CurriculumRepository::listJobs(qint64 subjectId, const QString &stage,
+                                        QList<JobRow> *out) const
+{
+    if (!out || subjectId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("参数非法"));
+    out->clear();
+    QSqlDatabase db = m_db.acquireForCurrentThread();
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral(
+        "SELECT id,subject_id,stage,status,retry_count,token_used,payload_json,error_message "
+        "FROM curriculum_generation_jobs WHERE subject_id=? AND stage=? ORDER BY id"));
+    q.addBindValue(subjectId);
+    q.addBindValue(stage);
+    if (!q.exec())
+        return dbError(q, QStringLiteral("list generation jobs"));
+    while (q.next())
+    {
+        JobRow row;
+        row.id = q.value(0).toLongLong();
+        row.subjectId = q.value(1).toLongLong();
+        row.stage = q.value(2).toString();
+        row.status = q.value(3).toString();
+        row.retryCount = q.value(4).toInt();
+        row.tokenUsed = q.value(5).toInt();
+        row.payloadJson = q.value(6).toString();
+        row.errorMessage = q.value(7).toString();
+        out->append(row);
+    }
     return AppError::ok();
 }
 

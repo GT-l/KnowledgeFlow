@@ -66,15 +66,18 @@ inline QString toString(LessonStatus status)
     return QStringLiteral("draft");
 }
 
-/// 结构化教学章节类型；LearnabilityGate 要求 objective/principle/example/self_check 必备。
+/// 结构化教学章节类型（E12-D 起共 16 项）；LearnabilityGate 要求 objective/principle/example/self_check 必备。
 enum class SectionType
 {
+    Concept,
     Objective,
     Why,
     Principle,
+    Formula,
     Steps,
     Example,
     ExampleWalkthrough,
+    Comparison,
     Pitfall,
     Relation,
     Practice,
@@ -84,16 +87,22 @@ enum class SectionType
     Source
 };
 
+/// E12-D 教学结构固定为 16 项；测试与文档按此断言。
+constexpr int kLessonSectionCount = 16;
+
 inline QString toString(SectionType type)
 {
     switch (type)
     {
+    case SectionType::Concept: return QStringLiteral("concept");
     case SectionType::Objective: return QStringLiteral("objective");
     case SectionType::Why: return QStringLiteral("why");
     case SectionType::Principle: return QStringLiteral("principle");
+    case SectionType::Formula: return QStringLiteral("formula");
     case SectionType::Steps: return QStringLiteral("steps");
     case SectionType::Example: return QStringLiteral("example");
     case SectionType::ExampleWalkthrough: return QStringLiteral("example_walkthrough");
+    case SectionType::Comparison: return QStringLiteral("comparison");
     case SectionType::Pitfall: return QStringLiteral("pitfall");
     case SectionType::Relation: return QStringLiteral("relation");
     case SectionType::Practice: return QStringLiteral("practice");
@@ -103,6 +112,78 @@ inline QString toString(SectionType type)
     case SectionType::Source: return QStringLiteral("source");
     }
     return QStringLiteral("objective");
+}
+
+inline SectionType sectionTypeFromString(const QString &text)
+{
+    if (text == QStringLiteral("concept")) return SectionType::Concept;
+    if (text == QStringLiteral("why")) return SectionType::Why;
+    if (text == QStringLiteral("principle")) return SectionType::Principle;
+    if (text == QStringLiteral("formula")) return SectionType::Formula;
+    if (text == QStringLiteral("steps")) return SectionType::Steps;
+    if (text == QStringLiteral("example")) return SectionType::Example;
+    if (text == QStringLiteral("example_walkthrough")) return SectionType::ExampleWalkthrough;
+    if (text == QStringLiteral("comparison")) return SectionType::Comparison;
+    if (text == QStringLiteral("pitfall")) return SectionType::Pitfall;
+    if (text == QStringLiteral("relation")) return SectionType::Relation;
+    if (text == QStringLiteral("practice")) return SectionType::Practice;
+    if (text == QStringLiteral("self_check")) return SectionType::SelfCheck;
+    if (text == QStringLiteral("summary")) return SectionType::Summary;
+    if (text == QStringLiteral("further")) return SectionType::Further;
+    if (text == QStringLiteral("source")) return SectionType::Source;
+    return SectionType::Objective;
+}
+
+/// 16 项教学结构的固定展示/落库顺序（概念 → 目标 → 原理 → 示例 → 练习 → 自测 → 总结 → 来源）。
+inline QList<SectionType> allSectionTypes()
+{
+    return { SectionType::Concept, SectionType::Objective, SectionType::Why,
+             SectionType::Principle, SectionType::Formula, SectionType::Steps,
+             SectionType::Example, SectionType::ExampleWalkthrough,
+             SectionType::Comparison, SectionType::Pitfall, SectionType::Relation,
+             SectionType::Practice, SectionType::SelfCheck, SectionType::Summary,
+             SectionType::Further, SectionType::Source };
+}
+
+/// E12-D 分领域教学模板：同样的 16 项结构，按领域调整示例/公式/步骤的写法与门槛。
+enum class DomainTemplate
+{
+    Programming, ///< 编程：示例必须有可复制代码块
+    Math,        ///< 数学：公式与推导优先
+    Theory,      ///< 理论：概念/关系/对比优先
+    Engineering  ///< 工程：步骤/实践/约束优先
+};
+
+inline QString toString(DomainTemplate t)
+{
+    switch (t)
+    {
+    case DomainTemplate::Programming: return QStringLiteral("programming");
+    case DomainTemplate::Math: return QStringLiteral("math");
+    case DomainTemplate::Theory: return QStringLiteral("theory");
+    case DomainTemplate::Engineering: return QStringLiteral("engineering");
+    }
+    return QStringLiteral("theory");
+}
+
+inline DomainTemplate domainTemplateFrom(const QString &text)
+{
+    if (text == QStringLiteral("programming")) return DomainTemplate::Programming;
+    if (text == QStringLiteral("math")) return DomainTemplate::Math;
+    if (text == QStringLiteral("engineering")) return DomainTemplate::Engineering;
+    return DomainTemplate::Theory;
+}
+
+inline QString domainTemplateLabel(DomainTemplate t)
+{
+    switch (t)
+    {
+    case DomainTemplate::Programming: return QStringLiteral("编程");
+    case DomainTemplate::Math: return QStringLiteral("数学");
+    case DomainTemplate::Theory: return QStringLiteral("理论");
+    case DomainTemplate::Engineering: return QStringLiteral("工程");
+    }
+    return QStringLiteral("理论");
 }
 
 inline bool isMandatorySection(SectionType type)
@@ -194,6 +275,44 @@ struct CurriculumBuildReport
     int skippedPendingCount = 0;      ///< 待确认关系数（不进入顺序）
     bool orderFromDag = true;   ///< order_index 是否全部由 DAG 派生（恒 true，供断言）
     QStringList cycleExplanations;
+    QStringList notes;
+};
+
+/**
+ * @brief E12-D：课程内容（16 项教学章节）生成选项。
+ *
+ * 顺序纪律：消费课时严格按 E12-C 落库的课程顺序（模块 order_index → 课时 order_index），
+ * 不重新引入 pack/importance 顺序。
+ */
+struct ContentGenerationOptions
+{
+    /// 空 = 按主题名/知识点内容自动判定模板；否则取 programming/math/theory/engineering。
+    QString templateOverride;
+    /// 预生成最近天数（3–7）；按每日预算 accumulated estimated_minutes 截取课时。
+    int days = 3;
+    /// 每日学习预算（分钟），用于把 days 换算成课时数。
+    int minutesPerDay = 60;
+    /// >0 时直接作为本批最多处理的课时数（测试/手动生成用）。
+    int maxLessons = 0;
+    /// 忽略缓存与已 ready 课时，强制重生成。
+    bool force = false;
+    /// LLM 可用时是否调用增强端口（默认 true；失败自动回落规则/证据）。
+    bool allowLlm = true;
+    QString algorithmVersion = QStringLiteral("e12d-content-v1");
+};
+
+struct ContentGenerationReport
+{
+    int lessonTotal = 0;          ///< 主题下课时总数
+    int planned = 0;              ///< 本批计划处理课时数（受 days/maxLessons 约束）
+    int processed = 0;            ///< 本次实际生成的课时数
+    int skippedCached = 0;        ///< 已有 16 项章节且 ready（或有 done job）被缓存跳过
+    int skippedUserModified = 0;  ///< 用户修改过的课时不覆盖
+    int sectionsWritten = 0;      ///< 写入 lesson_sections 的行数（每课时 16）
+    int lessonsReady = 0;         ///< 通过最低可学性门槛（ready）
+    int lessonsDraft = 0;         ///< 资料不足/缺代码示例，保持 draft
+    int llmUsed = 0;              ///< 实际走 LLM 增强的课时数
+    QString domainTemplate;       ///< 命中的领域模板（programming/math/theory/engineering）
     QStringList notes;
 };
 

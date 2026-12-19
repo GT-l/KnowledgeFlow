@@ -41,8 +41,22 @@ public:
         qint64 lessonId = 0;
         domain::SectionType type = domain::SectionType::Objective;
         QString content;
+        int orderIndex = 0;
+        QString domainTemplate;
         QString evidenceJson;
         QString origin;
+    };
+
+    struct JobRow
+    {
+        qint64 id = 0;
+        qint64 subjectId = 0;
+        QString stage;
+        QString status;
+        int retryCount = 0;
+        int tokenUsed = 0;
+        QString payloadJson;
+        QString errorMessage;
     };
 
     /// 保存大纲（模块/课时/知识点映射）；已由用户修改的课时不覆盖。
@@ -60,11 +74,16 @@ public:
                                           QList<qint64> *outLessonIds = nullptr);
 
     domain::AppError listLessons(qint64 subjectId, QList<LessonRow> *out) const;
+    /// 按主键读取单个课时（E12-D 内容生成按课时 id 处理）。
+    domain::AppError findLesson(qint64 lessonId, LessonRow *out) const;
     /// 只返回 ready 课时——E12-E 排课的唯一入口。
     domain::AppError listReadyLessons(qint64 subjectId, QList<LessonRow> *out) const;
     domain::AppError listSections(qint64 lessonId, QList<SectionRow> *out) const;
+    /// 课时映射的知识点 id（primary 优先，按 sort_order）；E12-D 内容生成唯一知识点来源。
+    domain::AppError listLessonKnowledgeIds(qint64 lessonId, QList<qint64> *out) const;
     domain::AppError saveSections(qint64 lessonId, const QList<domain::SectionDraft> &sections,
-                                  const QString &origin);
+                                  const QString &origin,
+                                  const QString &domainTemplate = QStringLiteral("generic"));
     domain::AppError setLessonStatus(qint64 lessonId, domain::LessonStatus status);
     domain::AppError setLessonOrigin(qint64 lessonId, const QString &origin);
 
@@ -72,6 +91,7 @@ public:
                                const QJsonObject &payload, qint64 *outId);
     domain::AppError updateJob(qint64 jobId, const QString &status, int retryCount,
                                int tokenUsed, const QString &errorMessage);
+    domain::AppError listJobs(qint64 subjectId, const QString &stage, QList<JobRow> *out) const;
     domain::AppError totalTokensUsed(qint64 subjectId, int *out) const;
 
     /// 导出真实库内容供评分脚本使用（不手写假数据）。

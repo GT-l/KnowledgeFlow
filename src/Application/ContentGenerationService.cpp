@@ -1,0 +1,740 @@
+#include "Application/ContentGenerationService.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
+
+#include <algorithm>
+
+#include "Application/CurriculumValidator.h"
+#include "Application/DependencyService.h"
+#include "Infrastructure/KnowledgeRepository.h"
+#include "Infrastructure/SubjectRepository.h"
+
+namespace kf
+{
+namespace application
+{
+
+using namespace domain;
+
+namespace
+{
+
+QString clipped(const QString &text, int maxChars)
+{
+    const QString t = text.trimmed();
+    if (t.size() <= maxChars)
+        return t;
+    return t.left(maxChars) + QStringLiteral("…");
+}
+
+/// 抽取资料中可复制的代码块：优先 ``` 围栏，否则收集像代码的行。
+QString extractCodeBlock(const QString &material)
+{
+    if (material.isEmpty())
+        return QString();
+    const int fence = material.indexOf(QStringLiteral("```"));
+    if (fence >= 0)
+    {
+        int bodyStart = fence + 3;
+        // 跳过 ``` 后的语言标识一行
+        const int lineEnd = material.indexOf(QLatin1Char('\n'), bodyStart);
+        if (lineEnd > bodyStart)
+            bodyStart = lineEnd + 1;
+        const int close = material.indexOf(QStringLiteral("```"), bodyStart);
+        const QString body = close > bodyStart ? material.mid(bodyStart, close - bodyStart).trimmed()
+                                               : material.mid(bodyStart).trimmed();
+        if (!body.isEmpty())
+            return body.left(2000);
+    }
+    QStringList codeLines;
+    for (const QString &raw : material.split(QLatin1Char('\n')))
+    {
+        const QString line = raw.trimmed();
+        if (line.isEmpty())
+            continue;
+        const bool codeLike = line.startsWith(QLatin1Char('#')) || line.startsWith(QStringLiteral("//"))
+                              || line.startsWith(QStringLiteral("def "))
+                              || line.startsWith(QStringLiteral("print("))
+                              || line.startsWith(QStringLiteral("return "))
+                              || line.contains(QLatin1Char('{')) || line.contains(QLatin1Char('}'))
+                              || line.endsWith(QLatin1Char(';'));
+        if (codeLike)
+            codeLines << line;
+        if (codeLines.size() >= 30)
+            break;
+    }
+    return codeLines.join(QLatin1Char('\n')).left(2000);
+}
+
+QStringList linesWithAny(const QString &material, const QStringList &needles)
+{
+    QStringList out;
+    for (const QString &raw : material.split(QLatin1Char('\n')))
+    {
+        const QString line = raw.trimmed();
+        if (line.isEmpty())
+            continue;
+        for (const QString &needle : needles)
+            if (line.contains(needle))
+            {
+                out << line;
+                break;
+            }
+        if (out.size() >= 4)
+            break;
+    }
+    return out;
+}
+
+QString templateVerb(DomainTemplate tmpl)
+{
+    switch (tmpl)
+    {
+    case DomainTemplate::Programming: return QStringLiteral("编写并运行代码");
+    case DomainTemplate::Math: return QStringLiteral("完成计算或推导");
+    case DomainTemplate::Engineering: return QStringLiteral("落地到工程场景并验证");
+    case DomainTemplate::Theory: return QStringLiteral("结合实例说清原理");
+    }
+    return QStringLiteral("应用");
+}
+
+void buildDependencyMaps(infra::Database &db, qint64 subjectId,
+                         QHash<qint64, QStringList> *prerequisites,
+                         QHash<qint64, QStringList> *successors)
+{
+    if (!prerequisites || !successors)
+        return;
+    DependencyService dependency(db);
+    DependencyGraph graph;
+    if (!dependency.build(subjectId, DependencyOptions{}, &graph).isOk())
+        return;
+    for (const DependencyEdge &e : graph.edges)
+    {
+        if (!e.fromName.trimmed().isEmpty() && !prerequisites->value(e.toId).contains(e.fromName))
+            (*prerequisites)[e.toId].append(e.fromName);
+        if (!e.toName.trimmed().isEmpty() && !successors->value(e.fromId).contains(e.toName))
+            (*successors)[e.fromId].append(e.toName);
+    }
+}
+
+const infra::CurriculumRepository::JobRow *latestJobForLesson(
+    const QList<infra::CurriculumRepository::JobRow> &jobs, qint64 lessonId)
+{
+    const infra::CurriculumRepository::JobRow *found = nullptr;
+    for (const auto &job : jobs)
+    {
+        const QJsonDocument doc = QJsonDocument::fromJson(job.payloadJson.toUtf8());
+        if (!doc.isObject())
+            continue;
+        if (doc.object().value(QStringLiteral("lessonId")).toVariant().toLongLong() == lessonId)
+            found = &job; // jobs 按 id 升序，取最后一条
+    }
+    return found;
+}
+
+} // namespace
+
+ContentGenerationService::ContentGenerationService(infra::Database &db,
+                                                   std::shared_ptr<ISemanticEnhancer> enhancer)
+    : m_db(db), m_enhancer(std::move(enhancer))
+{
+}
+
+QString ContentGenerationService::algorithmVersion()
+{
+    return QStringLiteral("e12d-content-v1");
+}
+
+DomainTemplate ContentGenerationService::detectTemplate(const QString &topic, const QString &contentHint)
+{
+    const QString text = (topic + QLatin1Char(' ') + contentHint).toLower();
+    if (text.trimmed().isEmpty())
+        return DomainTemplate::Theory;
+
+    const QStringList mathWords{ QStringLiteral("数学"), QStringLiteral("线性代数"), QStringLiteral("微积分"),
+                                 QStringLiteral("概率"), QStringLiteral("统计"), QStringLiteral("矩阵"),
+                                 QStringLiteral("导数"), QStringLiteral("积分"), QStringLiteral("公式"),
+                                 QStringLiteral("梯度"), QStringLiteral("方程"), QStringLiteral("向量") };
+    const QStringList programmingWords{ QStringLiteral("c++"), QStringLiteral("python"),
+                                        QStringLiteral("编程"), QStringLiteral("代码"),
+                                        QStringLiteral("程序"), QStringLiteral("java"),
+                                        QStringLiteral("算法"), QStringLiteral("函数"),
+                                        QStringLiteral("指针"), QStringLiteral("stl"),
+                                        QStringLiteral("rust"), QStringLiteral("linux"),
+                                        QStringLiteral("开发") };
+    const QStringList engineeringWords{ QStringLiteral("工程"), QStringLiteral("架构"),
+                                        QStringLiteral("网络"), QStringLiteral("协议"),
+                                        QStringLiteral("部署"), QStringLiteral("运维"),
+                                        QStringLiteral("数据库"), QStringLiteral("测试"),
+                                        QStringLiteral("系统设计"), QStringLiteral("微服务"),
+                                        QStringLiteral("信号"), QStringLiteral("电路") };
+
+    for (const QString &w : mathWords)
+        if (text.contains(w))
+            return DomainTemplate::Math;
+    for (const QString &w : programmingWords)
+        if (text.contains(w))
+            return DomainTemplate::Programming;
+    for (const QString &w : engineeringWords)
+        if (text.contains(w))
+            return DomainTemplate::Engineering;
+    return DomainTemplate::Theory;
+}
+
+QList<SectionDraft> ContentGenerationService::composeSections(
+    const LessonMaterial &m, DomainTemplate tmpl, const ResourceKnowledgePoint *llmLesson)
+{
+    const QString title = m.lessonTitle.trimmed().isEmpty() ? QStringLiteral("本课") : m.lessonTitle.trimmed();
+    const QString subject = m.subjectName.trimmed().isEmpty() ? QStringLiteral("当前主题") : m.subjectName.trimmed();
+    const QString desc = m.knowledgeDescription.trimmed();
+    const QString content = m.knowledgeContent.trimmed();
+
+    QStringList evidence;
+    for (const QString &e : m.evidenceTexts)
+    {
+        const QString t = e.trimmed();
+        if (!t.isEmpty() && !evidence.contains(t))
+            evidence.append(t);
+    }
+    QString evidenceBlock;
+    for (int i = 0; i < evidence.size() && i < 3; ++i)
+    {
+        if (!evidenceBlock.isEmpty())
+            evidenceBlock += QLatin1Char('\n');
+        evidenceBlock += clipped(evidence.at(i), 500);
+    }
+
+    QString material = content.isEmpty() ? desc : content;
+    if (!evidenceBlock.isEmpty())
+        material = material.isEmpty() ? evidenceBlock : material + QLatin1Char('\n') + evidenceBlock;
+    material = material.trimmed();
+
+    const QString code = extractCodeBlock(material);
+
+    QString evJson = QStringLiteral("[]");
+    if (!m.evidenceRefs.isEmpty())
+    {
+        QJsonArray arr;
+        for (const QString &ref : m.evidenceRefs)
+            if (!ref.trimmed().isEmpty())
+                arr.append(ref.trimmed());
+        if (!arr.isEmpty())
+            evJson = QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+    }
+
+    QString baseConcept;
+    if (llmLesson && !llmLesson->summary.trimmed().isEmpty())
+        baseConcept = llmLesson->summary.trimmed();
+    else if (!desc.isEmpty())
+        baseConcept = clipped(desc, 200);
+    else if (!evidence.isEmpty())
+        baseConcept = clipped(evidence.first(), 120);
+    else
+        baseConcept = QStringLiteral("本节围绕「%1」展开，属于「%2」知识体系的课程内容。").arg(title, subject);
+
+    QStringList prereq = m.prerequisiteNames;
+    prereq.removeDuplicates();
+    QStringList succ = m.successorNames;
+    succ.removeDuplicates();
+    QStringList siblings = m.siblingTitles;
+    siblings.removeDuplicates();
+
+    QList<SectionDraft> out;
+    out.reserve(kLessonSectionCount);
+    auto add = [&out, &evJson](SectionType type, const QString &text, ContentOrigin origin,
+                               bool tiedToEvidence) {
+        SectionDraft s;
+        s.type = type;
+        s.content = text.trimmed();
+        s.origin = origin;
+        s.evidenceJson = tiedToEvidence ? evJson : QStringLiteral("[]");
+        out.append(s);
+    };
+    const auto hasLlm = [llmLesson](const QString &text) {
+        return llmLesson != nullptr && !text.trimmed().isEmpty();
+    };
+
+    // 1. 概念卡
+    add(SectionType::Concept,
+        QStringLiteral("概念卡：「%1」——%2").arg(title, baseConcept),
+        hasLlm(llmLesson ? llmLesson->summary : QString()) ? ContentOrigin::ModelGenerated
+                                                           : ContentOrigin::SystemSummary,
+        true);
+
+    // 2. 学习目标
+    add(SectionType::Objective,
+        QStringLiteral("学完本节，你能够：① 用自己的话解释「%1」的核心含义与作用；"
+                       "② 说明它解决什么问题、在什么条件下使用；③ %2，完成一次可验证的练习。")
+            .arg(title, templateVerb(tmpl)),
+        ContentOrigin::SystemSummary, false);
+
+    // 3. 为什么学
+    QString why = QStringLiteral("为什么学：「%1」是「%2」知识体系中的一环。").arg(title, subject);
+    if (!prereq.isEmpty())
+        why += QStringLiteral("学习本节前建议先掌握「%1」。").arg(prereq.join(QStringLiteral("」「")));
+    why += QStringLiteral("掌握它能帮助你理解后续内容，并减少在相关场景中的误用。");
+    add(SectionType::Why, why, ContentOrigin::SystemSummary, false);
+
+    // 4. 核心原理（可学性门槛：≥80 字）
+    QString principle;
+    if (hasLlm(llmLesson ? llmLesson->content : QString()))
+        principle = llmLesson->content.trimmed();
+    else if (!material.isEmpty())
+        principle = QStringLiteral("核心原理（据知识点正文与资料整理）：\n%1").arg(clipped(material, 1800));
+    else
+        principle = QStringLiteral("资料不足：暂无「%1」的正文或资料依据，无法形成核心原理。").arg(title);
+    add(SectionType::Principle, principle,
+        hasLlm(llmLesson ? llmLesson->content : QString()) ? ContentOrigin::ModelGenerated
+                                                           : ContentOrigin::SystemSummary,
+        true);
+
+    // 5. 公式 / 形式化要点（按领域模板）
+    QString formula;
+    switch (tmpl)
+    {
+    case DomainTemplate::Math:
+    {
+        const QStringList formulaLines = linesWithAny(material, { QStringLiteral("="),
+                                                                  QStringLiteral("公式"),
+                                                                  QStringLiteral("→") });
+        if (!formulaLines.isEmpty())
+            formula = QStringLiteral("公式/关系式（摘自资料）：\n%1").arg(formulaLines.join(QLatin1Char('\n')));
+        else
+            formula = QStringLiteral("本节以概念理解为主，资料中未给出显式公式；可先掌握定性关系，再结合示例推导。");
+        break;
+    }
+    case DomainTemplate::Programming:
+        formula = QStringLiteral("语法/接口要点：\n- 结合示例代码关注调用方式、参数与返回值；\n"
+                                 "- 注意边界条件与错误处理；\n- 复制代码后先运行，再做一处变式观察结果。");
+        break;
+    case DomainTemplate::Engineering:
+        formula = QStringLiteral("规范/约束要点：\n- 明确输入、输出与边界条件；\n- 记录关键步骤与验证方式；\n"
+                                 "- 关注失败场景与回退策略。");
+        break;
+    case DomainTemplate::Theory:
+        formula = desc.isEmpty()
+                      ? QStringLiteral("形式化表述：以「%1」的定义与前提条件为核心，可用「如果…那么…」的命题形式整理理解。")
+                            .arg(title)
+                      : QStringLiteral("形式化表述：%1").arg(clipped(desc, 200));
+        break;
+    }
+    add(SectionType::Formula, formula, ContentOrigin::SystemSummary, true);
+
+    // 6. 学习步骤
+    add(SectionType::Steps,
+        QStringLiteral("学习步骤：\n1. 先复述「%1」要解决的问题；\n2. 对照核心原理拆解关键概念与前提条件；\n"
+                       "3. 跟着示例逐段复现并记录结果；\n4. 完成练习，用自测题检查是否真正理解。")
+            .arg(title),
+        ContentOrigin::SystemSummary, false);
+
+    // 7. 示例（可学性门槛：≥40 字；编程模板必须有可复制代码）
+    QString example;
+    if (hasLlm(llmLesson ? llmLesson->example : QString()))
+        example = llmLesson->example.trimmed();
+    else if (!code.isEmpty())
+        example = QStringLiteral("示例代码（可直接复制运行）：\n```\n%1\n```\n"
+                                 "结合下方逐段解释，先运行再修改一处条件观察变化。")
+                      .arg(code);
+    else if (material.size() >= 40)
+        example = QStringLiteral("示例说明（据资料整理）：\n%1\n请把它拆成前提条件、执行步骤与结果三部分复现。")
+                      .arg(clipped(material, 500));
+    else
+        example = QStringLiteral("资料中暂无可用示例（需至少 40 字资料），请补充资料或启用 AI 增强后重试。");
+    add(SectionType::Example, example,
+        hasLlm(llmLesson ? llmLesson->example : QString()) ? ContentOrigin::ModelGenerated
+                                                           : ContentOrigin::SystemSummary,
+        true);
+
+    // 8. 示例逐段解释
+    QString walkthrough;
+    if (!code.isEmpty() || hasLlm(llmLesson ? llmLesson->example : QString()))
+        walkthrough = QStringLiteral("逐段解释：\n1. 准备：确认运行环境与前置知识；\n"
+                                     "2. 执行：按示例自上而下逐行运行，观察每步输出；\n"
+                                     "3. 验证：对照原理检查结果是否符合预期；\n"
+                                     "4. 变式：修改一个条件再运行一次，解释差异。");
+    else if (!material.isEmpty())
+        walkthrough = QStringLiteral("示例拆解：\n① 前提条件：明确本节概念成立的条件；② 执行步骤：按示例顺序操作；"
+                                     "③ 结果验证：对照原理检查结果；④ 变式练习：改变一个条件再观察。");
+    else
+        walkthrough = QStringLiteral("暂无示例可供拆解，补齐资料后可根据示例逐段解释。");
+    add(SectionType::ExampleWalkthrough, walkthrough, ContentOrigin::SystemSummary, !code.isEmpty());
+
+    // 9. 对比理解
+    QString comparison;
+    if (!siblings.isEmpty())
+        comparison = QStringLiteral("对比理解：与「%1」同属「%2」知识体系，但关注的问题与适用场景不同；"
+                                    "学习时注意区分概念边界，避免混用。")
+                         .arg(siblings.mid(0, 4).join(QStringLiteral("」「")), subject);
+    else
+        comparison = QStringLiteral("对比理解：本节聚焦「%1」，可与同主题下已学概念对照，梳理各自的适用场景。")
+                         .arg(title);
+    add(SectionType::Comparison, comparison, ContentOrigin::SystemSummary, false);
+
+    // 10. 常见误区
+    QString pitfall;
+    if (hasLlm(llmLesson ? llmLesson->pitfalls : QString()))
+        pitfall = QStringLiteral("常见误区：\n%1").arg(llmLesson->pitfalls.trimmed());
+    else
+        pitfall = QStringLiteral("常见误区：\n- 只背结论，不理解适用前提与边界条件；\n"
+                                 "- 照抄示例而不验证每一步的原因；\n- 把「%1」与相近概念混用。")
+                      .arg(title);
+    add(SectionType::Pitfall, pitfall,
+        hasLlm(llmLesson ? llmLesson->pitfalls : QString()) ? ContentOrigin::ModelGenerated
+                                                            : ContentOrigin::SystemSummary,
+        hasLlm(llmLesson ? llmLesson->pitfalls : QString()));
+
+    // 11. 依赖关系
+    QString relation = QStringLiteral("依赖关系：");
+    relation += prereq.isEmpty()
+                    ? QStringLiteral("本节在依赖图中无显式前置，可直接学习。")
+                    : QStringLiteral("学习本节前建议先掌握「%1」。").arg(prereq.join(QStringLiteral("」「")));
+    relation += succ.isEmpty()
+                    ? QStringLiteral("暂无显式后续课时。")
+                    : QStringLiteral("学完本节后可继续「%1」。").arg(succ.join(QStringLiteral("」「")));
+    add(SectionType::Relation, relation, ContentOrigin::SystemSummary, false);
+
+    // 12. 练习
+    QString practice;
+    switch (tmpl)
+    {
+    case DomainTemplate::Programming:
+        practice = QStringLiteral("练习：编写并运行一段小程序，运用「%1」完成指定功能，再修改一处条件并解释输出变化。")
+                       .arg(title);
+        break;
+    case DomainTemplate::Math:
+        practice = QStringLiteral("练习：围绕「%1」完成一道计算或推导题，写出每一步依据，再换一组数据验证。")
+                       .arg(title);
+        break;
+    case DomainTemplate::Engineering:
+        practice = QStringLiteral("练习：把「%1」应用到一个工程场景，写出输入、处理步骤、验证方式与失败回退。")
+                       .arg(title);
+        break;
+    case DomainTemplate::Theory:
+        practice = QStringLiteral("练习：用自己的话解释「%1」，并举一个适用场景和一个不适用场景，说明理由。")
+                       .arg(title);
+        break;
+    }
+    add(SectionType::Practice, practice, ContentOrigin::SystemSummary, false);
+
+    // 13. 自测（可学性门槛：≥20 字且含参考答案）
+    QString selfCheck;
+    if (hasLlm(llmLesson ? llmLesson->selfCheck : QString()))
+        selfCheck = llmLesson->selfCheck.trimmed();
+    else
+        selfCheck = QStringLiteral("自测题：不查看上文，用自己的话说明「%1」解决什么问题，并举一个适用场景。\n"
+                                   "参考答案：能说明其定义、作用与使用条件即可；可对照概念卡与核心原理检查要点是否齐全。")
+                        .arg(title);
+    add(SectionType::SelfCheck, selfCheck,
+        hasLlm(llmLesson ? llmLesson->selfCheck : QString()) ? ContentOrigin::ModelGenerated
+                                                             : ContentOrigin::SystemSummary,
+        false);
+
+    // 14. 小结
+    add(SectionType::Summary,
+        QStringLiteral("小结：本节围绕「%1」——%2 请通过练习与自测巩固理解。").arg(title, clipped(baseConcept, 120)),
+        ContentOrigin::SystemSummary, false);
+
+    // 15. 延伸学习
+    QString further = succ.isEmpty()
+                          ? QStringLiteral("延伸学习：继续浏览主题「%1」下的其他课时，比较相近概念的差异并补齐练习。")
+                                .arg(subject)
+                          : QStringLiteral("延伸学习：建议继续学习后续课时「%1」，把本节概念应用到更完整的场景中。")
+                                .arg(succ.mid(0, 3).join(QStringLiteral("」「")));
+    add(SectionType::Further, further, ContentOrigin::SystemSummary, false);
+
+    // 16. 资料与依据
+    QString source;
+    if (!m.sourceLines.isEmpty())
+        source = QStringLiteral("资料与依据：\n- %1").arg(m.sourceLines.mid(0, 5).join(QStringLiteral("\n- ")));
+    else
+        source = QStringLiteral("资料与依据：本节由主题「%1」的知识点与依赖关系整理（system_summary），暂无外部资料引用。")
+                     .arg(subject);
+    add(SectionType::Source, source, ContentOrigin::SystemSummary, !m.sourceLines.isEmpty());
+
+    return out;
+}
+
+AppError ContentGenerationService::generateOne(const infra::CurriculumRepository::LessonRow &lesson,
+                                               const QString &subjectName, DomainTemplate tmpl,
+                                               const ContentGenerationOptions &options,
+                                               const QList<infra::CurriculumRepository::JobRow> &jobs,
+                                               const QHash<qint64, QStringList> &prerequisites,
+                                               const QHash<qint64, QStringList> &successors,
+                                               ContentGenerationReport *report)
+{
+    infra::CurriculumRepository repo(m_db);
+    // 用户修改过的课时不覆盖（E12-A 决策 3 的保护语义）。
+    if (lesson.userModified)
+    {
+        ++report->skippedUserModified;
+        return AppError::ok();
+    }
+
+    QList<infra::CurriculumRepository::SectionRow> existing;
+    (void)repo.listSections(lesson.id, &existing);
+    const int existingCount = existing.size();
+    const infra::CurriculumRepository::JobRow *job = latestJobForLesson(jobs, lesson.id);
+
+    // 缓存：已有 16 项章节且任务已完成（或课时本来 ready）→ 不重复生成、不重复请求 LLM。
+    if (!options.force && existingCount >= kLessonSectionCount
+        && ((job && job->status == QStringLiteral("done")) || lesson.status == LessonStatus::Ready))
+    {
+        ++report->skippedCached;
+        return AppError::ok();
+    }
+
+    qint64 jobId = job ? job->id : 0;
+    const int retryCount = job ? job->retryCount + 1 : 0;
+    if (!job)
+    {
+        QJsonObject payload;
+        payload.insert(QStringLiteral("lessonId"), lesson.id);
+        (void)repo.createJob(lesson.subjectId, QStringLiteral("content"), payload, &jobId);
+    }
+    (void)repo.updateJob(jobId, QStringLiteral("running"), retryCount, 0, QString());
+
+    // 组装资料：课时映射知识点 + 原文证据 + 同主题其他概念（仅用于对比/延伸文本）。
+    LessonMaterial material;
+    material.lessonTitle = lesson.title;
+    material.subjectName = subjectName;
+
+    QList<qint64> knowledgeIds;
+    (void)repo.listLessonKnowledgeIds(lesson.id, &knowledgeIds);
+    infra::KnowledgeRepository knowledgeRepo(m_db);
+    qint64 primaryKnowledgeId = knowledgeIds.isEmpty() ? 0 : knowledgeIds.first();
+    if (primaryKnowledgeId > 0)
+    {
+        KnowledgeNode node;
+        if (knowledgeRepo.findNode(primaryKnowledgeId, &node).isOk())
+        {
+            material.knowledgeDescription = node.description;
+            material.knowledgeContent = node.content;
+            material.evidenceRefs.append(QStringLiteral("knowledge:%1").arg(primaryKnowledgeId));
+        }
+        QList<KnowledgeEvidence> evidenceList;
+        if (knowledgeRepo.listEvidence(primaryKnowledgeId, &evidenceList).isOk())
+        {
+            for (const KnowledgeEvidence &ev : evidenceList)
+            {
+                const QString text = ev.evidenceText.trimmed();
+                if (text.isEmpty())
+                    continue;
+                material.evidenceTexts.append(text);
+                QString label = ev.resourceTitle.trimmed();
+                if (label.isEmpty())
+                    label = lesson.title;
+                const QString line = ev.resourceUrl.trimmed().isEmpty()
+                                         ? QStringLiteral("《%1》").arg(label)
+                                         : QStringLiteral("《%1》%2").arg(label, ev.resourceUrl.trimmed());
+                if (!material.sourceLines.contains(line))
+                    material.sourceLines.append(line);
+                if (material.evidenceRefs.size() < 8 && !ev.resourceUrl.trimmed().isEmpty())
+                    material.evidenceRefs.append(ev.resourceUrl.trimmed());
+            }
+        }
+        if (material.knowledgeDescription.isEmpty() && material.knowledgeContent.isEmpty()
+            && material.evidenceTexts.isEmpty())
+        {
+            material.evidenceRefs.clear(); // 无任何资料依据时不伪造证据引用
+        }
+    }
+    material.prerequisiteNames = prerequisites.value(primaryKnowledgeId);
+    material.successorNames = successors.value(primaryKnowledgeId);
+
+    QList<KnowledgeNode> allNodes;
+    if (knowledgeRepo.listNodes(lesson.subjectId, &allNodes).isOk())
+    {
+        for (const KnowledgeNode &n : allNodes)
+        {
+            if (n.id == primaryKnowledgeId || n.name == lesson.title)
+                continue;
+            if (n.reviewStatus == KnowledgeReviewStatus::Archived)
+                continue;
+            material.siblingTitles.append(n.name);
+            if (material.siblingTitles.size() >= 6)
+                break;
+        }
+    }
+
+    // LLM 可选增强：失败/未配置自动回落规则与证据，不中断生成。
+    ResourceKnowledgePoint llmLesson;
+    bool usedLlm = false;
+    if (options.allowLlm && m_enhancer && m_enhancer->available())
+    {
+        QStringList hints;
+        if (!material.knowledgeDescription.isEmpty())
+            hints.append(QStringLiteral("已有简介：%1").arg(clipped(material.knowledgeDescription, 200)));
+        for (const QString &t : material.evidenceTexts.mid(0, 4))
+            hints.append(clipped(t, 300));
+        if (!material.knowledgeContent.isEmpty())
+            hints.append(clipped(material.knowledgeContent, 600));
+        const AppError llmErr = m_enhancer->generateLesson(
+            subjectName, lesson.title, hints.join(QLatin1Char('\n')).left(1800), &llmLesson);
+        if (llmErr.isOk() && !llmLesson.content.trimmed().isEmpty())
+            usedLlm = true;
+        else if (llmErr.isOk() || llmErr.code() != ErrorCode::LlmUnavailable)
+            report->notes.append(QStringLiteral("「%1」LLM 增强失败（%2），已回落规则与资料")
+                                     .arg(lesson.title, llmErr.message()));
+    }
+
+    const QList<SectionDraft> sections =
+        composeSections(material, tmpl, usedLlm ? &llmLesson : nullptr);
+
+    AppError err = repo.saveSections(lesson.id, sections, QString(), domain::toString(tmpl));
+    if (!err.isOk())
+    {
+        (void)repo.updateJob(jobId, QStringLiteral("failed"), retryCount, 0, err.message());
+        report->notes.append(QStringLiteral("「%1」章节落库失败：%2").arg(lesson.title, err.message()));
+        return err;
+    }
+
+    const GateResult gate =
+        CurriculumValidator::checkLearnability(sections, tmpl == DomainTemplate::Programming);
+    (void)repo.setLessonStatus(lesson.id,
+                               gate.passed ? LessonStatus::Ready : LessonStatus::Draft);
+    (void)repo.setLessonOrigin(lesson.id, domain::toString(usedLlm ? ContentOrigin::Hybrid
+                                                                    : ContentOrigin::SystemSummary));
+    (void)repo.updateJob(jobId, QStringLiteral("done"), retryCount, 0,
+                         gate.passed ? QString() : gate.reasons.join(QStringLiteral("；")));
+
+    ++report->processed;
+    report->sectionsWritten += sections.size();
+    if (gate.passed)
+        ++report->lessonsReady;
+    else
+        ++report->lessonsDraft;
+    if (usedLlm)
+        ++report->llmUsed;
+    return AppError::ok();
+}
+
+AppError ContentGenerationService::generateLesson(qint64 lessonId,
+                                                  const ContentGenerationOptions &options,
+                                                  ContentGenerationReport *reportOut)
+{
+    if (lessonId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("lessonId 非法"));
+    infra::CurriculumRepository repo(m_db);
+    infra::CurriculumRepository::LessonRow lesson;
+    AppError err = repo.findLesson(lessonId, &lesson);
+    if (!err.isOk())
+        return err;
+
+    Subject subject;
+    (void)infra::SubjectRepository(m_db).findById(lesson.subjectId, &subject);
+    if (subject.status == SubjectStatus::Archived)
+        return AppError(ErrorCode::PermissionDenied, QStringLiteral("归档主题只读，不能生成课程内容"));
+
+    DomainTemplate tmpl = DomainTemplate::Theory;
+    if (!options.templateOverride.trimmed().isEmpty())
+        tmpl = domainTemplateFrom(options.templateOverride.trimmed());
+    else
+        tmpl = detectTemplate(subject.name, lesson.title);
+
+    QHash<qint64, QStringList> prerequisites;
+    QHash<qint64, QStringList> successors;
+    buildDependencyMaps(m_db, lesson.subjectId, &prerequisites, &successors);
+
+    QList<infra::CurriculumRepository::JobRow> jobs;
+    (void)repo.listJobs(lesson.subjectId, QStringLiteral("content"), &jobs);
+
+    ContentGenerationReport report;
+    report.lessonTotal = 1;
+    report.planned = 1;
+    report.domainTemplate = domain::toString(tmpl);
+
+    err = generateOne(lesson, subject.name, tmpl, options, jobs, prerequisites, successors, &report);
+    if (reportOut)
+        *reportOut = report;
+    return err;
+}
+
+AppError ContentGenerationService::generateForSubject(qint64 subjectId,
+                                                      const ContentGenerationOptions &options,
+                                                      ContentGenerationReport *reportOut)
+{
+    if (subjectId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("subjectId 非法"));
+    Subject subject;
+    AppError err = infra::SubjectRepository(m_db).findById(subjectId, &subject);
+    if (!err.isOk())
+        return err;
+    if (subject.status == SubjectStatus::Archived)
+        return AppError(ErrorCode::PermissionDenied, QStringLiteral("归档主题只读，不能生成课程内容"));
+
+    infra::CurriculumRepository repo(m_db);
+    QList<infra::CurriculumRepository::LessonRow> lessons;
+    err = repo.listLessons(subjectId, &lessons);
+    if (!err.isOk())
+        return err;
+
+    // 模板：显式覆盖优先，否则按主题名 + 课时标题线索判定。
+    DomainTemplate tmpl = DomainTemplate::Theory;
+    if (!options.templateOverride.trimmed().isEmpty())
+    {
+        tmpl = domainTemplateFrom(options.templateOverride.trimmed());
+    }
+    else
+    {
+        QStringList titles;
+        for (const auto &lesson : lessons)
+            titles.append(lesson.title);
+        tmpl = detectTemplate(subject.name, titles.mid(0, 20).join(QLatin1Char(' ')));
+    }
+
+    // 预生成范围：days（3–7 天）× 每日分钟预算；maxLessons>0 时直接按条数截取。
+    const int days = qBound(1, options.days <= 0 ? 3 : options.days, 7);
+    const int minutesPerDay = options.minutesPerDay > 0 ? options.minutesPerDay : 60;
+    const int budgetMinutes = days * minutesPerDay;
+    QList<infra::CurriculumRepository::LessonRow> planned;
+    int usedMinutes = 0;
+    for (const auto &lesson : lessons)
+    {
+        if (options.maxLessons > 0)
+        {
+            if (planned.size() >= options.maxLessons)
+                break;
+        }
+        else
+        {
+            const int m = qMax(1, lesson.estimatedMinutes);
+            if (!planned.isEmpty() && usedMinutes + m > budgetMinutes)
+                break;
+            usedMinutes += m;
+        }
+        planned.append(lesson);
+    }
+
+    QHash<qint64, QStringList> prerequisites;
+    QHash<qint64, QStringList> successors;
+    buildDependencyMaps(m_db, subjectId, &prerequisites, &successors);
+
+    QList<infra::CurriculumRepository::JobRow> jobs;
+    (void)repo.listJobs(subjectId, QStringLiteral("content"), &jobs);
+
+    ContentGenerationReport report;
+    report.lessonTotal = lessons.size();
+    report.planned = planned.size();
+    report.domainTemplate = domain::toString(tmpl);
+    if (planned.size() < lessons.size())
+        report.notes.append(QStringLiteral("按 %1 天 × %2 分钟预算预生成 %3 / %4 节；其余课时由后台续生成")
+                                .arg(days).arg(minutesPerDay).arg(planned.size()).arg(lessons.size()));
+
+    for (const auto &lesson : planned)
+    {
+        err = generateOne(lesson, subject.name, tmpl, options, jobs, prerequisites, successors,
+                          &report);
+        if (!err.isOk())
+            report.notes.append(QStringLiteral("「%1」生成失败：%2").arg(lesson.title, err.message()));
+    }
+
+    if (reportOut)
+        *reportOut = report;
+    return AppError::ok();
+}
+
+} // namespace application
+} // namespace kf

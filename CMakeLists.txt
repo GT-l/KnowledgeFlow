@@ -85,6 +85,10 @@ add_library(kf_core STATIC
     src/Application/CurriculumService.cpp
     src/Application/CurriculumGenerationJob.h
     src/Application/CurriculumGenerationJob.cpp
+    src/Application/ContentGenerationService.h
+    src/Application/ContentGenerationService.cpp
+    src/Application/ContentGenerationJob.h
+    src/Application/ContentGenerationJob.cpp
     src/Application/ProviderRegistry.h
     src/Application/ProviderRegistry.cpp
     src/Application/SearchFusion.h
@@ -1008,3 +1012,12 @@ add_executable(kf_e12c_curriculum_tests
 )
 target_link_libraries(kf_e12c_curriculum_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 add_test(NAME kf_e12c_curriculum COMMAND kf_e12c_curriculum_tests)
+
+# ---------------------------------------------------------------
+# E12-D：课程内容结构化（16 项教学章节 + 分领域模板 + 预生成/缓存）
+# ---------------------------------------------------------------
+add_executable(kf_e12d_content_generation_tests
+    src/tests/test_e12d_content_generation.cpp
+)
+target_link_libraries(kf_e12d_content_generation_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12d_content_generation COMMAND kf_e12d_content_generation_tests)

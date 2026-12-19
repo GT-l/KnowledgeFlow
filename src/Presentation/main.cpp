@@ -12,6 +12,8 @@
 #include "Application/ImportService.h"
 #include "Application/KnowledgeService.h"
 #include "Application/LearningContentService.h"
+#include "Application/ExerciseService.h"
+#include "Application/LearningLoopService.h"
 #include "Application/LessonProgressService.h"
 #include "Application/LearningPathService.h"
 #include "Application/LearningService.h"
@@ -80,6 +82,8 @@ int main(int argc, char *argv[])
     kf::application::LearningService learning(db);
     kf::application::LearningContentService learningContent(db);
     kf::application::LessonProgressService lessonProgress(db);
+    kf::application::ExerciseService exercise(db);
+    kf::application::LearningLoopService learningLoop(db);
     kf::application::StatsService stats(db);
     kf::application::ReviewService review(db);
     kf::application::MasteryService mastery(db);
@@ -123,6 +127,8 @@ int main(int argc, char *argv[])
     services.learning = &learning;
     services.learningContent = &learningContent;
     services.lessonProgress = &lessonProgress;
+    services.exercise = &exercise;
+    services.learningLoop = &learningLoop;
     services.stats = &stats;
     services.review = &review;
     services.mastery = &mastery;

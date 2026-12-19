@@ -27,9 +27,11 @@ class AnalysisService;
 class BackupService;
 class DependencyService;
 class ExamService;
+class ExerciseService;
 class ImportService;
 class KnowledgeService;
 class LearningContentService;
+class LearningLoopService;
 class LearningPathService;
 class LearningService;
 class LessonProgressService;
@@ -98,6 +100,10 @@ struct AppServices
     application::ReportService *report = nullptr;
     /// E12-F：学习会话（真实计时/笔记/完成进度）。
     application::LessonProgressService *lessonProgress = nullptr;
+    /// E12-G/J：练习与自测（判分/错因/推荐章节）。
+    application::ExerciseService *exercise = nullptr;
+    /// E12-H/J：掌握度、复习与自适应闭环（作答→掌握度→复习→每日总结）。
+    application::LearningLoopService *learningLoop = nullptr;
     /// E11-J：知识发现后台任务/树预览/覆盖度评估使用（空则采集页显示知识发现不可用）。
     infra::Database *database = nullptr;
     application::DiscoverySourceCallbacks discoveryCallbacks;

@@ -1,19 +1,31 @@
 #include "Presentation/pages/StudySessionPage.h"
 
 #include <QCheckBox>
+#include <QDate>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHideEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include "Application/ExerciseService.h"
+#include "Application/LearningLoopService.h"
 #include "Application/LessonProgressService.h"
+#include "Domain/LearningLoop.h"
+#include "Domain/Exercise.h"
 #include "Presentation/Theme.h"
 #include "Presentation/widgets/SectionCard.h"
 
@@ -48,8 +60,11 @@ QString progressStatusLabel(LessonProgressStatus status)
 
 } // namespace
 
-StudySessionPage::StudySessionPage(application::LessonProgressService *progress, QWidget *parent)
-    : QWidget(parent), m_service(progress)
+StudySessionPage::StudySessionPage(application::LessonProgressService *progress,
+                                   application::ExerciseService *exercises,
+                                   application::LearningLoopService *loop,
+                                   QWidget *parent)
+    : QWidget(parent), m_service(progress), m_exercises(exercises), m_loop(loop)
 {
     setObjectName(QStringLiteral("studySessionPage"));
     auto *outer = new QVBoxLayout(this);
@@ -89,6 +104,18 @@ StudySessionPage::StudySessionPage(application::LessonProgressService *progress,
     m_completeButton->setCursor(Qt::PointingHandCursor);
     connect(m_completeButton, &QPushButton::clicked, this, &StudySessionPage::completeLesson);
     header->addWidget(m_completeButton);
+
+    m_practiceButton = new QPushButton(QStringLiteral("练习与自测"), this);
+    m_practiceButton->setObjectName(QStringLiteral("sessionPracticeButton"));
+    m_practiceButton->setCursor(Qt::PointingHandCursor);
+    connect(m_practiceButton, &QPushButton::clicked, this, [this]() {
+        if (m_practiceOpen)
+            closePractice();
+        else
+            openPractice();
+    });
+    m_practiceButton->setVisible(m_exercises != nullptr);
+    header->addWidget(m_practiceButton);
 
     m_exitButton = new QPushButton(QStringLiteral("返回"), this);
     m_exitButton->setObjectName(QStringLiteral("sessionExitButton"));
@@ -168,6 +195,62 @@ StudySessionPage::StudySessionPage(application::LessonProgressService *progress,
     nav->addWidget(m_nextButton);
     nav->addStretch(1);
     right->addLayout(nav);
+
+    // ---- E12-G/J：练习与自测（与章节内容共用右侧区域，点击「练习与自测」切换）----
+    m_practiceCard = new QFrame(this);
+    m_practiceCard->setObjectName(QStringLiteral("sessionPracticeCard"));
+    auto *practiceLay = new QVBoxLayout(m_practiceCard);
+    practiceLay->setContentsMargins(18, 14, 18, 14);
+    practiceLay->setSpacing(8);
+    auto *practiceHeader = new QHBoxLayout();
+    practiceHeader->setSpacing(8);
+    m_practiceMeta = new QLabel(QStringLiteral("练习与自测"), m_practiceCard);
+    m_practiceMeta->setObjectName(QStringLiteral("sessionPracticeMeta"));
+    practiceHeader->addWidget(m_practiceMeta, 1);
+    auto *practiceClose = new QPushButton(QStringLiteral("返回章节"), m_practiceCard);
+    practiceClose->setObjectName(QStringLiteral("sessionPracticeCloseButton"));
+    practiceClose->setCursor(Qt::PointingHandCursor);
+    connect(practiceClose, &QPushButton::clicked, this, &StudySessionPage::closePractice);
+    practiceHeader->addWidget(practiceClose);
+    practiceLay->addLayout(practiceHeader);
+
+    m_practiceStem = new QLabel(m_practiceCard);
+    m_practiceStem->setObjectName(QStringLiteral("sessionPracticeStem"));
+    m_practiceStem->setWordWrap(true);
+    m_practiceStem->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    practiceLay->addWidget(m_practiceStem);
+
+    m_practiceAnswerHost = new QWidget(m_practiceCard);
+    m_practiceAnswerHost->setObjectName(QStringLiteral("sessionPracticeAnswerHost"));
+    m_practiceAnswerLay = new QVBoxLayout(m_practiceAnswerHost);
+    m_practiceAnswerLay->setContentsMargins(0, 0, 0, 0);
+    m_practiceAnswerLay->setSpacing(6);
+    practiceLay->addWidget(m_practiceAnswerHost);
+
+    auto *practiceActions = new QHBoxLayout();
+    practiceActions->setSpacing(8);
+    m_practiceSubmit = new QPushButton(QStringLiteral("提交答案"), m_practiceCard);
+    m_practiceSubmit->setObjectName(QStringLiteral("sessionPracticeSubmitButton"));
+    m_practiceSubmit->setCursor(Qt::PointingHandCursor);
+    connect(m_practiceSubmit, &QPushButton::clicked, this, &StudySessionPage::submitPractice);
+    practiceActions->addWidget(m_practiceSubmit);
+    m_practiceNext = new QPushButton(QStringLiteral("下一题"), m_practiceCard);
+    m_practiceNext->setObjectName(QStringLiteral("sessionPracticeNextButton"));
+    m_practiceNext->setCursor(Qt::PointingHandCursor);
+    connect(m_practiceNext, &QPushButton::clicked, this, &StudySessionPage::nextPractice);
+    practiceActions->addWidget(m_practiceNext);
+    practiceActions->addStretch(1);
+    practiceLay->addLayout(practiceActions);
+
+    m_practiceFeedback = new QLabel(m_practiceCard);
+    m_practiceFeedback->setObjectName(QStringLiteral("sessionPracticeFeedback"));
+    m_practiceFeedback->setWordWrap(true);
+    m_practiceFeedback->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_practiceFeedback->hide();
+    practiceLay->addWidget(m_practiceFeedback);
+    practiceLay->addStretch(1);
+    m_practiceCard->hide();
+    right->addWidget(m_practiceCard, 1);
 
     // ---- 笔记与重点 ----
     auto *noteRow = new QHBoxLayout();
@@ -284,6 +367,26 @@ bool StudySessionPage::loadLesson(qint64 lessonId)
     m_currentSection = -1;
     showSection(startIndex);
     updateTimeLabel();
+
+    // E12-J：切换课时时重置练习面板（不同课时的题目不能串）。
+    m_practiceOpen = false;
+    m_exerciseList.clear();
+    m_exerciseIndex = 0;
+    m_exerciseAnswered = 0;
+    m_exerciseCorrect = 0;
+    m_exerciseSubmitted = false;
+    if (m_practiceCard)
+    {
+        m_practiceCard->hide();
+        m_practiceFeedback->hide();
+    }
+    if (m_sectionScroll)
+        m_sectionScroll->show();
+    if (m_practiceButton)
+    {
+        m_practiceButton->setText(QStringLiteral("练习与自测"));
+        m_practiceButton->setEnabled(m_exercises != nullptr && m_lessonId > 0);
+    }
     return true;
 }
 
@@ -379,7 +482,32 @@ void StudySessionPage::completeLesson()
         return;
     flushSeconds();
     domain::LessonProgressRecord record;
-    const domain::AppError err = m_service->complete(m_lessonId, &record);
+    record.accumulatedSeconds = m_accumulatedSeconds;
+    domain::LoopEvaluation eval;
+    bool usedLoop = false;
+    QString reviewNote;
+    domain::AppError err;
+    if (m_loop)
+    {
+        int enrolled = 0;
+        err = m_loop->finishLesson(m_lessonId, QDate::currentDate(), &enrolled, &eval);
+        usedLoop = err.isOk();
+        if (usedLoop)
+        {
+            domain::LessonProgressRecord refreshed;
+            if (m_service->progressFor(m_lessonId, &refreshed).isOk())
+                record = refreshed;
+            if (enrolled > 0 || !eval.reviewDueDate.isEmpty())
+                reviewNote = QStringLiteral(" 已自动安排下次复习（%1）。")
+                                 .arg(eval.reviewDueDate.isEmpty()
+                                          ? QStringLiteral("次日")
+                                          : eval.reviewDueDate);
+        }
+    }
+    else
+    {
+        err = m_service->complete(m_lessonId, &record);
+    }
     if (!err.isOk())
     {
         setMessage(QStringLiteral("完成课时失败：%1").arg(err.userMessage()), true);
@@ -392,10 +520,24 @@ void StudySessionPage::completeLesson()
     m_completeButton->setEnabled(false);
     m_completeButton->setText(QStringLiteral("已完成"));
     m_pauseButton->setEnabled(false);
-    setMessage(QStringLiteral("已完成本课（累计 %1 分 %2 秒）。完成不等于掌握——接下来用练习和自测验证。")
-                   .arg(record.accumulatedSeconds / 60)
-                   .arg(record.accumulatedSeconds % 60),
-               false);
+    if (usedLoop)
+    {
+        setMessage(QStringLiteral("已完成本课（累计 %1 分 %2 秒 · 掌握度 %3 · %4）。"
+                                  "完成不等于掌握——接下来用练习和自测验证。%5")
+                       .arg(record.accumulatedSeconds / 60)
+                       .arg(record.accumulatedSeconds % 60)
+                       .arg(static_cast<int>(qRound(eval.masteryScore)))
+                       .arg(progressStatusLabel(eval.status))
+                       .arg(reviewNote),
+                   false);
+    }
+    else
+    {
+        setMessage(QStringLiteral("已完成本课（累计 %1 分 %2 秒）。完成不等于掌握——接下来用练习和自测验证。")
+                       .arg(record.accumulatedSeconds / 60)
+                       .arg(record.accumulatedSeconds % 60),
+                   false);
+    }
     updateTimeLabel();
     emit lessonFinished(m_lessonId);
 }
@@ -451,6 +593,375 @@ void StudySessionPage::setMessage(const QString &text, bool error)
     m_messageLabel->setStyleSheet(
         QStringLiteral("color: %1;").arg((error ? Theme::error() : Theme::success()).name()));
     m_messageLabel->show();
+}
+
+void StudySessionPage::openPractice()
+{
+    if (!m_exercises || !m_service || m_lessonId <= 0)
+    {
+        setMessage(QStringLiteral("练习服务不可用或尚未加载课时。"), true);
+        return;
+    }
+    if (!m_practiceOpen)
+    {
+        m_practiceOpen = true;
+        m_sectionScroll->hide();
+        m_prevButton->hide();
+        m_nextButton->hide();
+        m_card->hide();
+        m_practiceCard->show();
+        m_practiceButton->setText(QStringLiteral("返回章节"));
+    }
+
+    if (m_exerciseList.isEmpty())
+    {
+        const domain::AppError listErr =
+            m_exercises->listForLesson(m_lessonId, false, &m_exerciseList);
+        if (!listErr.isOk())
+        {
+            m_practiceMeta->setText(QStringLiteral("练习与自测"));
+            m_practiceStem->setText(QStringLiteral("读取练习题失败：%1").arg(listErr.userMessage()));
+            m_practiceSubmit->hide();
+            m_practiceNext->hide();
+            return;
+        }
+        if (m_exerciseList.isEmpty())
+        {
+            const domain::AppError genErr = m_exercises->generateForLesson(m_lessonId);
+            if (!genErr.isOk())
+            {
+                m_practiceMeta->setText(QStringLiteral("练习与自测"));
+                m_practiceStem->setText(
+                    QStringLiteral("生成练习题失败：%1").arg(genErr.userMessage()));
+                m_practiceSubmit->hide();
+                m_practiceNext->hide();
+                return;
+            }
+            const domain::AppError again =
+                m_exercises->listForLesson(m_lessonId, false, &m_exerciseList);
+            if (!again.isOk())
+            {
+                m_practiceMeta->setText(QStringLiteral("练习与自测"));
+                m_practiceStem->setText(
+                    QStringLiteral("读取练习题失败：%1").arg(again.userMessage()));
+                m_practiceSubmit->hide();
+                m_practiceNext->hide();
+                return;
+            }
+        }
+    }
+    m_exerciseIndex = qBound(0, m_exerciseIndex, qMax(0, m_exerciseList.size() - 1));
+    renderPractice();
+}
+
+void StudySessionPage::closePractice()
+{
+    m_practiceOpen = false;
+    if (m_practiceCard)
+        m_practiceCard->hide();
+    if (m_sectionScroll)
+        m_sectionScroll->show();
+    if (m_prevButton)
+        m_prevButton->show();
+    if (m_nextButton)
+        m_nextButton->show();
+    if (m_practiceButton)
+        m_practiceButton->setText(QStringLiteral("练习与自测"));
+    if (m_card)
+        m_card->show();
+}
+
+void StudySessionPage::setPracticeFeedback(const QString &text, bool error)
+{
+    if (!m_practiceFeedback)
+        return;
+    m_practiceFeedback->setText(text);
+    m_practiceFeedback->setProperty("state", error ? QStringLiteral("error")
+                                                   : QStringLiteral("ok"));
+    m_practiceFeedback->setStyleSheet(
+        QStringLiteral("color: %1;").arg((error ? Theme::error() : Theme::success()).name()));
+    m_practiceFeedback->setVisible(!text.isEmpty());
+    m_practiceFeedback->style()->unpolish(m_practiceFeedback);
+    m_practiceFeedback->style()->polish(m_practiceFeedback);
+}
+
+void StudySessionPage::renderPractice()
+{
+    if (!m_practiceCard || !m_practiceAnswerLay)
+        return;
+    m_exerciseSubmitted = false;
+    m_practiceFeedback->hide();
+    while (QLayoutItem *item = m_practiceAnswerLay->takeAt(0))
+    {
+        if (QWidget *w = item->widget())
+            w->deleteLater();
+        delete item;
+    }
+    m_practiceAnswerHost->setEnabled(true);
+
+    if (m_exerciseList.isEmpty())
+    {
+        m_practiceMeta->setText(QStringLiteral("练习与自测"));
+        m_practiceStem->setText(QStringLiteral("本课时内容不足，暂无练习题（不会用占位题凑数）。"));
+        m_practiceSubmit->hide();
+        m_practiceNext->hide();
+        return;
+    }
+
+    const domain::Exercise &exercise = m_exerciseList.at(m_exerciseIndex);
+    m_practiceMeta->setText(QStringLiteral("%1 · 第 %2 / %3 题 · 已答 %4 题（答对 %5）")
+                                .arg(domain::exerciseTypeLabel(exercise.type))
+                                .arg(m_exerciseIndex + 1)
+                                .arg(m_exerciseList.size())
+                                .arg(m_exerciseAnswered)
+                                .arg(m_exerciseCorrect));
+    m_practiceStem->setText(exercise.stem);
+    m_practiceSubmit->show();
+    m_practiceSubmit->setEnabled(true);
+    m_practiceNext->show();
+    m_practiceNext->setEnabled(false);
+    m_practiceNext->setText(m_exerciseIndex + 1 < m_exerciseList.size()
+                                ? QStringLiteral("下一题")
+                                : QStringLiteral("已是最后一题"));
+
+    switch (exercise.type)
+    {
+    case domain::ExerciseType::Single:
+    {
+        for (int i = 0; i < exercise.options.size(); ++i)
+        {
+            auto *radio = new QRadioButton(
+                QStringLiteral("%1. %2").arg(QChar(QLatin1Char('A' + i))).arg(exercise.options.at(i)),
+                m_practiceAnswerHost);
+            radio->setObjectName(QStringLiteral("sessionPracticeOption%1").arg(i));
+            radio->setProperty("optionIndex", i);
+            m_practiceAnswerLay->addWidget(radio);
+        }
+        break;
+    }
+    case domain::ExerciseType::Multiple:
+    {
+        for (int i = 0; i < exercise.options.size(); ++i)
+        {
+            auto *check = new QCheckBox(
+                QStringLiteral("%1. %2").arg(QChar(QLatin1Char('A' + i))).arg(exercise.options.at(i)),
+                m_practiceAnswerHost);
+            check->setObjectName(QStringLiteral("sessionPracticeCheck%1").arg(i));
+            check->setProperty("optionIndex", i);
+            m_practiceAnswerLay->addWidget(check);
+        }
+        break;
+    }
+    case domain::ExerciseType::Judge:
+    {
+        auto *trueRadio = new QRadioButton(QStringLiteral("正确"), m_practiceAnswerHost);
+        trueRadio->setObjectName(QStringLiteral("sessionPracticeOption0"));
+        trueRadio->setProperty("answerValue", true);
+        m_practiceAnswerLay->addWidget(trueRadio);
+        auto *falseRadio = new QRadioButton(QStringLiteral("错误"), m_practiceAnswerHost);
+        falseRadio->setObjectName(QStringLiteral("sessionPracticeOption1"));
+        falseRadio->setProperty("answerValue", false);
+        m_practiceAnswerLay->addWidget(falseRadio);
+        break;
+    }
+    case domain::ExerciseType::Blank:
+    {
+        auto *edit = new QLineEdit(m_practiceAnswerHost);
+        edit->setObjectName(QStringLiteral("sessionPracticeText"));
+        edit->setPlaceholderText(QStringLiteral("输入答案"));
+        m_practiceAnswerLay->addWidget(edit);
+        break;
+    }
+    case domain::ExerciseType::ShortAnswer:
+    case domain::ExerciseType::Coding:
+    {
+        auto *edit = new QPlainTextEdit(m_practiceAnswerHost);
+        edit->setObjectName(QStringLiteral("sessionPracticeText"));
+        edit->setPlaceholderText(exercise.type == domain::ExerciseType::Coding
+                                     ? QStringLiteral("写出代码（按示例结构判定，不编译执行）")
+                                     : QStringLiteral("用要点作答（关键词覆盖判分）"));
+        edit->setFixedHeight(exercise.type == domain::ExerciseType::Coding ? 110 : 72);
+        m_practiceAnswerLay->addWidget(edit);
+        break;
+    }
+    }
+}
+
+QString StudySessionPage::buildPracticeResponseJson(bool *ok)
+{
+    if (ok)
+        *ok = false;
+    if (m_exerciseIndex < 0 || m_exerciseIndex >= m_exerciseList.size())
+        return QString();
+    const domain::Exercise &exercise = m_exerciseList.at(m_exerciseIndex);
+    QJsonObject obj;
+    switch (exercise.type)
+    {
+    case domain::ExerciseType::Single:
+    case domain::ExerciseType::Judge:
+    {
+        QRadioButton *checked = nullptr;
+        for (QRadioButton *radio : m_practiceAnswerHost->findChildren<QRadioButton *>())
+        {
+            if (radio->isChecked())
+            {
+                checked = radio;
+                break;
+            }
+        }
+        if (!checked)
+        {
+            setPracticeFeedback(exercise.type == domain::ExerciseType::Judge
+                                    ? QStringLiteral("请先选择「正确」或「错误」。")
+                                    : QStringLiteral("请先选择一个选项。"),
+                                true);
+            return QString();
+        }
+        if (exercise.type == domain::ExerciseType::Judge)
+            obj.insert(QStringLiteral("value"), checked->property("answerValue").toBool());
+        else
+            obj.insert(QStringLiteral("options"),
+                       QJsonArray{checked->property("optionIndex").toInt()});
+        break;
+    }
+    case domain::ExerciseType::Multiple:
+    {
+        QJsonArray arr;
+        const QList<QCheckBox *> checks = m_practiceAnswerHost->findChildren<QCheckBox *>();
+        for (int i = 0; i < checks.size(); ++i)
+        {
+            if (checks.at(i)->isChecked())
+                arr.append(checks.at(i)->property("optionIndex").toInt());
+        }
+        if (arr.isEmpty())
+        {
+            setPracticeFeedback(QStringLiteral("多选题请至少选择一项。"), true);
+            return QString();
+        }
+        obj.insert(QStringLiteral("options"), arr);
+        break;
+    }
+    case domain::ExerciseType::Blank:
+    case domain::ExerciseType::ShortAnswer:
+    {
+        QString text;
+        if (auto *edit = m_practiceAnswerHost->findChild<QLineEdit *>(
+                QStringLiteral("sessionPracticeText")))
+            text = edit->text();
+        else if (auto *edit = m_practiceAnswerHost->findChild<QPlainTextEdit *>(
+                     QStringLiteral("sessionPracticeText")))
+            text = edit->toPlainText();
+        if (text.trimmed().isEmpty())
+        {
+            setPracticeFeedback(QStringLiteral("请先填写答案。"), true);
+            return QString();
+        }
+        obj.insert(QStringLiteral("text"), text.trimmed());
+        break;
+    }
+    case domain::ExerciseType::Coding:
+    {
+        auto *edit = m_practiceAnswerHost->findChild<QPlainTextEdit *>(
+            QStringLiteral("sessionPracticeText"));
+        const QString code = edit ? edit->toPlainText() : QString();
+        if (code.trimmed().isEmpty())
+        {
+            setPracticeFeedback(QStringLiteral("请先写出代码。"), true);
+            return QString();
+        }
+        obj.insert(QStringLiteral("code"), code);
+        break;
+    }
+    }
+    if (ok)
+        *ok = true;
+    return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+}
+
+void StudySessionPage::submitPractice()
+{
+    if (!m_exercises || m_exerciseIndex < 0 || m_exerciseIndex >= m_exerciseList.size())
+        return;
+    if (m_exerciseSubmitted)
+        return;
+    bool ok = false;
+    const QString responseJson = buildPracticeResponseJson(&ok);
+    if (!ok)
+        return;
+
+    const domain::Exercise &exercise = m_exerciseList.at(m_exerciseIndex);
+    domain::ExerciseResult result;
+    domain::LoopEvaluation eval;
+    domain::AppError err;
+    bool usedLoop = false;
+    if (m_loop)
+    {
+        err = m_loop->recordAttempt(m_lessonId, exercise.id, responseJson,
+                                    QDate::currentDate(), &result, &eval);
+        usedLoop = err.isOk();
+    }
+    else
+    {
+        err = m_exercises->submitAnswer(exercise.id, responseJson, &result);
+    }
+    if (!err.isOk())
+    {
+        setPracticeFeedback(QStringLiteral("提交失败：%1").arg(err.userMessage()), true);
+        return;
+    }
+
+    m_exerciseSubmitted = true;
+    ++m_exerciseAnswered;
+    if (result.correct)
+        ++m_exerciseCorrect;
+
+    QString msg;
+    if (result.correct)
+        msg = QStringLiteral("✓ 回答正确（%1 分）").arg(result.score);
+    else if (result.partial)
+        msg = QStringLiteral("部分正确（%1 分）").arg(result.score);
+    else
+        msg = QStringLiteral("回答错误（%1 分）").arg(result.score);
+    if (!result.wrongReason.isEmpty())
+        msg += QStringLiteral(" · 错因：%1").arg(result.wrongReason);
+    if (!result.feedback.isEmpty())
+        msg += QStringLiteral("\n%1").arg(result.feedback);
+    if (!result.correctAnswerText.isEmpty())
+        msg += QStringLiteral("\n参考答案：%1").arg(result.correctAnswerText);
+    if (!result.explanation.isEmpty())
+        msg += QStringLiteral("\n解析：%1").arg(result.explanation);
+    if (!result.recommendedSections.isEmpty())
+        msg += QStringLiteral("\n建议重学：%1").arg(result.recommendedSections.join(QStringLiteral("、")));
+    if (usedLoop)
+    {
+        msg += QStringLiteral("\n课时状态：%1 · 掌握度 %2 · %3")
+                   .arg(progressStatusLabel(eval.status))
+                   .arg(static_cast<int>(qRound(eval.masteryScore)))
+                   .arg(eval.reason);
+        if (!m_paused && !m_completed && !m_session.title.isEmpty())
+            m_metaLabel->setText(QStringLiteral("课程内容 · 预计 %1 分钟 · %2")
+                                     .arg(m_session.estimatedMinutes)
+                                     .arg(progressStatusLabel(eval.status)));
+    }
+    setPracticeFeedback(msg, !result.correct && !result.partial);
+
+    m_practiceAnswerHost->setEnabled(false);
+    m_practiceSubmit->setEnabled(false);
+    m_practiceNext->setEnabled(m_exerciseIndex + 1 < m_exerciseList.size());
+    m_practiceMeta->setText(QStringLiteral("%1 · 第 %2 / %3 题 · 已答 %4 题（答对 %5）")
+                                .arg(domain::exerciseTypeLabel(exercise.type))
+                                .arg(m_exerciseIndex + 1)
+                                .arg(m_exerciseList.size())
+                                .arg(m_exerciseAnswered)
+                                .arg(m_exerciseCorrect));
+}
+
+void StudySessionPage::nextPractice()
+{
+    if (m_exerciseIndex + 1 >= m_exerciseList.size())
+        return;
+    ++m_exerciseIndex;
+    renderPractice();
 }
 
 } // namespace presentation

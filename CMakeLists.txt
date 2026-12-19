@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.0.13 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -1082,3 +1082,12 @@ add_executable(kf_e12i_main_ia_tests
 )
 target_link_libraries(kf_e12i_main_ia_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 add_test(NAME kf_e12i_main_ia COMMAND kf_e12i_main_ia_tests)
+
+# ---------------------------------------------------------------
+# E12-J：全流程真实验收（端到端学习闭环 / 错题闭环 / 30 天模拟 / 紧凑窗口与降级）
+# ---------------------------------------------------------------
+add_executable(kf_e12j_acceptance_tests
+    src/tests/test_e12j_acceptance.cpp
+)
+target_link_libraries(kf_e12j_acceptance_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+add_test(NAME kf_e12j_acceptance COMMAND kf_e12j_acceptance_tests)

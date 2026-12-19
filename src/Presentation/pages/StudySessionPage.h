@@ -1,22 +1,28 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QList>
 #include <QWidget>
 
+#include "Domain/Exercise.h"
 #include "Domain/LessonProgress.h"
 
 class QCheckBox;
+class QFrame;
 class QLabel;
 class QListWidget;
 class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
+class QVBoxLayout;
 
 namespace kf
 {
 namespace application
 {
+class ExerciseService;
+class LearningLoopService;
 class LessonProgressService;
 }
 
@@ -42,6 +48,8 @@ class StudySessionPage : public QWidget
 
 public:
     explicit StudySessionPage(application::LessonProgressService *progress,
+                              application::ExerciseService *exercises = nullptr,
+                              application::LearningLoopService *loop = nullptr,
                               QWidget *parent = nullptr);
 
     /// 加载一个课时进入学习会话；无法加载时显示明确错误并返回 false。
@@ -59,6 +67,15 @@ public:
     void resumeLearning();
     void completeLesson();
     void showSection(int index);
+
+    /// E12-G/J：练习与自测面板（打开即自动取题/按需生成；提交后判分并写入闭环）。
+    void openPractice();
+    void submitPractice();
+    void nextPractice();
+    void closePractice();
+    bool isPracticeOpen() const { return m_practiceOpen; }
+    int exerciseCount() const { return m_exerciseList.size(); }
+    int exerciseIndex() const { return m_exerciseIndex; }
 
 public slots:
     /// 把当前活跃计时区间写入进度（暂停/完成/隐藏时自动调用）。
@@ -78,9 +95,14 @@ private:
     void updateTimeLabel();
     void updateProgressUi();
     void setMessage(const QString &text, bool error);
+    void renderPractice();
+    void setPracticeFeedback(const QString &text, bool error);
+    QString buildPracticeResponseJson(bool *ok);
     void saveNote();
 
     application::LessonProgressService *m_service = nullptr;
+    application::ExerciseService *m_exercises = nullptr;
+    application::LearningLoopService *m_loop = nullptr;
     domain::LessonSessionView m_session;
 
     qint64 m_lessonId = 0;
@@ -111,6 +133,23 @@ private:
     QCheckBox *m_noteKey = nullptr;
     QPushButton *m_noteSave = nullptr;
     QListWidget *m_noteList = nullptr;
+
+    // E12-G/J：练习与自测面板
+    QPushButton *m_practiceButton = nullptr;
+    QFrame *m_practiceCard = nullptr;
+    QLabel *m_practiceMeta = nullptr;
+    QLabel *m_practiceStem = nullptr;
+    QLabel *m_practiceFeedback = nullptr;
+    QWidget *m_practiceAnswerHost = nullptr;
+    QVBoxLayout *m_practiceAnswerLay = nullptr;
+    QPushButton *m_practiceSubmit = nullptr;
+    QPushButton *m_practiceNext = nullptr;
+    QList<domain::Exercise> m_exerciseList;
+    int m_exerciseIndex = 0;
+    int m_exerciseAnswered = 0;
+    int m_exerciseCorrect = 0;
+    bool m_exerciseSubmitted = false;
+    bool m_practiceOpen = false;
 };
 
 } // namespace presentation

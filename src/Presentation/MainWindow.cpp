@@ -181,6 +181,8 @@ void MainWindow::buildPages()
         live.pacing = nullptr;
         live.backup = nullptr;
         live.lessonProgress = nullptr;
+        live.exercise = nullptr;
+        live.learningLoop = nullptr;
         live.import = nullptr;
         live.acquisition = nullptr;
         live.learningPath = nullptr;
@@ -292,7 +294,8 @@ void MainWindow::buildPages()
     m_statsPage = new StatsPage(live.subjects, live.analysis, m_stack);
     m_reportPage = new ReportPage(live.report, live.subjects, m_stack);
     m_settingsPage = new SettingsPage(live.backup, live.databasePath, m_stack);
-    m_studySessionPage = new StudySessionPage(live.lessonProgress, m_stack);
+    m_studySessionPage = new StudySessionPage(live.lessonProgress, live.exercise,
+                                              live.learningLoop, m_stack);
     connect(m_studySessionPage, &StudySessionPage::requestExit, this, [this]() {
         navigateTo(PageToday);
     });

@@ -274,7 +274,7 @@ void TestDiscoveryUnderstanding::genericTemplatesAndEightDomainPacksAreLoaded()
     DomainProfileStore store(missingUserPath(dir));
     QVERIFY(store.loadError().isOk());
     QVERIFY(store.warnings().isEmpty());
-    QCOMPARE(store.version(), QStringLiteral("1"));
+    QCOMPARE(store.version(), QStringLiteral("3"));
     QVERIFY(!store.userOverrideLoaded());
 
     QCOMPARE(store.genericDimensions().size(), 12);
@@ -314,7 +314,7 @@ void TestDiscoveryUnderstanding::genericTemplatesAndEightDomainPacksAreLoaded()
         QVERIFY2(hasEn, qPrintable(key));
     }
 
-    QCOMPARE(store.profiles().size(), 8);
+    QCOMPARE(store.profiles().size(), 14);
     const QStringList expectedIds{QStringLiteral("cpp"),          QStringLiteral("python"),
                                   QStringLiteral("data-structures"), QStringLiteral("operating-system"),
                                   QStringLiteral("machine-learning"), QStringLiteral("qt"),
@@ -1007,7 +1007,7 @@ void TestDiscoveryUnderstanding::domainProfileStoreUserFileOverridesAndExtends()
     QVERIFY(store.userOverrideLoaded());
     QCOMPARE(store.version(), QStringLiteral("user-1"));
     QCOMPARE(store.genericDimensions().size(), 13); // 12 内置 + 1 用户新增
-    QCOMPARE(store.profiles().size(), 9);           // 8 内置（qt 被覆盖）+ 1 新增（无效包被跳过）
+    QCOMPARE(store.profiles().size(), 15);           // 14 内置（qt 被覆盖）+ 1 新增（无效包被跳过）
     bool warnedInvalid = false;
     for (const QString &warning : store.warnings())
         warnedInvalid = warnedInvalid || warning.contains(QStringLiteral("缺少 id/name"));
@@ -1055,7 +1055,7 @@ void TestDiscoveryUnderstanding::domainProfileStoreUserFileOverridesAndExtends()
     DomainProfileStore broken(path);
     QVERIFY(broken.loadError().isOk());
     QVERIFY(!broken.userOverrideLoaded());
-    QCOMPARE(broken.profiles().size(), 8);
+    QCOMPARE(broken.profiles().size(), 14);
     QVERIFY(!broken.warnings().isEmpty());
     bool parseWarned = false;
     for (const QString &warning : broken.warnings())
@@ -1082,7 +1082,7 @@ void TestDiscoveryUnderstanding::domainProfileStoreUserFileOverridesAndExtends()
     AppPaths::setOverrideRoot(defaultDir.path());
     DomainProfileStore defaultStore;
     QVERIFY(defaultStore.userOverrideLoaded());
-    QCOMPARE(defaultStore.profiles().size(), 9);
+    QCOMPARE(defaultStore.profiles().size(), 15);
     QCOMPARE(defaultStore.userProfilesPath(),
              defaultDir.path() + QStringLiteral("/data/discovery/domain_profiles.json"));
 }

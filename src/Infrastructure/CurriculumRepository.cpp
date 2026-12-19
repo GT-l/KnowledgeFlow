@@ -1,5 +1,7 @@
 #include "Infrastructure/CurriculumRepository.h"
 
+#include <QFile>
+#include <QPair>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSqlError>
@@ -40,6 +42,44 @@ QStringList stringListFromJson(const QString &json)
         if (v.isString())
             out.append(v.toString());
     return out;
+}
+
+/// 真实判定主题是否命中内置领域包；域外主题（如 signal-processing）必须返回 false。
+/// 数据源与 DomainProfileStore 的内置源一致。注意 kf_core 为静态库，qrc 资源是否链入
+/// 取决于引用符号，因此按 qrc → 仓库相对路径 顺序尝试，保证评估工具链稳定可读。
+bool topicHitsPack(const QString &topic)
+{
+    const QString normalized = topic.trimmed();
+    if (normalized.isEmpty())
+        return false;
+    QFile file;
+    const QStringList candidates{
+        QStringLiteral(":/discovery/domain_profiles.json"),
+        QStringLiteral("../resources/discovery/domain_profiles.json"),
+        QStringLiteral("resources/discovery/domain_profiles.json")
+    };
+    for (const QString &path : candidates)
+    {
+        file.setFileName(path);
+        if (file.open(QIODevice::ReadOnly))
+            break;
+    }
+    if (!file.isOpen())
+        return false;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    if (!doc.isObject())
+        return false;
+    for (const QJsonValue &v : doc.object().value(QStringLiteral("profiles")).toArray())
+    {
+        const QJsonObject profile = v.toObject();
+        if (profile.value(QStringLiteral("id")).toString() == normalized
+            || profile.value(QStringLiteral("name")).toString() == normalized)
+            return true;
+        for (const QJsonValue &alias : profile.value(QStringLiteral("aliases")).toArray())
+            if (alias.isString() && alias.toString() == normalized)
+                return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -379,6 +419,32 @@ AppError CurriculumRepository::exportForEvaluation(qint64 subjectId, const QStri
 
     QJsonArray nodes;
     QSqlDatabase db = m_db.acquireForCurrentThread();
+
+    // 先导出模块（分类）节点：基准树的一级分类节点需要可匹配对象，否则 R/C/H 被系统性压低。
+    // 模块 id 用稳定的 "module-<dbId>"，供课时 parent_id 指回，形成可严格校验的父子结构。
+    QList<QPair<qint64, QString>> modules;
+    {
+        QSqlQuery mq(db);
+        mq.prepare(QStringLiteral(
+            "SELECT id, title FROM curriculum_modules WHERE subject_id=? ORDER BY order_index, id"));
+        mq.addBindValue(subjectId);
+        if (mq.exec())
+            while (mq.next())
+                modules.append(qMakePair(mq.value(0).toLongLong(), mq.value(1).toString()));
+    }
+    for (const auto &mod : modules)
+    {
+        QJsonObject node;
+        node.insert(QStringLiteral("id"), QStringLiteral("module-%1").arg(mod.first));
+        node.insert(QStringLiteral("name"), mod.second);
+        node.insert(QStringLiteral("aliases"), QJsonArray());
+        node.insert(QStringLiteral("category"), mod.second);
+        node.insert(QStringLiteral("parent_id"), QJsonValue::Null);
+        node.insert(QStringLiteral("level"), 1);
+        node.insert(QStringLiteral("origin"), QStringLiteral("pack_seed"));
+        nodes.append(node);
+    }
+
     for (const LessonRow &lesson : lessons)
     {
         QSqlQuery q(db);
@@ -407,14 +473,18 @@ AppError CurriculumRepository::exportForEvaluation(qint64 subjectId, const QStri
         }
         QJsonArray aliases;
         for (const QString &name : knowledgeNames)
-            aliases.append(name);
+            if (name != lesson.title)
+                aliases.append(name);
         QJsonObject node;
         node.insert(QStringLiteral("id"), QStringLiteral("lesson-%1").arg(lesson.id));
         node.insert(QStringLiteral("name"), lesson.title);
         node.insert(QStringLiteral("aliases"), aliases);
         node.insert(QStringLiteral("category"), category);
-        node.insert(QStringLiteral("parent_id"), category.isEmpty() ? QJsonValue::Null
-                                                                    : QJsonValue(category));
+        // parent_id 指向真实模块节点 id，评分器可据此严格校验父子关系（根因 B）。
+        node.insert(QStringLiteral("parent_id"), lesson.moduleId > 0
+                                                    ? QJsonValue(QStringLiteral("module-%1").arg(lesson.moduleId))
+                                                    : QJsonValue::Null);
+        node.insert(QStringLiteral("level"), 2);
         node.insert(QStringLiteral("origin"), lesson.contentOrigin.isEmpty()
                                                   ? QStringLiteral("system_summary")
                                                   : lesson.contentOrigin);
@@ -424,7 +494,7 @@ AppError CurriculumRepository::exportForEvaluation(qint64 subjectId, const QStri
     }
     out->insert(QStringLiteral("topic"), topic);
     out->insert(QStringLiteral("nodes"), nodes);
-    out->insert(QStringLiteral("pack_hit"), false);
+    out->insert(QStringLiteral("pack_hit"), topicHitsPack(topic));
     out->insert(QStringLiteral("legacy_fallback"), 0);
     return AppError::ok();
 }

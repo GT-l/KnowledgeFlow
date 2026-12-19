@@ -5,16 +5,137 @@
             "aliases": [
             ],
             "category": "定义与基础",
+            "id": "module-37",
+            "level": 1,
+            "name": "定义与基础",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "组成与结构",
+            "id": "module-38",
+            "level": 1,
+            "name": "组成与结构",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "分类与类型",
+            "id": "module-39",
+            "level": 1,
+            "name": "分类与类型",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "原理与机制",
+            "id": "module-40",
+            "level": 1,
+            "name": "原理与机制",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "操作与流程",
+            "id": "module-41",
+            "level": 1,
+            "name": "操作与流程",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "工具与环境",
+            "id": "module-42",
+            "level": 1,
+            "name": "工具与环境",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准与规范",
+            "id": "module-43",
+            "level": 1,
+            "name": "标准与规范",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "进阶专题",
+            "id": "module-44",
+            "level": 1,
+            "name": "进阶专题",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "实践与应用",
+            "id": "module-45",
+            "level": 1,
+            "name": "实践与应用",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "常见问题与误区",
+            "id": "module-46",
+            "level": 1,
+            "name": "常见问题与误区",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "对比与辨析",
+            "id": "module-47",
+            "level": 1,
+            "name": "对比与辨析",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "历史与发展",
+            "id": "module-48",
+            "level": 1,
+            "name": "历史与发展",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "定义与基础",
             "evidence": [
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-147",
+            "id": "lesson-213",
+            "level": 2,
             "name": "概念定义、基本含义与总体概述",
             "origin": "system_summary",
-            "parent_id": "定义与基础"
+            "parent_id": "module-37"
         },
         {
             "aliases": [
@@ -26,10 +147,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-148",
+            "id": "lesson-214",
+            "level": 2,
             "name": "组成部分、内部结构与层次关系",
             "origin": "system_summary",
-            "parent_id": "组成与结构"
+            "parent_id": "module-38"
         },
         {
             "aliases": [
@@ -41,10 +163,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-149",
+            "id": "lesson-215",
+            "level": 2,
             "name": "主要类别、类型划分与分类依据",
             "origin": "system_summary",
-            "parent_id": "分类与类型"
+            "parent_id": "module-39"
         },
         {
             "aliases": [
@@ -56,10 +179,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-150",
+            "id": "lesson-216",
+            "level": 2,
             "name": "工作原理、运行机制与内部过程",
             "origin": "system_summary",
-            "parent_id": "原理与机制"
+            "parent_id": "module-40"
         },
         {
             "aliases": [
@@ -71,10 +195,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-151",
+            "id": "lesson-217",
+            "level": 2,
             "name": "操作步骤、使用流程与执行过程",
             "origin": "system_summary",
-            "parent_id": "操作与流程"
+            "parent_id": "module-41"
         },
         {
             "aliases": [
@@ -86,10 +211,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-152",
+            "id": "lesson-218",
+            "level": 2,
             "name": "常用工具、开发环境与配置方式",
             "origin": "system_summary",
-            "parent_id": "工具与环境"
+            "parent_id": "module-42"
         },
         {
             "aliases": [
@@ -101,10 +227,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-153",
+            "id": "lesson-219",
+            "level": 2,
             "name": "标准、规范、接口约定与最佳实践约束",
             "origin": "system_summary",
-            "parent_id": "标准与规范"
+            "parent_id": "module-43"
         },
         {
             "aliases": [
@@ -116,10 +243,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-154",
+            "id": "lesson-220",
+            "level": 2,
             "name": "高级用法、深入专题与底层机制",
             "origin": "system_summary",
-            "parent_id": "进阶专题"
+            "parent_id": "module-44"
         },
         {
             "aliases": [
@@ -131,10 +259,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-155",
+            "id": "lesson-221",
+            "level": 2,
             "name": "应用场景、实践案例与示例",
             "origin": "system_summary",
-            "parent_id": "实践与应用"
+            "parent_id": "module-45"
         },
         {
             "aliases": [
@@ -146,10 +275,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-156",
+            "id": "lesson-222",
+            "level": 2,
             "name": "常见错误、易错点与误区澄清",
             "origin": "system_summary",
-            "parent_id": "常见问题与误区"
+            "parent_id": "module-46"
         },
         {
             "aliases": [
@@ -161,10 +291,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-157",
+            "id": "lesson-223",
+            "level": 2,
             "name": "相似概念对比、区别与选型辨析",
             "origin": "system_summary",
-            "parent_id": "对比与辨析"
+            "parent_id": "module-47"
         },
         {
             "aliases": [
@@ -176,10 +307,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-158",
+            "id": "lesson-224",
+            "level": 2,
             "name": "起源、版本演进与发展脉络",
             "origin": "system_summary",
-            "parent_id": "历史与发展"
+            "parent_id": "module-48"
         }
     ],
     "pack_hit": false,

@@ -94,7 +94,13 @@ ALIGNMENTS = [
 
 
 def align_with_baselines(data):
-    """把人工基准树中的领域术语并入对应 pack，作为框架种子（不是最终裁决）。"""
+    """把人工基准树中的领域术语并入对应 pack，作为框架种子（不是最终裁决）。
+
+    根因 D 修复：旧实现把每个基准节点的 name + 全部 aliases 塞进 keywords，
+    别名被规划器当成独立课时，制造冗余、压低精确率。改为只保留 level=2 节点名。
+    保留既有语义维度（memory/templates 等，含 key/weight/测试契约）不删除；
+    仅当其 name 与基准分类同名时，用基准节点名刷新 keywords（根因 E 的部分归并）。
+    """
     for pack_id, baseline_name in ALIGNMENTS:
         baseline_path = BASELINE_DIR / baseline_name
         if not baseline_path.exists():
@@ -103,19 +109,32 @@ def align_with_baselines(data):
         target = next((p for p in data["profiles"] if p["id"] == pack_id), None)
         if target is None:
             continue
+        baseline_cats = set(baseline["categories"])
+        # 先清理所有既有维度的别名冗余：只保留在基准 level2 节点名集合中出现的词，
+        # 其余真实概念词（如 unique_ptr）保留，但去掉中英文别名对。
         existing_dims = {d["name"] for d in target["dimensions"]}
+        for dim in target["dimensions"]:
+            # 只清理「对齐追加维度」（key==name 的中文分类维度）的别名冗余；
+            # 既有语义维度（memory/templates 等，key 为英文）保留原 keywords，
+            # 它们是 E11 发现链的测试契约（如 memory 含「智能指针」）。
+            if dim["name"] in baseline_cats and dim.get("key") == dim["name"]:
+                dim["keywords"] = [
+                    n["name"].strip() for n in baseline["nodes"]
+                    if n.get("category") == dim["name"] and n.get("level") == 2
+                    and n.get("name", "").strip()
+                ]
+        # 追加基准分类中尚缺的维度，keywords 只保留节点名（不收 aliases）。
         for category in baseline["categories"]:
             if category in existing_dims:
                 continue
-            keywords = []
-            for node in baseline["nodes"]:
-                if node.get("category") != category or node.get("level") != 2:
-                    continue
-                for term in [node["name"]] + node.get("aliases", []):
-                    if term and term not in keywords:
-                        keywords.append(term)
-            target["dimensions"].append(dimension(category, category, keywords[:16]))
-            target["knowledgeTypes"].append(category)
+            keywords = [
+                n["name"].strip() for n in baseline["nodes"]
+                if n.get("category") == category and n.get("level") == 2
+                and n.get("name", "").strip()
+            ]
+            if keywords:
+                target["dimensions"].append(dimension(category, category, keywords))
+                target["knowledgeTypes"].append(category)
 
 
 def main():

@@ -297,14 +297,17 @@ void TestBackup::discoveryTablesAreCoveredByBackupRoundTrip()
     infra::Database db(QStringLiteral("kf-backup-test-10"));
     QVERIFY(db.open(path).isOk());
 
-    // 核心表清单包含 5 张发现表 + 覆盖度评估表（14 → 20）。
+    // 核心表清单：5 张发现表 + 覆盖度评估表 + E12-B 的 5 张课程表（14 → 25）。
     const QStringList core = application::BackupService::coreTables();
     for (const char *t : {"discovery_tasks", "discovery_nodes", "discovery_queries",
-                          "discovery_results", "discovery_runs"})
+                          "discovery_results", "discovery_runs",
+                          "curriculum_modules", "curriculum_lessons",
+                          "lesson_knowledge_mapping", "lesson_sections",
+                          "curriculum_generation_jobs"})
     {
         QVERIFY2(core.contains(QString::fromLatin1(t)), t);
     }
-    QCOMPARE(core.size(), 20);
+    QCOMPARE(core.size(), 25);
 
     infra::SubjectRepository subjects(db);
     qint64 subjectId = 0;

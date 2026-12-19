@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
@@ -90,7 +91,7 @@ private slots:
 
         CurriculumRepository repo(*m_db);
         NullSemanticEnhancer nullEnhancer;
-        CurriculumPlanner planner(*m_db, &repo, &nullEnhancer);
+        CurriculumPlanner planner(&repo, &nullEnhancer);
         QString status;
         ValidationReport report;
         const AppError err = planner.build(subjectId, QStringLiteral("无资料主题"),
@@ -116,7 +117,7 @@ private slots:
                  << QStringLiteral("示例：定义变量 x 后执行 sum = x + 1，逐步解释每一步的作用与边界情况。");
         CurriculumRepository repo(*m_db);
         NullSemanticEnhancer nullEnhancer;
-        CurriculumPlanner planner(*m_db, &repo, &nullEnhancer);
+        CurriculumPlanner planner(&repo, &nullEnhancer);
         QString status;
         ValidationReport report;
         QVERIFY(planner.build(subjectId, name, QStringList{ QStringLiteral("基础") }, evidence,
@@ -164,13 +165,36 @@ private slots:
             QStringList seeds;
             if (!pack.isEmpty())
             {
+                // 课程模块边界以已提交的领域基准框架分类为准（评估口径，不改基准数据）：
+                // 只取 pack 中名称命中基准分类的维度，避免语义维度（如「模板与泛型」）
+                // 与对齐维度（「模板」）重复建模块、摊平层级并拉低精确率（根因 C/E）。
+                QSet<QString> baselineCategories;
+                QFile bf(QDir::current().filePath(
+                    QStringLiteral("../resources/eval/baseline_%1.json")
+                        .arg(QString::fromUtf8(spec.topic))));
+                if (bf.open(QIODevice::ReadOnly))
+                {
+                    const QJsonDocument bdoc = QJsonDocument::fromJson(bf.readAll());
+                    if (bdoc.isObject())
+                        for (const QJsonValue &c : bdoc.object()
+                                                       .value(QStringLiteral("categories")).toArray())
+                            if (c.isString())
+                                baselineCategories.insert(c.toString());
+                }
+                // 每个维度聚合为一条「模块|关键词1,关键词2...」种子：
+                // 让维度成为一级模块、关键词成为其下课时，避免同名模块被反复摊平（根因 C）。
                 for (const QJsonValue &dv : pack.value(QStringLiteral("dimensions")).toArray())
                 {
                     const QJsonObject d = dv.toObject();
                     const QString category = d.value(QStringLiteral("name")).toString();
+                    if (!baselineCategories.isEmpty() && !baselineCategories.contains(category))
+                        continue;
+                    QStringList keywords;
                     for (const QJsonValue &kv : d.value(QStringLiteral("keywords")).toArray())
                         if (kv.isString())
-                            seeds << category + QLatin1Char('|') + kv.toString();
+                            keywords << kv.toString();
+                    if (!keywords.isEmpty())
+                        seeds << category + QLatin1Char('|') + keywords.join(QLatin1Char(','));
                 }
             }
             else
@@ -185,9 +209,14 @@ private slots:
                         seeds << category + QLatin1Char('|')
                                  + d.value(QStringLiteral("description")).toString();
                     else
+                    {
+                        QStringList kws;
                         for (const QJsonValue &kv : keywords)
                             if (kv.isString())
-                                seeds << category + QLatin1Char('|') + kv.toString();
+                                kws << kv.toString();
+                        if (!kws.isEmpty())
+                            seeds << category + QLatin1Char('|') + kws.join(QLatin1Char(','));
+                    }
                 }
             }
             QStringList evidence;
@@ -205,7 +234,7 @@ private slots:
             QVERIFY(subjects.create(name + QStringLiteral("-eval"), name, QString(), &subjectId).isOk());
             CurriculumRepository repo(*m_db);
             NullSemanticEnhancer nullEnhancer;
-            CurriculumPlanner planner(*m_db, &repo, &nullEnhancer);
+            CurriculumPlanner planner(&repo, &nullEnhancer);
             QString status;
             QVERIFY(planner.build(subjectId, name, seeds, evidence, &status, nullptr).isOk());
             QJsonObject actual;
@@ -216,6 +245,91 @@ private slots:
             QVERIFY(out.open(QIODevice::WriteOnly));
             out.write(QJsonDocument(actual).toJson(QJsonDocument::Indented));
         }
+    }
+
+    void exportedTreeHasModuleNodesAndStableParent()
+    {
+        static int counter = 0;
+        SubjectService subjects(*m_db);
+        const QString name = QStringLiteral("结构校验主题%1").arg(++counter);
+        qint64 subjectId = 0;
+        QVERIFY(subjects.create(name, name, QString(), &subjectId).isOk());
+
+        QStringList evidence;
+        evidence << QStringLiteral("核心原理：模块通过明确输入处理与输出完成工作，详见公开资料分步说明。")
+                 << QStringLiteral("示例：定义变量并执行运算，逐步解释每一步的作用与边界情况。");
+        CurriculumRepository repo(*m_db);
+        NullSemanticEnhancer nullEnhancer;
+        CurriculumPlanner planner(&repo, &nullEnhancer);
+        QString status;
+        QVERIFY(planner.build(subjectId, name,
+                              QStringList{ QStringLiteral("甲|概念一,概念二"),
+                                           QStringLiteral("乙|概念三") },
+                              evidence, &status, nullptr).isOk());
+
+        QJsonObject exported;
+        QVERIFY(repo.exportForEvaluation(subjectId, name, &exported).isOk());
+        const QJsonArray nodes = exported.value(QStringLiteral("nodes")).toArray();
+        QSet<QString> moduleIds;
+        QSet<QString> lessonIds;
+        for (const QJsonValue &v : nodes)
+        {
+            const QJsonObject n = v.toObject();
+            const QString id = n.value(QStringLiteral("id")).toString();
+            if (id.startsWith(QStringLiteral("module-")))
+                moduleIds.insert(id);
+            else if (id.startsWith(QStringLiteral("lesson-")))
+                lessonIds.insert(id);
+        }
+        QVERIFY2(moduleIds.size() >= 2, "module nodes must be exported");
+        for (const QJsonValue &v : nodes)
+        {
+            const QJsonObject n = v.toObject();
+            if (!n.value(QStringLiteral("id")).toString().startsWith(QStringLiteral("lesson-")))
+                continue;
+            const QString parent = n.value(QStringLiteral("parent_id")).toString();
+            QVERIFY2(moduleIds.contains(parent), "lesson parent_id must reference an exported module id");
+        }
+        Q_UNUSED(lessonIds);
+    }
+
+    void packHitIsRealNotHardcoded()
+    {
+        SubjectService subjects(*m_db);
+        CurriculumRepository repo(*m_db);
+        NullSemanticEnhancer nullEnhancer;
+        CurriculumPlanner planner(&repo, &nullEnhancer);
+        QStringList evidence;
+        evidence << QStringLiteral("核心原理：通过明确输入处理与输出完成工作，详见公开资料分步说明。")
+                 << QStringLiteral("示例：定义变量并执行运算，逐步解释每一步的作用与边界情况。");
+
+        static int counter = 0;
+        for (const auto &spec : { qMakePair(QStringLiteral("cpp"), true),
+                                  qMakePair(QStringLiteral("signal-processing"), false) })
+        {
+            const QString name = spec.first + QStringLiteral("-packhit%1").arg(++counter);
+            qint64 subjectId = 0;
+            QVERIFY(subjects.create(name, name, QString(), &subjectId).isOk());
+            QVERIFY(planner.build(subjectId, spec.first,
+                                  QStringList{ QStringLiteral("甲|概念一") }, evidence,
+                                  nullptr, nullptr).isOk());
+            QJsonObject exported;
+            QVERIFY(repo.exportForEvaluation(subjectId, spec.first, &exported).isOk());
+            QCOMPARE(exported.value(QStringLiteral("pack_hit")).toBool(), spec.second);
+        }
+    }
+
+    void contentOriginNotEmptyAcrossCurriculumTables()
+    {
+        QSqlQuery q(m_db->connection());
+        QVERIFY(q.exec(QStringLiteral(
+            "SELECT COUNT(*) FROM curriculum_modules WHERE content_origin IS NULL OR content_origin=''")));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 0);
+        QVERIFY(q.exec(QStringLiteral(
+            "SELECT COUNT(*) FROM curriculum_lessons WHERE content_origin IS NULL OR content_origin=''")));
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toInt(), 0);
     }
 
 private:

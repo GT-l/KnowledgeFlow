@@ -46,7 +46,7 @@ void CurriculumGenerationJob::start(qint64 subjectId, const QString &topic,
         } guard;
         Outcome outcome;
         infra::CurriculumRepository repository(*db);
-        CurriculumPlanner planner(*db, &repository, enhancer.get());
+        CurriculumPlanner planner(&repository, enhancer.get());
         outcome.error = planner.build(subjectId, topic, seedTexts, evidenceTexts,
                                       &outcome.status, &outcome.report);
         return outcome;

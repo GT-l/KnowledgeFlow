@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 22);
+    QCOMPARE(db.schemaVersion(), 23);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -424,6 +424,19 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
                  QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN algorithm"),
                  QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN origin_type"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN content_origin"),
+                 // 把库进一步降级到 v22 之前：移除 v23 新增的表与列，
+                 // 否则 open() 触发 v23 迁移时会因列已存在而失败（E12-B 遗漏的收尾）。
+                 QStringLiteral("DROP TABLE lesson_sections"),
+                 QStringLiteral("DROP TABLE lesson_knowledge_mapping"),
+                 QStringLiteral("DROP TABLE curriculum_lessons"),
+                 QStringLiteral("DROP TABLE curriculum_modules"),
+                 QStringLiteral("DROP TABLE curriculum_generation_jobs"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN curriculum_version"),
+                 QStringLiteral("ALTER TABLE daily_tasks DROP COLUMN lesson_id"),
+                 QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN normalized_query"),
+                 QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN plan_reason"),
+                 QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN source_type"),
+                 QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN is_planned"),
                  QStringLiteral("DROP TABLE coverage_assessments"),
                  QStringLiteral("PRAGMA user_version = 1")})
         {
@@ -434,7 +447,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 22);
+    QCOMPARE(upgraded.schemaVersion(), 23);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -594,6 +607,19 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN reviewed_at"),
                  QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN origin_type"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN content_origin"),
+                 // 把库进一步降级到 v22 之前：移除 v23 新增的表与列，
+                 // 否则 open() 触发 v23 迁移时会因列已存在而失败（E12-B 遗漏的收尾）。
+                 QStringLiteral("DROP TABLE lesson_sections"),
+                 QStringLiteral("DROP TABLE lesson_knowledge_mapping"),
+                 QStringLiteral("DROP TABLE curriculum_lessons"),
+                 QStringLiteral("DROP TABLE curriculum_modules"),
+                 QStringLiteral("DROP TABLE curriculum_generation_jobs"),
+                 QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN curriculum_version"),
+                 QStringLiteral("ALTER TABLE daily_tasks DROP COLUMN lesson_id"),
+                 QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN normalized_query"),
+                 QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN plan_reason"),
+                 QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN source_type"),
+                 QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN is_planned"),
                  QStringLiteral("DROP TABLE coverage_assessments"),
                  QStringLiteral("PRAGMA user_version = 4")})
         {
@@ -604,7 +630,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 22);
+    QCOMPARE(upgraded.schemaVersion(), 23);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留

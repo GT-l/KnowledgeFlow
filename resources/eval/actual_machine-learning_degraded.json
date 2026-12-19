@@ -5,16 +5,117 @@
             "aliases": [
             ],
             "category": "监督学习",
+            "id": "module-27",
+            "level": 1,
+            "name": "监督学习",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "无监督学习",
+            "id": "module-28",
+            "level": 1,
+            "name": "无监督学习",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型评估",
+            "id": "module-29",
+            "level": 1,
+            "name": "模型评估",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "特征工程",
+            "id": "module-30",
+            "level": 1,
+            "name": "特征工程",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "深度学习基础",
+            "id": "module-31",
+            "level": 1,
+            "name": "深度学习基础",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "数学基础",
+            "id": "module-32",
+            "level": 1,
+            "name": "数学基础",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "统计学",
+            "id": "module-33",
+            "level": 1,
+            "name": "统计学",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型训练",
+            "id": "module-34",
+            "level": 1,
+            "name": "模型训练",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "经典算法",
+            "id": "module-35",
+            "level": 1,
+            "name": "经典算法",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型优化与实践项目",
+            "id": "module-36",
+            "level": 1,
+            "name": "模型优化与实践项目",
+            "origin": "pack_seed",
+            "parent_id": null
+        },
+        {
+            "aliases": [
+            ],
+            "category": "监督学习",
             "evidence": [
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-99",
+            "id": "lesson-149",
+            "level": 2,
             "name": "线性回归",
             "origin": "system_summary",
-            "parent_id": "监督学习"
+            "parent_id": "module-27"
         },
         {
             "aliases": [
@@ -26,10 +127,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-100",
+            "id": "lesson-150",
+            "level": 2,
             "name": "逻辑回归",
             "origin": "system_summary",
-            "parent_id": "监督学习"
+            "parent_id": "module-27"
         },
         {
             "aliases": [
@@ -41,10 +143,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-101",
+            "id": "lesson-151",
+            "level": 2,
             "name": "决策树",
             "origin": "system_summary",
-            "parent_id": "监督学习"
+            "parent_id": "module-27"
         },
         {
             "aliases": [
@@ -56,10 +159,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-102",
+            "id": "lesson-152",
+            "level": 2,
             "name": "支持向量机",
             "origin": "system_summary",
-            "parent_id": "监督学习"
+            "parent_id": "module-27"
         },
         {
             "aliases": [
@@ -71,10 +175,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-103",
+            "id": "lesson-153",
+            "level": 2,
             "name": "随机森林",
             "origin": "system_summary",
-            "parent_id": "监督学习"
+            "parent_id": "module-27"
         },
         {
             "aliases": [
@@ -86,10 +191,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-104",
+            "id": "lesson-154",
+            "level": 2,
             "name": "K 近邻",
             "origin": "system_summary",
-            "parent_id": "监督学习"
+            "parent_id": "module-27"
         },
         {
             "aliases": [
@@ -101,10 +207,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-105",
+            "id": "lesson-155",
+            "level": 2,
             "name": "朴素贝叶斯",
             "origin": "system_summary",
-            "parent_id": "监督学习"
+            "parent_id": "module-27"
         },
         {
             "aliases": [
@@ -116,10 +223,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-106",
+            "id": "lesson-156",
+            "level": 2,
             "name": "聚类",
             "origin": "system_summary",
-            "parent_id": "无监督学习"
+            "parent_id": "module-28"
         },
         {
             "aliases": [
@@ -131,10 +239,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-107",
+            "id": "lesson-157",
+            "level": 2,
             "name": "K 均值",
             "origin": "system_summary",
-            "parent_id": "无监督学习"
+            "parent_id": "module-28"
         },
         {
             "aliases": [
@@ -146,10 +255,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-108",
+            "id": "lesson-158",
+            "level": 2,
             "name": "主成分分析",
             "origin": "system_summary",
-            "parent_id": "无监督学习"
+            "parent_id": "module-28"
         },
         {
             "aliases": [
@@ -161,10 +271,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-109",
+            "id": "lesson-159",
+            "level": 2,
             "name": "降维",
             "origin": "system_summary",
-            "parent_id": "无监督学习"
+            "parent_id": "module-28"
         },
         {
             "aliases": [
@@ -176,10 +287,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-110",
+            "id": "lesson-160",
+            "level": 2,
             "name": "关联规则",
             "origin": "system_summary",
-            "parent_id": "无监督学习"
+            "parent_id": "module-28"
         },
         {
             "aliases": [
@@ -191,115 +303,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-111",
+            "id": "lesson-161",
+            "level": 2,
             "name": "DBSCAN",
             "origin": "system_summary",
-            "parent_id": "无监督学习"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "优化方法",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-112",
-            "name": "梯度下降",
-            "origin": "system_summary",
-            "parent_id": "优化方法"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "优化方法",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-113",
-            "name": "随机梯度下降",
-            "origin": "system_summary",
-            "parent_id": "优化方法"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "优化方法",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-114",
-            "name": "动量法",
-            "origin": "system_summary",
-            "parent_id": "优化方法"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "优化方法",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-115",
-            "name": "Adam",
-            "origin": "system_summary",
-            "parent_id": "优化方法"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "优化方法",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-116",
-            "name": "损失函数",
-            "origin": "system_summary",
-            "parent_id": "优化方法"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "优化方法",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-117",
-            "name": "L1 正则化",
-            "origin": "system_summary",
-            "parent_id": "优化方法"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "优化方法",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-118",
-            "name": "L2 正则化",
-            "origin": "system_summary",
-            "parent_id": "优化方法"
+            "parent_id": "module-28"
         },
         {
             "aliases": [
@@ -311,10 +319,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-119",
+            "id": "lesson-162",
+            "level": 2,
             "name": "交叉验证",
             "origin": "system_summary",
-            "parent_id": "模型评估"
+            "parent_id": "module-29"
         },
         {
             "aliases": [
@@ -326,10 +335,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-120",
+            "id": "lesson-163",
+            "level": 2,
             "name": "准确率",
             "origin": "system_summary",
-            "parent_id": "模型评估"
+            "parent_id": "module-29"
         },
         {
             "aliases": [
@@ -341,10 +351,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-121",
+            "id": "lesson-164",
+            "level": 2,
             "name": "精确率",
             "origin": "system_summary",
-            "parent_id": "模型评估"
+            "parent_id": "module-29"
         },
         {
             "aliases": [
@@ -356,10 +367,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-122",
+            "id": "lesson-165",
+            "level": 2,
             "name": "召回率",
             "origin": "system_summary",
-            "parent_id": "模型评估"
+            "parent_id": "module-29"
         },
         {
             "aliases": [
@@ -371,10 +383,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-123",
+            "id": "lesson-166",
+            "level": 2,
             "name": "F1 分数",
             "origin": "system_summary",
-            "parent_id": "模型评估"
+            "parent_id": "module-29"
         },
         {
             "aliases": [
@@ -386,10 +399,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-124",
+            "id": "lesson-167",
+            "level": 2,
             "name": "过拟合",
             "origin": "system_summary",
-            "parent_id": "模型评估"
+            "parent_id": "module-29"
         },
         {
             "aliases": [
@@ -401,10 +415,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-125",
+            "id": "lesson-168",
+            "level": 2,
             "name": "欠拟合",
             "origin": "system_summary",
-            "parent_id": "模型评估"
+            "parent_id": "module-29"
         },
         {
             "aliases": [
@@ -416,10 +431,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-126",
+            "id": "lesson-169",
+            "level": 2,
             "name": "ROC 曲线",
             "origin": "system_summary",
-            "parent_id": "模型评估"
+            "parent_id": "module-29"
         },
         {
             "aliases": [
@@ -431,10 +447,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-127",
+            "id": "lesson-170",
+            "level": 2,
             "name": "特征选择",
             "origin": "system_summary",
-            "parent_id": "特征工程"
+            "parent_id": "module-30"
         },
         {
             "aliases": [
@@ -446,10 +463,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-128",
+            "id": "lesson-171",
+            "level": 2,
             "name": "特征缩放",
             "origin": "system_summary",
-            "parent_id": "特征工程"
+            "parent_id": "module-30"
         },
         {
             "aliases": [
@@ -461,10 +479,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-129",
+            "id": "lesson-172",
+            "level": 2,
             "name": "独热编码",
             "origin": "system_summary",
-            "parent_id": "特征工程"
+            "parent_id": "module-30"
         },
         {
             "aliases": [
@@ -476,10 +495,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-130",
+            "id": "lesson-173",
+            "level": 2,
             "name": "归一化",
             "origin": "system_summary",
-            "parent_id": "特征工程"
+            "parent_id": "module-30"
         },
         {
             "aliases": [
@@ -491,10 +511,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-131",
+            "id": "lesson-174",
+            "level": 2,
             "name": "特征提取",
             "origin": "system_summary",
-            "parent_id": "特征工程"
+            "parent_id": "module-30"
         },
         {
             "aliases": [
@@ -506,10 +527,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-132",
+            "id": "lesson-175",
+            "level": 2,
             "name": "神经网络",
             "origin": "system_summary",
-            "parent_id": "深度学习基础"
+            "parent_id": "module-31"
         },
         {
             "aliases": [
@@ -521,10 +543,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-133",
+            "id": "lesson-176",
+            "level": 2,
             "name": "反向传播",
             "origin": "system_summary",
-            "parent_id": "深度学习基础"
+            "parent_id": "module-31"
         },
         {
             "aliases": [
@@ -536,10 +559,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-134",
+            "id": "lesson-177",
+            "level": 2,
             "name": "卷积神经网络",
             "origin": "system_summary",
-            "parent_id": "深度学习基础"
+            "parent_id": "module-31"
         },
         {
             "aliases": [
@@ -551,10 +575,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-135",
+            "id": "lesson-178",
+            "level": 2,
             "name": "激活函数",
             "origin": "system_summary",
-            "parent_id": "深度学习基础"
+            "parent_id": "module-31"
         },
         {
             "aliases": [
@@ -566,85 +591,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-136",
+            "id": "lesson-179",
+            "level": 2,
             "name": "批量归一化",
             "origin": "system_summary",
-            "parent_id": "深度学习基础"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "工程实践",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-137",
-            "name": "scikit-learn",
-            "origin": "system_summary",
-            "parent_id": "工程实践"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "工程实践",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-138",
-            "name": "数据集",
-            "origin": "system_summary",
-            "parent_id": "工程实践"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "工程实践",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-139",
-            "name": "模型部署",
-            "origin": "system_summary",
-            "parent_id": "工程实践"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "工程实践",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-140",
-            "name": "超参数调优",
-            "origin": "system_summary",
-            "parent_id": "工程实践"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "工程实践",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-141",
-            "name": "实验管理",
-            "origin": "system_summary",
-            "parent_id": "工程实践"
+            "parent_id": "module-31"
         },
         {
             "aliases": [
@@ -656,10 +607,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-142",
+            "id": "lesson-180",
+            "level": 2,
             "name": "线性代数",
             "origin": "system_summary",
-            "parent_id": "数学基础"
+            "parent_id": "module-32"
         },
         {
             "aliases": [
@@ -671,25 +623,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-143",
-            "name": "linear algebra",
-            "origin": "system_summary",
-            "parent_id": "数学基础"
-        },
-        {
-            "aliases": [
-            ],
-            "category": "数学基础",
-            "evidence": [
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]",
-                "[\"rule-evidence\"]"
-            ],
-            "id": "lesson-144",
+            "id": "lesson-181",
+            "level": 2,
             "name": "向量与矩阵",
             "origin": "system_summary",
-            "parent_id": "数学基础"
+            "parent_id": "module-32"
         },
         {
             "aliases": [
@@ -701,10 +639,11 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-145",
-            "name": "向量",
+            "id": "lesson-182",
+            "level": 2,
+            "name": "特征值与特征向量",
             "origin": "system_summary",
-            "parent_id": "数学基础"
+            "parent_id": "module-32"
         },
         {
             "aliases": [
@@ -716,12 +655,477 @@
                 "[\"rule-evidence\"]",
                 "[\"rule-evidence\"]"
             ],
-            "id": "lesson-146",
-            "name": "矩阵",
+            "id": "lesson-183",
+            "level": 2,
+            "name": "微积分基础",
             "origin": "system_summary",
-            "parent_id": "数学基础"
+            "parent_id": "module-32"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "数学基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-184",
+            "level": 2,
+            "name": "梯度与偏导数",
+            "origin": "system_summary",
+            "parent_id": "module-32"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "数学基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-185",
+            "level": 2,
+            "name": "概率论",
+            "origin": "system_summary",
+            "parent_id": "module-32"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "数学基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-186",
+            "level": 2,
+            "name": "信息论",
+            "origin": "system_summary",
+            "parent_id": "module-32"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "统计学",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-187",
+            "level": 2,
+            "name": "描述统计",
+            "origin": "system_summary",
+            "parent_id": "module-33"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "统计学",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-188",
+            "level": 2,
+            "name": "概率分布",
+            "origin": "system_summary",
+            "parent_id": "module-33"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "统计学",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-189",
+            "level": 2,
+            "name": "抽样",
+            "origin": "system_summary",
+            "parent_id": "module-33"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "统计学",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-190",
+            "level": 2,
+            "name": "参数估计",
+            "origin": "system_summary",
+            "parent_id": "module-33"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "统计学",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-191",
+            "level": 2,
+            "name": "假设检验",
+            "origin": "system_summary",
+            "parent_id": "module-33"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "统计学",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-192",
+            "level": 2,
+            "name": "置信区间",
+            "origin": "system_summary",
+            "parent_id": "module-33"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "统计学",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-193",
+            "level": 2,
+            "name": "贝叶斯统计",
+            "origin": "system_summary",
+            "parent_id": "module-33"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型训练",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-194",
+            "level": 2,
+            "name": "数据集划分",
+            "origin": "system_summary",
+            "parent_id": "module-34"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型训练",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-195",
+            "level": 2,
+            "name": "梯度下降",
+            "origin": "system_summary",
+            "parent_id": "module-34"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型训练",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-196",
+            "level": 2,
+            "name": "反向传播",
+            "origin": "system_summary",
+            "parent_id": "module-34"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型训练",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-197",
+            "level": 2,
+            "name": "学习率",
+            "origin": "system_summary",
+            "parent_id": "module-34"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型训练",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-198",
+            "level": 2,
+            "name": "批量与epoch",
+            "origin": "system_summary",
+            "parent_id": "module-34"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型训练",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-199",
+            "level": 2,
+            "name": "早停",
+            "origin": "system_summary",
+            "parent_id": "module-34"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型训练",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-200",
+            "level": 2,
+            "name": "参数初始化",
+            "origin": "system_summary",
+            "parent_id": "module-34"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "经典算法",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-201",
+            "level": 2,
+            "name": "线性回归",
+            "origin": "system_summary",
+            "parent_id": "module-35"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "经典算法",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-202",
+            "level": 2,
+            "name": "逻辑回归",
+            "origin": "system_summary",
+            "parent_id": "module-35"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "经典算法",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-203",
+            "level": 2,
+            "name": "决策树",
+            "origin": "system_summary",
+            "parent_id": "module-35"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "经典算法",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-204",
+            "level": 2,
+            "name": "随机森林",
+            "origin": "system_summary",
+            "parent_id": "module-35"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "经典算法",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-205",
+            "level": 2,
+            "name": "支持向量机",
+            "origin": "system_summary",
+            "parent_id": "module-35"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "经典算法",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-206",
+            "level": 2,
+            "name": "朴素贝叶斯",
+            "origin": "system_summary",
+            "parent_id": "module-35"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "经典算法",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-207",
+            "level": 2,
+            "name": "梯度提升",
+            "origin": "system_summary",
+            "parent_id": "module-35"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型优化与实践项目",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-208",
+            "level": 2,
+            "name": "超参数调优",
+            "origin": "system_summary",
+            "parent_id": "module-36"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型优化与实践项目",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-209",
+            "level": 2,
+            "name": "模型压缩",
+            "origin": "system_summary",
+            "parent_id": "module-36"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型优化与实践项目",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-210",
+            "level": 2,
+            "name": "项目流程",
+            "origin": "system_summary",
+            "parent_id": "module-36"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型优化与实践项目",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-211",
+            "level": 2,
+            "name": "探索性数据分析",
+            "origin": "system_summary",
+            "parent_id": "module-36"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模型优化与实践项目",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-212",
+            "level": 2,
+            "name": "部署与推理",
+            "origin": "system_summary",
+            "parent_id": "module-36"
         }
     ],
-    "pack_hit": false,
+    "pack_hit": true,
     "topic": "machine-learning"
 }

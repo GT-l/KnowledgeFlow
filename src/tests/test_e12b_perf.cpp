@@ -39,7 +39,7 @@ private slots:
             seeds << QStringLiteral("模块%1").arg(i);
         CurriculumRepository repo(*m_db);
         NullSemanticEnhancer nullEnhancer;
-        CurriculumPlanner planner(*m_db, &repo, &nullEnhancer);
+        CurriculumPlanner planner(&repo, &nullEnhancer);
         QString status;
         QVERIFY(planner.build(m_subjectId, QStringLiteral("性能主题"), seeds, evidence,
                               &status, nullptr).isOk());

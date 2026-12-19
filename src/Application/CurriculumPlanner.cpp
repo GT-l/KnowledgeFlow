@@ -90,10 +90,9 @@ QList<domain::SectionDraft> sectionsFromLesson(const domain::ResourceKnowledgePo
 
 } // namespace
 
-CurriculumPlanner::CurriculumPlanner(infra::Database &db,
-                                     infra::CurriculumRepository *repository,
+CurriculumPlanner::CurriculumPlanner(infra::CurriculumRepository *repository,
                                      domain::ISemanticEnhancer *enhancer)
-    : m_db(db), m_repository(repository), m_enhancer(enhancer)
+    : m_repository(repository), m_enhancer(enhancer)
 {
 }
 
@@ -129,8 +128,9 @@ AppError CurriculumPlanner::build(qint64 subjectId, const QString &topic,
             moduleTitles.clear();
         usedTokens += stageTokens;
     }
+    // 不再硬截断到 48：种子已按维度聚合，模块数由真实种子决定（根因 C）。
     if (moduleTitles.isEmpty())
-        moduleTitles = seedTexts.mid(0, 48);
+        moduleTitles = seedTexts;
     if (moduleTitles.isEmpty())
         moduleTitles = QStringList{ QStringLiteral("基础知识"), QStringLiteral("核心方法"),
                                     QStringLiteral("实践应用") };

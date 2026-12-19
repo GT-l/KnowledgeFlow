@@ -148,8 +148,8 @@ void TestDiscoveryRepo::v20SchemaCreatesDiscoveryTablesAndConstraints()
 {
     Database db;
     QVERIFY2(db.open(dbPath()).isOk(), "open v20 database");
-    QCOMPARE(db.schemaVersion(), 22);
-    QCOMPARE(Database::latestSchemaVersion(), 22);
+    QCOMPARE(db.schemaVersion(), 23);
+    QCOMPARE(Database::latestSchemaVersion(), 23);
 
     QSqlQuery q(db.connection());
     static const char *const tables[] = {
@@ -230,7 +230,7 @@ void TestDiscoveryRepo::v19DatabaseUpgradesToV20KeepingExistingData()
     {
         Database db;
         QVERIFY(db.open(path).isOk());
-        QCOMPARE(db.schemaVersion(), 22);
+        QCOMPARE(db.schemaVersion(), 23);
 
         const qint64 subjectId = newSubject(db, QStringLiteral("旧库主题"));
         QVERIFY(subjectId > 0);
@@ -270,6 +270,14 @@ void TestDiscoveryRepo::v19DatabaseUpgradesToV20KeepingExistingData()
             QStringLiteral("DROP TABLE coverage_assessments"),
             QStringLiteral("ALTER TABLE knowledge_sources DROP COLUMN origin_type"),
             QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN content_origin"),
+            // 移除 v23 新增对象，避免 open() 触发 v23 迁移时重复列/表（E12-B 收尾）。
+            QStringLiteral("DROP TABLE lesson_sections"),
+            QStringLiteral("DROP TABLE lesson_knowledge_mapping"),
+            QStringLiteral("DROP TABLE curriculum_lessons"),
+            QStringLiteral("DROP TABLE curriculum_modules"),
+            QStringLiteral("DROP TABLE curriculum_generation_jobs"),
+            QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN curriculum_version"),
+            QStringLiteral("ALTER TABLE daily_tasks DROP COLUMN lesson_id"),
             QStringLiteral("PRAGMA user_version = 19")}));
         QCOMPARE(rawScalar(path, QStringLiteral("PRAGMA user_version")), 19);
     }
@@ -277,8 +285,8 @@ void TestDiscoveryRepo::v19DatabaseUpgradesToV20KeepingExistingData()
     Database upgraded;
     const AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 22);
-    QCOMPARE(rawScalar(path, QStringLiteral("PRAGMA user_version")), 22);
+    QCOMPARE(upgraded.schemaVersion(), 23);
+    QCOMPARE(rawScalar(path, QStringLiteral("PRAGMA user_version")), 23);
 
     // 旧数据逐表保留。
     QSqlQuery q(upgraded.connection());

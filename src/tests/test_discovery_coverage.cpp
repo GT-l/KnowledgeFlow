@@ -199,8 +199,8 @@ void TestDiscoveryCoverage::archiveSubject(qint64 subjectId)
 
 void TestDiscoveryCoverage::schemaV22CreatesCoverageTableAndRepositoryRoundTrip()
 {
-    QCOMPARE(m_db->schemaVersion(), 22);
-    QCOMPARE(Database::latestSchemaVersion(), 22);
+    QCOMPARE(m_db->schemaVersion(), 23);
+    QCOMPARE(Database::latestSchemaVersion(), 23);
 
     QSqlQuery q(m_db->connection());
     QVERIFY(q.exec(QStringLiteral(

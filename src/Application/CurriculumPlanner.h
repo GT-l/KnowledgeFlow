@@ -22,7 +22,7 @@ namespace application
 class CurriculumPlanner
 {
 public:
-    CurriculumPlanner(infra::Database &db, infra::CurriculumRepository *repository,
+    CurriculumPlanner(infra::CurriculumRepository *repository,
                       domain::ISemanticEnhancer *enhancer = nullptr);
 
     domain::AppError build(qint64 subjectId, const QString &topic,
@@ -32,7 +32,6 @@ public:
     static QString algorithmVersion();
 
 private:
-    infra::Database &m_db;
     infra::CurriculumRepository *m_repository;
     domain::ISemanticEnhancer *m_enhancer;
 };

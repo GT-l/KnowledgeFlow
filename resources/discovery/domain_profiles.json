@@ -730,21 +730,12 @@
           ],
           "keywords": [
             "程序结构与main函数",
-            "程序结构",
-            "main函数",
-            "program structure",
             "变量与常量",
-            "变量",
-            "常量",
-            "variable",
-            "constant",
             "基本数据类型",
-            "数据类型",
-            "内置类型",
-            "data type",
             "运算符与表达式",
-            "运算符",
-            "表达式"
+            "流程控制",
+            "函数与参数传递",
+            "作用域与生命周期"
           ]
         },
         {
@@ -773,21 +764,12 @@
           ],
           "keywords": [
             "指针基础",
-            "指针",
-            "pointer",
             "指针运算",
-            "pointer arithmetic",
             "空指针与悬垂指针",
-            "空指针",
-            "悬垂指针",
-            "nullptr",
-            "dangling",
             "引用基础",
-            "引用",
-            "reference",
             "左值与右值引用",
-            "左值",
-            "右值"
+            "const与指针",
+            "函数参数中的指针与引用"
           ]
         },
         {
@@ -816,21 +798,12 @@
           ],
           "keywords": [
             "RAII概念",
-            "RAII",
-            "资源获取即初始化",
             "资源获取与释放",
-            "资源获取",
-            "资源释放",
-            "resource acquisition",
             "析构与异常安全",
-            "异常安全",
-            "exception safety",
-            "析构",
             "作用域守卫",
-            "scope guard",
-            "守卫",
             "所有权语义",
-            "所有权"
+            "移动语义与RAII",
+            "拷贝控制规则"
           ]
         },
         {
@@ -859,21 +832,12 @@
           ],
           "keywords": [
             "unique_ptr",
-            "独占指针",
             "shared_ptr",
-            "共享指针",
             "weak_ptr",
-            "弱引用",
             "make_unique与make_shared",
-            "make_unique",
-            "make_shared",
             "引用计数",
-            "reference counting",
             "循环引用",
-            "cyclic reference",
-            "自定义删除器",
-            "删除器",
-            "deleter"
+            "自定义删除器"
           ]
         },
         {
@@ -902,21 +866,12 @@
           ],
           "keywords": [
             "函数模板",
-            "function template",
             "类模板",
-            "class template",
             "模板参数",
-            "template parameter",
             "模板特化",
-            "特化",
-            "specialization",
             "可变参数模板",
-            "可变参数",
-            "variadic template",
             "SFINAE",
-            "替换失败",
-            "Concepts",
-            "概念"
+            "Concepts"
           ]
         },
         {
@@ -945,21 +900,12 @@
           ],
           "keywords": [
             "容器概览",
-            "容器",
-            "container",
-            "STL",
             "vector与list",
-            "vector",
-            "list",
-            "顺序容器",
             "map与set",
-            "map",
-            "set",
-            "关联容器",
             "unordered_map",
-            "哈希表",
-            "hash",
-            "迭代器"
+            "迭代器",
+            "常用算法",
+            "string与string_view"
           ]
         },
         {
@@ -988,21 +934,12 @@
           ],
           "keywords": [
             "C++11概览",
-            "C++11",
-            "modern C++",
             "C++14特性",
-            "C++14",
             "C++17特性",
-            "C++17",
             "C++20特性",
-            "C++20",
             "Lambda表达式",
-            "lambda",
-            "匿名函数",
             "移动语义与完美转发",
-            "移动语义",
-            "完美转发",
-            "move"
+            "自动类型推导"
           ]
         },
         {
@@ -1031,21 +968,12 @@
           ],
           "keywords": [
             "线程",
-            "thread",
             "互斥锁",
-            "mutex",
-            "lock",
-            "锁",
             "条件变量",
-            "condition variable",
             "原子操作",
-            "atomic",
-            "原子",
             "future与promise",
-            "future",
-            "promise",
-            "异步结果",
-            "内存模型"
+            "内存模型",
+            "线程安全"
           ]
         },
         {
@@ -1074,21 +1002,12 @@
           ],
           "keywords": [
             "调试技术",
-            "调试",
-            "debug",
-            "gdb",
             "单元测试",
-            "unit test",
-            "gtest",
             "性能分析",
-            "profiling",
-            "perf",
             "代码规范",
-            "style guide",
             "设计模式",
-            "design pattern",
             "项目结构",
-            "目录组织"
+            "版本控制"
           ]
         }
       ]
@@ -1474,21 +1393,10 @@
           ],
           "keywords": [
             "缩进与代码块",
-            "缩进",
-            "代码块",
-            "indentation",
             "变量与赋值",
-            "变量",
-            "赋值",
-            "variable",
             "运算符",
-            "operator",
             "流程控制",
-            "条件",
-            "循环",
-            "control flow",
-            "输入输出",
-            "input"
+            "输入输出"
           ]
         },
         {
@@ -1517,18 +1425,10 @@
           ],
           "keywords": [
             "数值类型",
-            "int",
-            "float",
-            "数值",
             "字符串",
-            "str",
-            "string",
             "列表",
-            "list",
             "元组",
-            "tuple",
-            "字典",
-            "dict"
+            "字典"
           ]
         },
         {
@@ -1557,21 +1457,10 @@
           ],
           "keywords": [
             "函数定义与调用",
-            "函数",
-            "def",
-            "function",
             "参数与默认值",
-            "默认参数",
-            "参数",
-            "default argument",
             "可变参数",
-            "args",
-            "kwargs",
             "返回值",
-            "return",
-            "作用域与闭包",
-            "作用域",
-            "闭包"
+            "作用域与闭包"
           ]
         },
         {
@@ -1600,20 +1489,10 @@
           ],
           "keywords": [
             "模块导入",
-            "import",
-            "模块",
-            "module",
             "包结构",
-            "包",
-            "package",
             "__init__文件",
-            "init",
-            "包初始化",
             "相对导入",
-            "relative import",
-            "标准模块组织",
-            "模块组织",
-            "stdlib"
+            "标准模块组织"
           ]
         },
         {
@@ -1642,19 +1521,10 @@
           ],
           "keywords": [
             "try except finally",
-            "异常捕获",
-            "try",
-            "except",
             "异常类型",
-            "exception type",
             "自定义异常",
-            "custom exception",
             "with上下文管理",
-            "with",
-            "上下文管理",
-            "context manager",
-            "异常链",
-            "exception chaining"
+            "异常链"
           ]
         },
         {
@@ -1683,18 +1553,10 @@
           ],
           "keywords": [
             "可迭代协议",
-            "可迭代",
-            "iterable",
             "迭代器",
-            "iterator",
             "生成器函数",
-            "生成器",
-            "generator",
-            "yield",
             "yield from",
-            "委托生成",
-            "生成器表达式",
-            "generator expression"
+            "生成器表达式"
           ]
         },
         {
@@ -1723,17 +1585,10 @@
           ],
           "keywords": [
             "装饰器原理",
-            "装饰器",
-            "decorator",
             "函数装饰器",
-            "function decorator",
             "带参装饰器",
-            "decorator with arguments",
             "类装饰器",
-            "class decorator",
-            "functools.wraps",
-            "wraps",
-            "元信息"
+            "functools.wraps"
           ]
         },
         {
@@ -1762,20 +1617,10 @@
           ],
           "keywords": [
             "threading",
-            "线程",
             "asyncio",
-            "异步IO",
             "协程",
-            "coroutine",
-            "async",
-            "await",
             "锁与同步",
-            "锁",
-            "同步",
-            "lock",
-            "synchronization",
-            "GIL",
-            "全局解释器锁"
+            "GIL"
           ]
         },
         {
@@ -1804,19 +1649,10 @@
           ],
           "keywords": [
             "os与pathlib",
-            "os",
-            "pathlib",
-            "路径",
             "collections",
-            "容器",
             "datetime",
-            "日期时间",
             "json",
-            "序列化",
-            "re正则",
-            "re",
-            "regex",
-            "正则"
+            "re正则"
           ]
         },
         {
@@ -1845,20 +1681,10 @@
           ],
           "keywords": [
             "venv创建",
-            "venv",
-            "虚拟环境",
             "依赖安装",
-            "pip install",
-            "依赖",
             "requirements",
-            "requirements.txt",
-            "依赖清单",
             "包版本管理",
-            "版本",
-            "version",
-            "pip freeze",
-            "环境隔离",
-            "isolation"
+            "环境隔离"
           ]
         }
       ]
@@ -2886,21 +2712,12 @@
           ],
           "keywords": [
             "线性代数",
-            "linear algebra",
             "向量与矩阵",
-            "向量",
-            "矩阵",
-            "vector",
-            "matrix",
             "特征值与特征向量",
-            "特征值",
-            "eigenvalue",
             "微积分基础",
-            "微积分",
-            "calculus",
-            "导数",
             "梯度与偏导数",
-            "梯度"
+            "概率论",
+            "信息论"
           ]
         },
         {
@@ -2929,21 +2746,12 @@
           ],
           "keywords": [
             "描述统计",
-            "均值",
-            "方差",
             "概率分布",
-            "分布",
-            "distribution",
-            "正态分布",
             "抽样",
-            "sampling",
             "参数估计",
-            "估计",
-            "estimation",
             "假设检验",
-            "hypothesis test",
             "置信区间",
-            "confidence interval"
+            "贝叶斯统计"
           ]
         },
         {
@@ -2972,21 +2780,12 @@
           ],
           "keywords": [
             "数据集划分",
-            "训练集",
-            "验证集",
-            "测试集",
-            "split",
             "梯度下降",
-            "gradient descent",
             "反向传播",
-            "backpropagation",
             "学习率",
-            "learning rate",
             "批量与epoch",
-            "batch",
-            "epoch",
-            "mini-batch",
-            "早停"
+            "早停",
+            "参数初始化"
           ]
         },
         {
@@ -3015,20 +2814,12 @@
           ],
           "keywords": [
             "线性回归",
-            "linear regression",
             "逻辑回归",
-            "logistic regression",
             "决策树",
-            "decision tree",
             "随机森林",
-            "random forest",
             "支持向量机",
-            "SVM",
             "朴素贝叶斯",
-            "Naive Bayes",
-            "梯度提升",
-            "GBDT",
-            "XGBoost"
+            "梯度提升"
           ]
         },
         {
@@ -3057,21 +2848,10 @@
           ],
           "keywords": [
             "超参数调优",
-            "超参数",
-            "网格搜索",
-            "随机搜索",
             "模型压缩",
-            "剪枝",
-            "量化",
-            "压缩",
             "项目流程",
-            "端到端",
             "探索性数据分析",
-            "EDA",
-            "数据探索",
-            "部署与推理",
-            "部署",
-            "推理"
+            "部署与推理"
           ]
         }
       ]

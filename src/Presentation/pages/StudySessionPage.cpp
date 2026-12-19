@@ -845,12 +845,16 @@ QString StudySessionPage::buildPracticeResponseJson(bool *ok)
     case domain::ExerciseType::ShortAnswer:
     {
         QString text;
-        if (auto *edit = m_practiceAnswerHost->findChild<QLineEdit *>(
+        if (auto *lineEdit = m_practiceAnswerHost->findChild<QLineEdit *>(
                 QStringLiteral("sessionPracticeText")))
-            text = edit->text();
-        else if (auto *edit = m_practiceAnswerHost->findChild<QPlainTextEdit *>(
+        {
+            text = lineEdit->text();
+        }
+        else if (auto *plainEdit = m_practiceAnswerHost->findChild<QPlainTextEdit *>(
                      QStringLiteral("sessionPracticeText")))
-            text = edit->toPlainText();
+        {
+            text = plainEdit->toPlainText();
+        }
         if (text.trimmed().isEmpty())
         {
             setPracticeFeedback(QStringLiteral("请先填写答案。"), true);

@@ -51,6 +51,14 @@ public:
                                  const QString &algorithmVersion,
                                  QList<qint64> *outLessonIds = nullptr);
 
+    /// E12-C：用知识树+DAG 规划的模块重建课程。事务内先删旧课程（级联清课时/章节/映射），
+    /// 再按入参列表顺序写入（order_index 由列表顺序派生，即 DAG 拓扑序）。
+    /// 若存在 user_modified=1 的课时则拒绝重建并返回 Conflict，绝不覆盖用户修改。
+    domain::AppError rebuildFromKnowledge(qint64 subjectId,
+                                          const QList<domain::ModuleDraft> &modules,
+                                          const QString &algorithmVersion,
+                                          QList<qint64> *outLessonIds = nullptr);
+
     domain::AppError listLessons(qint64 subjectId, QList<LessonRow> *out) const;
     /// 只返回 ready 课时——E12-E 排课的唯一入口。
     domain::AppError listReadyLessons(qint64 subjectId, QList<LessonRow> *out) const;
@@ -71,6 +79,12 @@ public:
                                          QJsonObject *out) const;
 
 private:
+    /// 在已开启事务的 db 上写入大纲（saveOutline 与 rebuildFromKnowledge 共用）。
+    domain::AppError insertOutline(QSqlDatabase &db, qint64 subjectId,
+                                   const QList<domain::ModuleDraft> &modules,
+                                   const QString &algorithmVersion,
+                                   QList<qint64> *outLessonIds);
+
     Database &m_db;
 };
 

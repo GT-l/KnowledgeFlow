@@ -99,7 +99,19 @@ AppError CurriculumRepository::saveOutline(qint64 subjectId,
     DbTransaction tx(db);
     if (!tx.isActive())
         return AppError(ErrorCode::DatabaseError, tx.beginError());
+    const AppError err = insertOutline(db, subjectId, modules, algorithmVersion, outLessonIds);
+    if (!err.isOk())
+        return err;
+    if (!tx.commit())
+        return AppError(ErrorCode::DatabaseError, tx.errorText());
+    return AppError::ok();
+}
 
+AppError CurriculumRepository::insertOutline(QSqlDatabase &db, qint64 subjectId,
+                                             const QList<domain::ModuleDraft> &modules,
+                                             const QString &algorithmVersion,
+                                             QList<qint64> *outLessonIds)
+{
     const QString now = Database::nowIsoUtc();
     int moduleOrder = 0;
     for (const domain::ModuleDraft &module : modules)
@@ -186,6 +198,51 @@ AppError CurriculumRepository::saveOutline(qint64 subjectId,
             }
         }
     }
+    return AppError::ok();
+}
+
+AppError CurriculumRepository::rebuildFromKnowledge(qint64 subjectId,
+                                                    const QList<domain::ModuleDraft> &modules,
+                                                    const QString &algorithmVersion,
+                                                    QList<qint64> *outLessonIds)
+{
+    if (subjectId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("subjectId 非法"));
+    QSqlDatabase db = m_db.acquireForCurrentThread();
+    DbTransaction tx(db);
+    if (!tx.isActive())
+        return AppError(ErrorCode::DatabaseError, tx.beginError());
+
+    // 归档主题只读（C00 SubjectGuard 纪律）：重建属于写操作，必须拒绝。
+    QSqlQuery sq(db);
+    sq.prepare(QStringLiteral("SELECT status FROM subjects WHERE id=?"));
+    sq.addBindValue(subjectId);
+    if (!sq.exec() || !sq.next())
+        return dbError(sq, QStringLiteral("query subject status"));
+    if (sq.value(0).toString() == QStringLiteral("archived"))
+        return AppError(ErrorCode::PermissionDenied, QStringLiteral("归档主题只读，不能重建课程"));
+
+    // 保护用户修改：有 user_modified=1 的课时就拒绝重建，不覆盖、不静默丢弃。
+    QSqlQuery guard(db);
+    guard.prepare(QStringLiteral(
+        "SELECT COUNT(*) FROM curriculum_lessons WHERE subject_id=? AND user_modified=1"));
+    guard.addBindValue(subjectId);
+    if (!guard.exec() || !guard.next())
+        return dbError(guard, QStringLiteral("check user-modified lessons"));
+    if (guard.value(0).toInt() > 0)
+        return AppError(ErrorCode::PermissionDenied,
+                        QStringLiteral("该主题存在用户修改过的课时，请先处理后再重建课程"));
+
+    // 删旧课程：外键 CASCADE 级联清课时/章节/映射，避免残留孤儿。
+    QSqlQuery del(db);
+    del.prepare(QStringLiteral("DELETE FROM curriculum_modules WHERE subject_id=?"));
+    del.addBindValue(subjectId);
+    if (!del.exec())
+        return dbError(del, QStringLiteral("delete old curriculum_modules"));
+
+    const AppError err = insertOutline(db, subjectId, modules, algorithmVersion, outLessonIds);
+    if (!err.isOk())
+        return err;
     if (!tx.commit())
         return AppError(ErrorCode::DatabaseError, tx.errorText());
     return AppError::ok();

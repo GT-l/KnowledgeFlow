@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+#include "Domain/DependencyGraph.h"
+
 namespace kf
 {
 namespace domain
@@ -160,6 +162,39 @@ struct GateResult
 {
     bool passed = false;
     QStringList reasons;
+};
+
+/**
+ * @brief E12-C：知识体系→课程组织的构建选项与报告。
+ *
+ * 顺序纪律（E12-B §1.3 冻结契约）：课程先后只能来自依赖 DAG 的拓扑序；
+ * importance/score/pack 顺序一律不得写入 order_index。
+ */
+struct CurriculumBuildOptions
+{
+    /// 依赖图准入选项（confirmed 关系 + 规则 contains）。
+    DependencyOptions dependency;
+    /// 是否把无前置的孤立知识点也生成课时（默认 true，但报告里如实标注）。
+    bool includeIsolated = true;
+    /// 每个模块的层级上限；<=0 表示不分组（所有课时一个模块）。
+    int lessonsPerModule = 0;
+    QString algorithm = QStringLiteral("e12c-curriculum-service");
+    QString algorithmVersion = QStringLiteral("e12c-curriculum-v1");
+};
+
+struct CurriculumBuildReport
+{
+    int knowledgeNodeCount = 0; ///< 主题知识点总数（含归档）
+    int scheduledCount = 0;     ///< 实际生成课时数
+    int moduleCount = 0;        ///< 实际生成模块数
+    int cycleCount = 0;         ///< 环数量（环内节点无法排序）
+    int blockedByCycleCount = 0;
+    int isolatedCount = 0;      ///< 孤立知识点数（无前置无后续）
+    int missingPrerequisiteCount = 0; ///< 引用了主题外前置的知识点数
+    int skippedPendingCount = 0;      ///< 待确认关系数（不进入顺序）
+    bool orderFromDag = true;   ///< order_index 是否全部由 DAG 派生（恒 true，供断言）
+    QStringList cycleExplanations;
+    QStringList notes;
 };
 
 } // namespace domain

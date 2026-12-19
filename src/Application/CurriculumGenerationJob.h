@@ -30,6 +30,12 @@ public:
 
     void start(qint64 subjectId, const QString &topic,
                const QStringList &seedTexts, const QStringList &evidenceTexts);
+
+    /// E12-C：从知识树 + 依赖 DAG 批量预生成课程（后台线程，UI 零阻塞）。
+    /// 顺序由 DAG 拓扑序派生；环/孤立如实写进 status，不静默裁剪。
+    void startFromKnowledge(qint64 subjectId,
+                            const domain::CurriculumBuildOptions &options = {});
+
     bool isRunning() const;
 
 signals:

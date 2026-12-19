@@ -81,6 +81,8 @@ add_library(kf_core STATIC
     src/Application/CurriculumPlanner.cpp
     src/Application/CurriculumValidator.h
     src/Application/CurriculumValidator.cpp
+    src/Application/CurriculumService.h
+    src/Application/CurriculumService.cpp
     src/Application/CurriculumGenerationJob.h
     src/Application/CurriculumGenerationJob.cpp
     src/Application/ProviderRegistry.h
@@ -997,3 +999,12 @@ add_executable(kf_e12b_perf_tests
 )
 target_link_libraries(kf_e12b_perf_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 add_test(NAME kf_e12b_perf COMMAND kf_e12b_perf_tests)
+
+# ---------------------------------------------------------------
+# E12-C：知识体系 → 课程模块（依赖 DAG 排序）
+# ---------------------------------------------------------------
+add_executable(kf_e12c_curriculum_tests
+    src/tests/test_e12c_curriculum_service.cpp
+)
+target_link_libraries(kf_e12c_curriculum_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12c_curriculum COMMAND kf_e12c_curriculum_tests)

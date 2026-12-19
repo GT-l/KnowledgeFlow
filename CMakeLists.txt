@@ -33,6 +33,7 @@ add_library(kf_core STATIC
     src/Domain/Curriculum.h
     src/Domain/LessonProgress.h
     src/Domain/Exercise.h
+    src/Domain/LearningLoop.h
     src/Domain/Acquisition.h
     src/Domain/Discovery.h
     src/Domain/Llm.h
@@ -126,6 +127,8 @@ add_library(kf_core STATIC
     src/Application/LessonProgressService.cpp
     src/Application/ExerciseService.h
     src/Application/ExerciseService.cpp
+    src/Application/LearningLoopService.h
+    src/Application/LearningLoopService.cpp
     src/Application/LearningService.h
     src/Application/LearningService.cpp
     src/Application/LearningContentService.h
@@ -315,6 +318,8 @@ add_library(kf_core STATIC
     src/Infrastructure/LessonProgressRepository.cpp
     src/Infrastructure/ExerciseRepository.h
     src/Infrastructure/ExerciseRepository.cpp
+    src/Infrastructure/LearningLoopRepository.h
+    src/Infrastructure/LearningLoopRepository.cpp
     src/Infrastructure/DomainProfileStore.h
     src/Infrastructure/DomainProfileStore.cpp
     src/Infrastructure/NullSemanticEnhancer.h
@@ -1062,3 +1067,12 @@ add_executable(kf_e12g_exercise_tests
 )
 target_link_libraries(kf_e12g_exercise_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 add_test(NAME kf_e12g_exercise COMMAND kf_e12g_exercise_tests)
+
+# ---------------------------------------------------------------
+# E12-H：掌握度、复习与自适应闭环（作答→掌握度→复习→重排→每日总结）
+# ---------------------------------------------------------------
+add_executable(kf_e12h_learning_loop_tests
+    src/tests/test_e12h_learning_loop.cpp
+)
+target_link_libraries(kf_e12h_learning_loop_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12h_learning_loop COMMAND kf_e12h_learning_loop_tests)

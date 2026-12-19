@@ -89,7 +89,7 @@ void TestMultiSubject::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-multi-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/multi.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 26);
+    QCOMPARE(m_db->schemaVersion(), 27);
 
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_knowledge = std::make_unique<application::KnowledgeService>(*m_db);

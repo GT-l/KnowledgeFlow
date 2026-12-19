@@ -223,6 +223,42 @@ AppError LessonProgressService::setMasteryState(qint64 lessonId,
     return progressFor(lessonId, out);
 }
 
+AppError LessonProgressService::applyEvaluation(qint64 lessonId,
+                                                 domain::LessonProgressStatus status,
+                                                 double masteryScore,
+                                                 domain::LessonProgressRecord *out)
+{
+    if (status == domain::LessonProgressStatus::Unvisited)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("评估结果不能回退为 unvisited"));
+    if (masteryScore < 0.0 || masteryScore > 100.0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("掌握度分数必须在 0–100"));
+    infra::CurriculumRepository::LessonRow lesson;
+    const AppError guardErr = resolveWritableLesson(lessonId, &lesson);
+    if (!guardErr.isOk())
+        return guardErr;
+    domain::LessonProgressRecord record;
+    const AppError findErr = m_repo.find(lessonId, &record);
+    if (!findErr.isOk())
+    {
+        return findErr.code() == ErrorCode::NotFound
+                   ? AppError(ErrorCode::InvalidArgument,
+                              QStringLiteral("请先开始学习再写入评估：课时 %1").arg(lessonId))
+                   : findErr;
+    }
+    record.status = status;
+    record.masteryScore = masteryScore;
+    // 已学完状态补齐完成时间（不重复覆盖已有时间）。
+    if (record.completedAt.isEmpty()
+        && (status == domain::LessonProgressStatus::Completed
+            || status == domain::LessonProgressStatus::Verified
+            || status == domain::LessonProgressStatus::Mastered))
+        record.completedAt = nowUtc();
+    const AppError upErr = m_repo.upsert(record);
+    if (!upErr.isOk())
+        return upErr;
+    return progressFor(lessonId, out);
+}
+
 AppError LessonProgressService::addNote(qint64 lessonId, const QString &content, bool isKeyPoint,
                                         qint64 sectionId, qint64 knowledgeId, qint64 *outId)
 {

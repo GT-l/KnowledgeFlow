@@ -138,7 +138,9 @@ QStringList BackupService::coreTables()
                        QStringLiteral("curriculum_generation_jobs"),
                        QStringLiteral("lesson_progress"),
                        QStringLiteral("lesson_notes"),
-                       QStringLiteral("lesson_exercises")};
+                       QStringLiteral("lesson_exercises"),
+                       QStringLiteral("exercise_attempts"),
+                       QStringLiteral("daily_summaries")};
 }
 
 domain::AppError BackupService::writeSidecar(const domain::BackupMeta &meta,

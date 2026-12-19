@@ -62,6 +62,11 @@ public:
                                      double masteryScore,
                                      domain::LessonProgressRecord *out = nullptr);
 
+    /// E12-H 闭环用：按证据写入完整状态机（不接受 Unvisited；分数 0–100，需已开始学习）。
+    domain::AppError applyEvaluation(qint64 lessonId, domain::LessonProgressStatus status,
+                                     double masteryScore,
+                                     domain::LessonProgressRecord *out = nullptr);
+
     /// 笔记 / 重点标记。
     domain::AppError addNote(qint64 lessonId, const QString &content, bool isKeyPoint,
                              qint64 sectionId, qint64 knowledgeId, qint64 *outId = nullptr);

@@ -951,6 +951,33 @@ const char *const kMigrationV26[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_lexercises_knowledge ON lesson_exercises(knowledge_id))",
 };
 
+// ---- v27 迁移（E12-H）：作答流水与每日总结（掌握度/复习/自适应闭环证据） ----
+// 作答流水只增不改；每日总结按（主题, 日期）覆盖更新。
+const char *const kMigrationV27[] = {
+    R"(CREATE TABLE IF NOT EXISTS exercise_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lesson_id INTEGER NOT NULL REFERENCES curriculum_lessons(id) ON DELETE CASCADE,
+        exercise_id INTEGER NOT NULL REFERENCES lesson_exercises(id) ON DELETE CASCADE,
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+        correct INTEGER NOT NULL CHECK (correct IN (0,1)),
+        partial INTEGER NOT NULL DEFAULT 0 CHECK (partial IN (0,1)),
+        score INTEGER NOT NULL CHECK (score BETWEEN 0 AND 100),
+        wrong_reason TEXT NOT NULL DEFAULT '',
+        attempt_date TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE INDEX IF NOT EXISTS idx_attempts_lesson ON exercise_attempts(lesson_id, id))",
+    R"(CREATE INDEX IF NOT EXISTS idx_attempts_date ON exercise_attempts(attempt_date))",
+    R"(CREATE TABLE IF NOT EXISTS daily_summaries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        summary_date TEXT NOT NULL,
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT '',
+        UNIQUE(subject_id, summary_date)))",
+    R"(CREATE INDEX IF NOT EXISTS idx_dsummaries_subject
+        ON daily_summaries(subject_id, summary_date))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1537,6 +1564,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 26;
+    }
+    if (current < 27)
+    {
+        const AppError err = runMigration(db, 27, kMigrationV27,
+                                          sizeof(kMigrationV27) / sizeof(kMigrationV27[0]));
+        if (!err.isOk())
+            return err;
+        current = 27;
     }
     return AppError::ok();
 }

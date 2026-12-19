@@ -45,7 +45,7 @@ public:
     int schemaVersion() const;
 
     /// 当前迁移框架支持的最新 schema 版本（B00 数据审计用于核对）。
-    static constexpr int latestSchemaVersion() { return 26; }
+    static constexpr int latestSchemaVersion() { return 27; }
 
     /// 当前连接（主连接）。仅限 isOpen() 为真时调用。
     /// FIX-03 F-15：**仅供主线程 / 迁移框架使用**；业务仓储与后台任务一律用

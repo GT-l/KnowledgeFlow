@@ -71,7 +71,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12g-exercise-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/exercise.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 26);
+        QCOMPARE(m_db->schemaVersion(), 27);
     }
 
     void cleanupTestCase()
@@ -633,11 +633,11 @@ private slots:
 
     void schemaV26AndConstraints()
     {
-        QCOMPARE(m_db->schemaVersion(), 26);
-        QCOMPARE(Database::latestSchemaVersion(), 26);
+        QCOMPARE(m_db->schemaVersion(), 27);
+        QCOMPARE(Database::latestSchemaVersion(), 27);
         const QStringList core = BackupService::coreTables();
         QVERIFY(core.contains(QStringLiteral("lesson_exercises")));
-        QCOMPARE(core.size(), 28);
+        QCOMPARE(core.size(), 30);
 
         QSqlQuery info(m_db->acquireForCurrentThread());
         QVERIFY(info.exec(QStringLiteral("PRAGMA table_info(lesson_exercises)")));

@@ -35,7 +35,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12b-curriculum-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/curriculum.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 26);
+        QCOMPARE(m_db->schemaVersion(), 27);
         QVERIFY(tableExists(QStringLiteral("curriculum_lessons")));
         QVERIFY(tableExists(QStringLiteral("lesson_sections")));
         QVERIFY(tableExists(QStringLiteral("curriculum_generation_jobs")));

@@ -866,6 +866,40 @@ const char *const kMigrationV23[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_jobs_subject_status ON curriculum_generation_jobs(subject_id, status))",
 };
 
+/// E12-E：重建 daily_tasks 扩展 task_type CHECK 取值。
+///
+/// SQLite 无法 ALTER CHECK，只能建新表→原样拷贝→删旧表→改名。
+/// 外键在 applyMigrations 中临时关闭（事务内 PRAGMA foreign_keys 无效），
+/// 重建完成并恢复外键后用 PRAGMA foreign_key_check 校验；study_records.task_id
+/// 的历史引用在删旧表瞬间不会触发 ON DELETE SET NULL（外键关闭），改名后指向同名的
+/// 新 daily_tasks，历史记录不丢。
+const char *const kMigrationV24[] = {
+    R"(CREATE TABLE daily_tasks_v24 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        plan_id INTEGER NOT NULL REFERENCES study_plans(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        task_type TEXT NOT NULL
+            CHECK (task_type IN ('new','practice','quiz','review','summary')),
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        estimated_minutes INTEGER NOT NULL DEFAULT 15,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending','in_progress','completed','skipped')),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        locked_by_user INTEGER NOT NULL DEFAULT 0,
+        lesson_id INTEGER REFERENCES curriculum_lessons(id) ON DELETE SET NULL))",
+    R"(INSERT INTO daily_tasks_v24
+        (id, plan_id, date, task_type, knowledge_id, estimated_minutes, status,
+         sort_order, locked_by_user, lesson_id)
+        SELECT id, plan_id, date, task_type, knowledge_id, estimated_minutes, status,
+               sort_order, locked_by_user, lesson_id
+        FROM daily_tasks)",
+    R"(DROP TABLE daily_tasks)",
+    R"(ALTER TABLE daily_tasks_v24 RENAME TO daily_tasks)",
+    R"(CREATE INDEX IF NOT EXISTS idx_tasks_plan_date ON daily_tasks(plan_id, date))",
+    R"(CREATE INDEX IF NOT EXISTS idx_tasks_status ON daily_tasks(status))",
+    R"(CREATE INDEX IF NOT EXISTS idx_tasks_subject_date ON daily_tasks(plan_id, date))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1207,6 +1241,9 @@ AppError Database::applyMigrations()
                         QStringLiteral("cannot read user_version: %1")
                             .arg(versionQ.lastError().text()));
     int current = versionQ.value(0).toInt();
+    // v24 需要重建 daily_tasks（DROP TABLE）：必须先释放当前活动语句，
+    // 否则 SQLite 返回 "database table is locked"。
+    versionQ.finish();
 
     if (current > kLatestSchemaVersion)
         return AppError(ErrorCode::DatabaseError,
@@ -1401,6 +1438,38 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 23;
+    }
+    if (current < 24)
+    {
+        // E12-E：daily_tasks 重建。PRAGMA foreign_keys 只能在事务外切换；
+        // 必须在关闭外键期间完成「建新表→拷贝→删旧表→改名」，避免删旧表时
+        // 把 study_records.task_id 全部置 NULL（历史学习记录丢失）。
+        QSqlQuery fkOff(db);
+        if (!fkOff.exec(QStringLiteral("PRAGMA foreign_keys = OFF")))
+            return AppError(ErrorCode::DatabaseError,
+                            QStringLiteral("disable foreign_keys for v24 failed: %1")
+                                .arg(fkOff.lastError().text()));
+        const AppError err24 = runMigration(db, 24, kMigrationV24,
+                                            sizeof(kMigrationV24) / sizeof(kMigrationV24[0]));
+        QSqlQuery fkOn(db);
+        const bool reenabled = fkOn.exec(QStringLiteral("PRAGMA foreign_keys = ON"));
+        QString fkErr = reenabled ? QString() : fkOn.lastError().text();
+        if (reenabled)
+        {
+            // 回读确认外键重新生效 + 校验全库外键一致（重建期间关闭过，必须验证）。
+            QSqlQuery check(db);
+            if (!check.exec(QStringLiteral("PRAGMA foreign_keys")) || !check.next()
+                || check.value(0).toInt() != 1)
+                fkErr = QStringLiteral("foreign_keys not re-enabled after v24");
+            else if (check.exec(QStringLiteral("PRAGMA foreign_key_check")) && check.next())
+                fkErr = QStringLiteral("foreign_key_check failed after v24");
+        }
+        if (!err24.isOk())
+            return err24;
+        if (!fkErr.isEmpty())
+            return AppError(ErrorCode::DatabaseError,
+                            QStringLiteral("v24 post-check failed: %1").arg(fkErr));
+        current = 24;
     }
     return AppError::ok();
 }

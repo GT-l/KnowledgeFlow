@@ -37,31 +37,35 @@ inline PlanStatus planStatusFromString(const QString &text)
     return PlanStatus::Active;
 }
 
-/**
- * @brief A09 每日任务类型（daily_tasks.task_type CHECK 约束）。
- */
+/// @brief 每日任务类型（daily_tasks.task_type CHECK 约束；v24 起扩为 5 类）。
 enum class TaskType
 {
-    New = 0,      ///< 新知识学习
-    Review,       ///< 复习
-    Quiz          ///< 测试
+    New = 0,      ///< 新课时/新知识学习
+    Practice,     ///< 课后练习（已学课时的针对性练习）
+    Quiz,         ///< 阶段测试
+    Review,       ///< 间隔复习
+    Summary       ///< 每日总结（E12-H 闭环生成）
 };
 
 inline QString taskTypeToString(TaskType type)
 {
     switch (type)
     {
-    case TaskType::New:    return QStringLiteral("new");
-    case TaskType::Review: return QStringLiteral("review");
-    case TaskType::Quiz:   return QStringLiteral("quiz");
+    case TaskType::New:      return QStringLiteral("new");
+    case TaskType::Practice: return QStringLiteral("practice");
+    case TaskType::Quiz:     return QStringLiteral("quiz");
+    case TaskType::Review:   return QStringLiteral("review");
+    case TaskType::Summary:  return QStringLiteral("summary");
     }
     return QString();
 }
 
 inline TaskType taskTypeFromString(const QString &text)
 {
-    if (text == QStringLiteral("review")) return TaskType::Review;
-    if (text == QStringLiteral("quiz"))  return TaskType::Quiz;
+    if (text == QStringLiteral("practice")) return TaskType::Practice;
+    if (text == QStringLiteral("quiz"))     return TaskType::Quiz;
+    if (text == QStringLiteral("review"))   return TaskType::Review;
+    if (text == QStringLiteral("summary"))  return TaskType::Summary;
     return TaskType::New;
 }
 
@@ -133,6 +137,8 @@ struct DailyTask
     QDate date;
     TaskType taskType = TaskType::New;
     qint64 knowledgeId = 0;
+    /// E12-E：任务指向的真实课时（0 = 兼容旧主题的知识点任务）。
+    qint64 lessonId = 0;
     int estimatedMinutes = 15;
     TaskStatus status = TaskStatus::Pending;
     int sortOrder = 0;
@@ -178,6 +184,16 @@ struct PlanGenerationResult
     QList<QDate> overloadedDates;   ///< 超载日期列表
     bool hasOverload = false;
     QString errorMessage;           ///< 无知识点等提示
+
+    // ---- E12-E：以课时为单位的课程排课回执（旧主题回退路径均为 0/false）----
+    bool usedCurriculum = false;    ///< 是否走了课时级排课（主题有 ready 课时）
+    int newTaskCount = 0;
+    int practiceTaskCount = 0;
+    int quizTaskCount = 0;
+    int reviewTaskCount = 0;
+    int summaryTaskCount = 0;
+    int rescheduledCount = 0;       ///< 因过期/未完成而顺延到今天的任务数
+    QString algorithm;              ///< 本次排课算法标识（可追溯）
 };
 
 } // namespace domain

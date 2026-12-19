@@ -92,6 +92,15 @@ public:
                            const QString &version, qint64 *revisionId);
     AppError listRevisions(qint64 planId, QList<domain::PlanRevision> *out);
 
+    /// E12-E：为课程排课写一条修改留痕（plan_revisions）。
+    /// 让「这次重排新增/顺延了多少任务」可回看、可解释。
+    AppError recordRevision(qint64 planId, int added, int removed, int moved,
+                            int keptCompleted, int keptLocked, const QString &summary,
+                            const QString &algorithm, const QString &version);
+
+    /// E12-E：计划内已完成任务对应的课时 id（重新生成时跳过已完成课时）。
+    AppError listCompletedLessonIds(qint64 planId, QList<qint64> *out);
+
     // ---- 辅助：为计划生成提供数据 ----
     /// 取主题下所有已确认且未合并未归档的知识点（按 importance DESC, score DESC 排序）。
     AppError listConfirmedKnowledge(qint64 subjectId,

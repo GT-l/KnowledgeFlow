@@ -38,9 +38,11 @@ QString taskTypeLabel(domain::TaskType type)
 {
     switch (type)
     {
-    case domain::TaskType::New:    return QStringLiteral("新学");
-    case domain::TaskType::Review: return QStringLiteral("复习");
-    case domain::TaskType::Quiz:   return QStringLiteral("测试");
+    case domain::TaskType::New:      return QStringLiteral("新学");
+    case domain::TaskType::Practice: return QStringLiteral("练习");
+    case domain::TaskType::Quiz:     return QStringLiteral("测试");
+    case domain::TaskType::Review:   return QStringLiteral("复习");
+    case domain::TaskType::Summary:  return QStringLiteral("总结");
     }
     return QStringLiteral("学习");
 }

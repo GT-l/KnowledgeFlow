@@ -396,8 +396,8 @@ AppError PlanRepository::insertTaskRows(qint64 planId,
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(INSERT INTO daily_tasks
         (plan_id, date, task_type, knowledge_id, estimated_minutes,
-         status, sort_order, locked_by_user)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?))");
+         status, sort_order, locked_by_user, lesson_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?))");
 
     for (const domain::DailyTask &t : tasks)
     {
@@ -409,6 +409,7 @@ AppError PlanRepository::insertTaskRows(qint64 planId,
         q.bindValue(5, taskStatusToString(t.status));
         q.bindValue(6, t.sortOrder);
         q.bindValue(7, t.lockedByUser ? 1 : 0);
+        q.bindValue(8, t.lessonId ? QVariant(t.lessonId) : QVariant());
         if (!q.exec())
         {
             return AppError(ErrorCode::DatabaseError,
@@ -423,7 +424,7 @@ AppError PlanRepository::findTask(qint64 taskId, domain::DailyTask *out)
 {
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
-                        estimated_minutes, status, sort_order, locked_by_user
+                        estimated_minutes, status, sort_order, locked_by_user, lesson_id
                  FROM daily_tasks WHERE id = ?)");
     q.addBindValue(taskId);
     // FIX-04 F-22：exec 失败与无行分开。
@@ -444,6 +445,7 @@ AppError PlanRepository::findTask(qint64 taskId, domain::DailyTask *out)
         out->status = taskStatusFromString(q.value(6).toString());
         out->sortOrder = q.value(7).toInt();
         out->lockedByUser = q.value(8).toInt() != 0;
+        out->lessonId = q.value(9).toLongLong();
     }
     return AppError::ok();
 }
@@ -453,7 +455,7 @@ AppError PlanRepository::listTasks(qint64 planId, QList<domain::DailyTask> *out)
     if (out) out->clear();
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
-                        estimated_minutes, status, sort_order, locked_by_user
+                        estimated_minutes, status, sort_order, locked_by_user, lesson_id
                  FROM daily_tasks
                  WHERE plan_id = ?
                  ORDER BY date ASC, sort_order ASC)");
@@ -478,6 +480,7 @@ AppError PlanRepository::listTasks(qint64 planId, QList<domain::DailyTask> *out)
             t.status = taskStatusFromString(q.value(6).toString());
             t.sortOrder = q.value(7).toInt();
             t.lockedByUser = q.value(8).toInt() != 0;
+            t.lessonId = q.value(9).toLongLong();
             out->append(t);
         }
     }
@@ -490,7 +493,7 @@ AppError PlanRepository::listTasksByDate(qint64 planId, const QDate &date,
     if (out) out->clear();
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(R"(SELECT id, plan_id, date, task_type, knowledge_id,
-                        estimated_minutes, status, sort_order, locked_by_user
+                        estimated_minutes, status, sort_order, locked_by_user, lesson_id
                  FROM daily_tasks
                  WHERE plan_id = ? AND date = ?
                  ORDER BY sort_order ASC)");
@@ -516,6 +519,7 @@ AppError PlanRepository::listTasksByDate(qint64 planId, const QDate &date,
             t.status = taskStatusFromString(q.value(6).toString());
             t.sortOrder = q.value(7).toInt();
             t.lockedByUser = q.value(8).toInt() != 0;
+            t.lessonId = q.value(9).toLongLong();
             out->append(t);
         }
     }
@@ -721,6 +725,48 @@ AppError PlanRepository::listCompletedKnowledgeIds(qint64 planId, QList<qint64> 
         while (q.next())
             out->append(q.value(0).toLongLong());
     }
+    return AppError::ok();
+}
+
+AppError PlanRepository::recordRevision(qint64 planId, int added, int removed, int moved,
+                                         int keptCompleted, int keptLocked,
+                                         const QString &summary, const QString &algorithm,
+                                         const QString &version)
+{
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    q.prepare(QStringLiteral(
+        "INSERT INTO plan_revisions(plan_id, added, removed, moved, kept_completed, kept_locked, "
+        "summary, algorithm, algorithm_version, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)"));
+    q.addBindValue(planId);
+    q.addBindValue(added);
+    q.addBindValue(removed);
+    q.addBindValue(moved);
+    q.addBindValue(keptCompleted);
+    q.addBindValue(keptLocked);
+    q.addBindValue(summary);
+    q.addBindValue(algorithm);
+    q.addBindValue(version);
+    q.addBindValue(Database::nowIsoUtc());
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("record plan revision failed: %1").arg(q.lastError().text()));
+    return AppError::ok();
+}
+
+AppError PlanRepository::listCompletedLessonIds(qint64 planId, QList<qint64> *out)
+{
+    if (out) out->clear();
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    q.prepare(QStringLiteral(
+        "SELECT DISTINCT lesson_id FROM daily_tasks "
+        "WHERE plan_id = ? AND status = 'completed' AND lesson_id IS NOT NULL"));
+    q.addBindValue(planId);
+    if (!q.exec())
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("list completed lesson ids failed: %1").arg(q.lastError().text()));
+    if (out)
+        while (q.next())
+            out->append(q.value(0).toLongLong());
     return AppError::ok();
 }
 

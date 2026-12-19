@@ -1021,3 +1021,12 @@ add_executable(kf_e12d_content_generation_tests
 )
 target_link_libraries(kf_e12d_content_generation_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 add_test(NAME kf_e12d_content_generation COMMAND kf_e12d_content_generation_tests)
+
+# ---------------------------------------------------------------
+# E12-E：每日课程编排（课时级排课：new/practice/quiz/review）
+# ---------------------------------------------------------------
+add_executable(kf_e12e_curriculum_plan_tests
+    src/tests/test_e12e_curriculum_plan.cpp
+)
+target_link_libraries(kf_e12e_curriculum_plan_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12e_curriculum_plan COMMAND kf_e12e_curriculum_plan_tests)

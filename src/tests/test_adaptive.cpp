@@ -72,7 +72,7 @@ void TestAdaptive::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-adaptive-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/adaptive-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 23);
+    QCOMPARE(m_db->schemaVersion(), 24);
     m_planService = std::make_unique<application::StudyPlanService>(*m_db);
     m_adaptive = std::make_unique<application::AdaptivePlanService>(*m_db);
     m_mastery = std::make_unique<application::MasteryService>(*m_db);

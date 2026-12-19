@@ -6,6 +6,7 @@
 
 #include "Domain/AppError.h"
 #include "Domain/StudyPlan.h"
+#include "Infrastructure/CurriculumRepository.h"
 #include "Infrastructure/Database.h"
 #include "Infrastructure/PlanRepository.h"
 
@@ -46,6 +47,15 @@ public:
                                 const domain::PlanConfig &config,
                                 domain::PlanGenerationResult *out);
 
+    /// E12-E：简化入口——只需「主题 + 每日时长 + 周期天数」，从今天起每天学习。
+    /// 有 ready 课时走课时级课程排课（new/practice/quiz/review），否则回落知识点排课。
+    domain::AppError generateSimplified(qint64 subjectId, int dailyMinutes, int days,
+                                        domain::PlanGenerationResult *out);
+
+    /// E12-E：课程排课算法标识（写入 plan_revisions.algorithm / algorithm_version）。
+    static QString curriculumAlgorithm();
+    static QString curriculumAlgorithmVersion();
+
     domain::AppError find(qint64 planId, domain::StudyPlan *out);
     domain::AppError listBySubject(qint64 subjectId, QList<domain::StudyPlan> *out);
     domain::AppError listTasks(qint64 planId, QList<domain::DailyTask> *out);
@@ -74,6 +84,24 @@ private:
                                   QList<domain::DailyTask> *unscheduled,
                                   QSet<QDate> *overloaded);
 
+    /**
+     * E12-E：以课时为单位排课（读取 ready 课时，按课程顺序 = 依赖 DAG 拓扑序排入）。
+     * 主题没有 ready 课时时 *used = false，调用方走旧知识点路径（兼容旧主题）。
+     * 每日预算：dailyMinutes × reviewRatio 用于到期复习/练习/测试，其余用于新课时；
+     * 学后第 1 个学习日 review、第 3 个学习日 practice、每学满 3 个课时下一学习日 quiz。
+     */
+    domain::AppError computeCurriculumTasks(const domain::PlanConfig &config,
+                                            const QSet<qint64> &completedLessonIds,
+                                            QList<domain::DailyTask> *scheduled,
+                                            QList<domain::DailyTask> *unscheduled,
+                                            QSet<QDate> *overloaded,
+                                            domain::PlanGenerationResult *out,
+                                            bool *used);
+
+    /// 把任务按类型计数写进回执。
+    static void fillTaskTypeCounts(const QList<domain::DailyTask> &tasks,
+                                   domain::PlanGenerationResult *out);
+
     /// 回填回执字段（超载日期 / 未安排数 / 预计延长天数 / 所需每日分钟数）。
     void fillMetrics(const domain::PlanConfig &config, int preservedCount,
                      int totalConfirmed,
@@ -83,6 +111,7 @@ private:
                      domain::PlanGenerationResult *out);
 
     infra::PlanRepository m_repo;
+    infra::CurriculumRepository m_curriculum;
 };
 
 } // namespace application

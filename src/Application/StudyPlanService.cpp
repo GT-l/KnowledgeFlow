@@ -2,8 +2,10 @@
 #include "Application/SubjectGuard.h"
 
 #include <QDate>
+#include <QHash>
 #include <QSet>
 
+#include <algorithm>
 #include <cmath>
 
 namespace kf
@@ -11,8 +13,71 @@ namespace kf
 namespace application
 {
 
-StudyPlanService::StudyPlanService(infra::Database &db) : m_db(db), m_repo(db)
+namespace
 {
+
+/**
+ * E12-E：课程排课的未完成任务顺延——起点早于今天时以今天重新起算，保留原有跨度。
+ * 旧主题（知识点排课）不走该逻辑，避免改变历史行为。
+ */
+domain::PlanConfig rollForwardForToday(domain::PlanConfig cfg)
+{
+    const QDate today = QDate::currentDate();
+    if (!cfg.startDate.isValid() || cfg.startDate >= today)
+        return cfg;
+    if (cfg.endDate.isValid())
+    {
+        if (cfg.endDate < today)
+        {
+            const qint64 span = cfg.startDate.daysTo(cfg.endDate);
+            cfg.endDate = today.addDays(span);
+        }
+        cfg.startDate = today;
+    }
+    else
+    {
+        cfg.startDate = today;
+        if (cfg.days > 0)
+            cfg.endDate = today.addDays(cfg.days - 1);
+    }
+    return cfg;
+}
+
+/// 课程排课的到期复习/练习/测试任务（dueDay 为学习日序号）。
+struct DueTask
+{
+    int dueDay = 0;
+    int order = 0;
+    domain::TaskType type = domain::TaskType::Review;
+    qint64 lessonId = 0;
+    qint64 knowledgeId = 0;
+    int minutes = 5;
+};
+
+int countOfType(const QList<domain::DailyTask> &tasks, domain::TaskType type)
+{
+    int count = 0;
+    for (const domain::DailyTask &t : tasks)
+        if (t.taskType == type)
+            ++count;
+    return count;
+}
+
+} // namespace
+
+StudyPlanService::StudyPlanService(infra::Database &db)
+    : m_db(db), m_repo(db), m_curriculum(db)
+{
+}
+
+QString StudyPlanService::curriculumAlgorithm()
+{
+    return QStringLiteral("e12e-curriculum-plan");
+}
+
+QString StudyPlanService::curriculumAlgorithmVersion()
+{
+    return QStringLiteral("e12e-curriculum-v1");
 }
 
 domain::AppError StudyPlanService::generate(const domain::PlanConfig &config,
@@ -41,6 +106,57 @@ domain::AppError StudyPlanService::generate(const domain::PlanConfig &config,
     if (dates.isEmpty())
         return domain::AppError(domain::ErrorCode::InvalidArgument,
                                  QStringLiteral("no valid study dates in config"));
+
+    // 1'. E12-E：主题有 ready 课时时走课时级课程排课（依赖 DAG 顺序）；
+    //     没有课程的主题仍走下方旧知识点路径（兼容旧数据，行为不变）。
+    {
+        QList<domain::DailyTask> scheduledC;
+        QList<domain::DailyTask> unscheduledC;
+        QSet<QDate> overloadedC;
+        domain::PlanGenerationResult curriculumResult;
+        bool used = false;
+        const domain::AppError curriculumErr =
+            computeCurriculumTasks(config, QSet<qint64>(), &scheduledC, &unscheduledC,
+                                   &overloadedC, &curriculumResult, &used);
+        if (!curriculumErr.isOk())
+            return curriculumErr;
+        if (used)
+        {
+            qint64 planId = 0;
+            domain::AppError cErr = m_repo.createPlanWithTasks(config, scheduledC, &planId);
+            if (!cErr.isOk())
+                return cErr;
+            QList<domain::DailyTask> persisted;
+            cErr = m_repo.listTasks(planId, &persisted);
+            if (!cErr.isOk())
+                return cErr;
+
+            const int lessonTotal = curriculumResult.totalKnowledgePoints;
+            if (out)
+            {
+                *out = domain::PlanGenerationResult();
+                out->planId = planId;
+                out->tasks = persisted;
+                fillMetrics(config, 0, lessonTotal, scheduledC, unscheduledC, overloadedC, out);
+                out->usedCurriculum = true;
+                out->algorithm = curriculumAlgorithm();
+                fillTaskTypeCounts(scheduledC, out);
+            }
+            // 修改留痕：本次排课四类任务数量与算法版本，可回看可解释。
+            const QString summary = QStringLiteral(
+                "课程排课：新学 %1 / 练习 %2 / 测试 %3 / 复习 %4（共 %5 个任务）")
+                .arg(countOfType(scheduledC, domain::TaskType::New))
+                .arg(countOfType(scheduledC, domain::TaskType::Practice))
+                .arg(countOfType(scheduledC, domain::TaskType::Quiz))
+                .arg(countOfType(scheduledC, domain::TaskType::Review))
+                .arg(scheduledC.size());
+            cErr = m_repo.recordRevision(planId, scheduledC.size(), 0, 0, 0, 0, summary,
+                                         curriculumAlgorithm(), curriculumAlgorithmVersion());
+            if (!cErr.isOk())
+                return cErr;
+            return domain::AppError::ok();
+        }
+    }
 
     // 2. 查询已确认知识点
     int totalConfirmed = 0;
@@ -153,6 +269,85 @@ domain::AppError StudyPlanService::regenerate(qint64 planId,
     err = m_repo.listCompletedKnowledgeIds(planId, &completedIds);
     if (!err.isOk()) return err;
     const QSet<qint64> completedSet(completedIds.begin(), completedIds.end());
+
+    // 3'. E12-E：已完成课时集合 + 未完成任务快照（顺延计数与修改留痕）。
+    QList<qint64> completedLessonIds;
+    err = m_repo.listCompletedLessonIds(planId, &completedLessonIds);
+    if (!err.isOk()) return err;
+    const QSet<qint64> completedLessonSet(completedLessonIds.begin(), completedLessonIds.end());
+
+    QList<domain::DailyTask> beforeTasks;
+    err = m_repo.listTasks(planId, &beforeTasks);
+    if (!err.isOk()) return err;
+    int removedIncomplete = 0;
+    int keptCompleted = 0;
+    int keptLocked = 0;
+    int movedFromPast = 0;
+    const QDate today = QDate::currentDate();
+    for (const domain::DailyTask &t : beforeTasks)
+    {
+        if (t.status == domain::TaskStatus::Completed)
+        {
+            ++keptCompleted;
+            continue;
+        }
+        ++removedIncomplete;
+        if (t.date.isValid() && t.date < today)
+            ++movedFromPast;
+        if (t.lockedByUser)
+            ++keptLocked;
+    }
+
+    // 课程排课优先：主题有 ready 课时时以课时为单位重排（含复习/练习/测试）。
+    {
+        const domain::PlanConfig rolled = rollForwardForToday(effective);
+        QList<domain::DailyTask> scheduledC;
+        QList<domain::DailyTask> unscheduledC;
+        QSet<QDate> overloadedC;
+        domain::PlanGenerationResult curriculumResult;
+        bool used = false;
+        const domain::AppError curriculumErr =
+            computeCurriculumTasks(rolled, completedLessonSet, &scheduledC, &unscheduledC,
+                                   &overloadedC, &curriculumResult, &used);
+        if (!curriculumErr.isOk())
+            return curriculumErr;
+        if (used)
+        {
+            domain::AppError cErr = m_repo.replaceIncompleteTasks(planId, scheduledC, &rolled);
+            if (!cErr.isOk())
+                return cErr;
+            QList<domain::DailyTask> persisted;
+            cErr = m_repo.listTasks(planId, &persisted);
+            if (!cErr.isOk())
+                return cErr;
+            const int lessonTotal = curriculumResult.totalKnowledgePoints;
+            if (out)
+            {
+                *out = domain::PlanGenerationResult();
+                out->planId = planId;
+                out->tasks = persisted;
+                fillMetrics(rolled, keptCompleted, lessonTotal, scheduledC, unscheduledC,
+                            overloadedC, out);
+                out->usedCurriculum = true;
+                out->algorithm = curriculumAlgorithm();
+                fillTaskTypeCounts(scheduledC, out);
+                out->rescheduledCount = movedFromPast;
+            }
+            const QString summary = QStringLiteral(
+                "课程重排：新学 %1 / 练习 %2 / 测试 %3 / 复习 %4；未完成顺延 %5")
+                .arg(countOfType(scheduledC, domain::TaskType::New))
+                .arg(countOfType(scheduledC, domain::TaskType::Practice))
+                .arg(countOfType(scheduledC, domain::TaskType::Quiz))
+                .arg(countOfType(scheduledC, domain::TaskType::Review))
+                .arg(movedFromPast);
+            cErr = m_repo.recordRevision(planId, scheduledC.size(), removedIncomplete, movedFromPast,
+                                         keptCompleted, keptLocked, summary,
+                                         curriculumAlgorithm(), curriculumAlgorithmVersion());
+            if (!cErr.isOk())
+                return cErr;
+            return domain::AppError::ok();
+        }
+    }
 
     // 4. 查询知识点
     int totalConfirmed = 0;
@@ -441,6 +636,199 @@ void StudyPlanService::fillMetrics(const domain::PlanConfig &config,
     const int dailyTotalNeeded = static_cast<int>(
         std::ceil(static_cast<double>(dailyNewNeeded) / qMax(0.01, newRatio)));
     out->dailyMinutesNeeded = qMax(config.dailyMinutes, dailyTotalNeeded);
+}
+
+domain::AppError StudyPlanService::generateSimplified(
+    qint64 subjectId, int dailyMinutes, int days, domain::PlanGenerationResult *out)
+{
+    domain::PlanConfig cfg;
+    cfg.subjectId = subjectId;
+    cfg.startDate = QDate::currentDate();
+    cfg.days = days;
+    cfg.dailyMinutes = dailyMinutes;
+    cfg.reviewRatio = 0.3;
+    cfg.allowedWeekdays = {1, 2, 3, 4, 5, 6, 7}; // 简化参数：连续每天学习
+    cfg.allowWeekend = true;
+    return generate(cfg, out);
+}
+
+void StudyPlanService::fillTaskTypeCounts(const QList<domain::DailyTask> &tasks,
+                                          domain::PlanGenerationResult *out)
+{
+    if (!out)
+        return;
+    out->newTaskCount = countOfType(tasks, domain::TaskType::New);
+    out->practiceTaskCount = countOfType(tasks, domain::TaskType::Practice);
+    out->quizTaskCount = countOfType(tasks, domain::TaskType::Quiz);
+    out->reviewTaskCount = countOfType(tasks, domain::TaskType::Review);
+    out->summaryTaskCount = countOfType(tasks, domain::TaskType::Summary);
+}
+
+domain::AppError StudyPlanService::computeCurriculumTasks(
+    const domain::PlanConfig &config,
+    const QSet<qint64> &completedLessonIds,
+    QList<domain::DailyTask> *scheduled,
+    QList<domain::DailyTask> *unscheduled,
+    QSet<QDate> *overloaded,
+    domain::PlanGenerationResult *out,
+    bool *used)
+{
+    if (!scheduled || !unscheduled || !overloaded || !used)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                 QStringLiteral("output pointers must not be null"));
+    scheduled->clear();
+    unscheduled->clear();
+    overloaded->clear();
+    *used = false;
+
+    // 唯一的课时来源：ready 课时，顺序 = 模块 order_index → 课时 order_index（DAG 拓扑序派生）。
+    QList<infra::CurriculumRepository::LessonRow> lessons;
+    const domain::AppError listErr = m_curriculum.listReadyLessons(config.subjectId, &lessons);
+    if (!listErr.isOk())
+        return listErr;
+    if (lessons.isEmpty())
+        return domain::AppError::ok(); // 无课程 → 调用方回落知识点路径
+
+    *used = true;
+    // 顺延只由重排入口传入已顺延的配置决定；首次生成尊重用户给定的起始日期。
+    const domain::PlanConfig &cfg = config;
+    const QList<QDate> dates = cfg.resolvedDates();
+    if (dates.isEmpty())
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                 QStringLiteral("no valid study dates in config"));
+    const int dayCount = dates.size();
+
+    // 待学课时：跳过已完成课时。主知识点 id 用于任务的知识点回指。
+    QHash<qint64, qint64> primaryKnowledge;
+    QList<infra::CurriculumRepository::LessonRow> pendingLessons;
+    for (const infra::CurriculumRepository::LessonRow &lesson : lessons)
+    {
+        QList<qint64> ids;
+        (void)m_curriculum.listLessonKnowledgeIds(lesson.id, &ids);
+        primaryKnowledge.insert(lesson.id, ids.isEmpty() ? 0 : ids.first());
+        if (!completedLessonIds.contains(lesson.id))
+            pendingLessons.append(lesson);
+    }
+
+    const int daily = qMax(1, cfg.dailyMinutes);
+    // 复习/测试计入每日预算：reviewRatio=0 表示明确不排复习类任务。
+    const int reviewBudget = cfg.reviewRatio > 0.0
+                                 ? qMax(1, static_cast<int>(std::lround(daily * cfg.reviewRatio)))
+                                 : 0;
+    const int newBudget = qMax(1, daily - reviewBudget);
+
+    QList<DueTask> dueQueue;
+    int dueSeq = 0;
+    QList<int> quizWindowMinutes;
+    int pendingIdx = 0;
+
+    for (int d = 0; d < dayCount; ++d)
+    {
+        const QDate &date = dates.at(d);
+        int sortOrder = 0;
+        int usedReview = 0;
+        int usedNew = 0;
+
+        // 1) 先排到期的复习/练习/测试：按 dueDay、生成序确定性排序，装入 reviewBudget。
+        std::sort(dueQueue.begin(), dueQueue.end(), [](const DueTask &a, const DueTask &b) {
+            if (a.dueDay != b.dueDay)
+                return a.dueDay < b.dueDay;
+            return a.order < b.order;
+        });
+        for (int i = 0; i < dueQueue.size() && reviewBudget > 0;)
+        {
+            const DueTask &due = dueQueue.at(i);
+            if (due.dueDay > d)
+            {
+                ++i;
+                continue;
+            }
+            if (usedReview == 0 || usedReview + due.minutes <= reviewBudget)
+            {
+                domain::DailyTask t;
+                t.taskType = due.type;
+                t.date = date;
+                t.lessonId = due.lessonId;
+                t.knowledgeId = due.knowledgeId;
+                t.estimatedMinutes = due.minutes;
+                t.sortOrder = sortOrder++;
+                scheduled->append(t);
+                usedReview += due.minutes;
+                dueQueue.removeAt(i);
+            }
+            else
+            {
+                ++i;
+            }
+        }
+        // 当天装不下的到期任务顺延到下一个学习日（过去没排上的同样顺延）。
+        for (DueTask &due : dueQueue)
+            if (due.dueDay <= d)
+                due.dueDay = d + 1;
+
+        // 2) 再排新课时：严格按课程顺序，不跳过前面的课时去塞后面的小课时。
+        while (pendingIdx < pendingLessons.size())
+        {
+            const infra::CurriculumRepository::LessonRow &lesson = pendingLessons.at(pendingIdx);
+            const int est = qMax(5, lesson.estimatedMinutes);
+            if (usedNew > 0 && usedNew + est > newBudget)
+                break;
+            domain::DailyTask t;
+            t.taskType = domain::TaskType::New;
+            t.date = date;
+            t.lessonId = lesson.id;
+            t.knowledgeId = primaryKnowledge.value(lesson.id, 0);
+            t.estimatedMinutes = est;
+            t.sortOrder = sortOrder++;
+            scheduled->append(t);
+            usedNew += est;
+            ++pendingIdx;
+
+            // 首次复习：学后第 1 个学习日；练习：学后第 3 个学习日。
+            if (d + 1 < dayCount)
+                dueQueue.append({ d + 1, dueSeq++, domain::TaskType::Review, lesson.id,
+                                  t.knowledgeId, qMax(5, est / 4) });
+            if (d + 3 < dayCount)
+                dueQueue.append({ d + 3, dueSeq++, domain::TaskType::Practice, lesson.id,
+                                  t.knowledgeId, qMax(8, est / 2) });
+            // 阶段测试：每学满 3 个课时，在下一个学习日安排 1 次 quiz。
+            quizWindowMinutes.append(est);
+            if (quizWindowMinutes.size() >= 3)
+            {
+                int sum = 0;
+                for (int m : quizWindowMinutes)
+                    sum += m;
+                if (d + 1 < dayCount)
+                    dueQueue.append({ d + 1, dueSeq++, domain::TaskType::Quiz, lesson.id,
+                                      t.knowledgeId, qMax(10, sum / 4) });
+                quizWindowMinutes.clear();
+            }
+        }
+
+        if (usedReview + usedNew > daily)
+            overloaded->insert(date);
+    }
+
+    // 剩余待学课时：超出计划容量，如实进入 unscheduled（不丢、不挤占已排日期）。
+    for (; pendingIdx < pendingLessons.size(); ++pendingIdx)
+    {
+        const infra::CurriculumRepository::LessonRow &lesson = pendingLessons.at(pendingIdx);
+        domain::DailyTask t;
+        t.taskType = domain::TaskType::New;
+        t.lessonId = lesson.id;
+        t.knowledgeId = primaryKnowledge.value(lesson.id, 0);
+        t.estimatedMinutes = qMax(5, lesson.estimatedMinutes);
+        unscheduled->append(t);
+    }
+
+    if (out)
+    {
+        out->usedCurriculum = true;
+        out->algorithm = curriculumAlgorithm();
+        out->totalKnowledgePoints = lessons.size();
+        fillTaskTypeCounts(*scheduled, out);
+    }
+    return domain::AppError::ok();
 }
 
 } // namespace application

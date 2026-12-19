@@ -1,0 +1,187 @@
+{
+    "legacy_fallback": 0,
+    "nodes": [
+        {
+            "aliases": [
+            ],
+            "category": "定义与基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-147",
+            "name": "概念定义、基本含义与总体概述",
+            "origin": "system_summary",
+            "parent_id": "定义与基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "组成与结构",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-148",
+            "name": "组成部分、内部结构与层次关系",
+            "origin": "system_summary",
+            "parent_id": "组成与结构"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "分类与类型",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-149",
+            "name": "主要类别、类型划分与分类依据",
+            "origin": "system_summary",
+            "parent_id": "分类与类型"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "原理与机制",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-150",
+            "name": "工作原理、运行机制与内部过程",
+            "origin": "system_summary",
+            "parent_id": "原理与机制"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "操作与流程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-151",
+            "name": "操作步骤、使用流程与执行过程",
+            "origin": "system_summary",
+            "parent_id": "操作与流程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "工具与环境",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-152",
+            "name": "常用工具、开发环境与配置方式",
+            "origin": "system_summary",
+            "parent_id": "工具与环境"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准与规范",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-153",
+            "name": "标准、规范、接口约定与最佳实践约束",
+            "origin": "system_summary",
+            "parent_id": "标准与规范"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "进阶专题",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-154",
+            "name": "高级用法、深入专题与底层机制",
+            "origin": "system_summary",
+            "parent_id": "进阶专题"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "实践与应用",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-155",
+            "name": "应用场景、实践案例与示例",
+            "origin": "system_summary",
+            "parent_id": "实践与应用"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "常见问题与误区",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-156",
+            "name": "常见错误、易错点与误区澄清",
+            "origin": "system_summary",
+            "parent_id": "常见问题与误区"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "对比与辨析",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-157",
+            "name": "相似概念对比、区别与选型辨析",
+            "origin": "system_summary",
+            "parent_id": "对比与辨析"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "历史与发展",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-158",
+            "name": "起源、版本演进与发展脉络",
+            "origin": "system_summary",
+            "parent_id": "历史与发展"
+        }
+    ],
+    "pack_hit": false,
+    "topic": "signal-processing"
+}

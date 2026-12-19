@@ -1,0 +1,727 @@
+{
+    "legacy_fallback": 0,
+    "nodes": [
+        {
+            "aliases": [
+            ],
+            "category": "语法基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-51",
+            "name": "变量",
+            "origin": "system_summary",
+            "parent_id": "语法基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "语法基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-52",
+            "name": "数据类型",
+            "origin": "system_summary",
+            "parent_id": "语法基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "语法基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-53",
+            "name": "控制流",
+            "origin": "system_summary",
+            "parent_id": "语法基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "语法基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-54",
+            "name": "函数",
+            "origin": "system_summary",
+            "parent_id": "语法基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "语法基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-55",
+            "name": "列表推导式",
+            "origin": "system_summary",
+            "parent_id": "语法基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "语法基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-56",
+            "name": "切片",
+            "origin": "system_summary",
+            "parent_id": "语法基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "语法基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-57",
+            "name": "lambda",
+            "origin": "system_summary",
+            "parent_id": "语法基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "语法基础",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-58",
+            "name": "解包",
+            "origin": "system_summary",
+            "parent_id": "语法基础"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内置数据结构",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-59",
+            "name": "列表",
+            "origin": "system_summary",
+            "parent_id": "内置数据结构"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内置数据结构",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-60",
+            "name": "字典",
+            "origin": "system_summary",
+            "parent_id": "内置数据结构"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内置数据结构",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-61",
+            "name": "集合",
+            "origin": "system_summary",
+            "parent_id": "内置数据结构"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内置数据结构",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-62",
+            "name": "元组",
+            "origin": "system_summary",
+            "parent_id": "内置数据结构"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内置数据结构",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-63",
+            "name": "迭代器",
+            "origin": "system_summary",
+            "parent_id": "内置数据结构"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内置数据结构",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-64",
+            "name": "生成器",
+            "origin": "system_summary",
+            "parent_id": "内置数据结构"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内置数据结构",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-65",
+            "name": "deque",
+            "origin": "system_summary",
+            "parent_id": "内置数据结构"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-66",
+            "name": "类与对象",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-67",
+            "name": "继承",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-68",
+            "name": "多态",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-69",
+            "name": "魔术方法",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-70",
+            "name": "dataclass",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-71",
+            "name": "属性",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模块与生态",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-72",
+            "name": "标准库",
+            "origin": "system_summary",
+            "parent_id": "模块与生态"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模块与生态",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-73",
+            "name": "模块",
+            "origin": "system_summary",
+            "parent_id": "模块与生态"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模块与生态",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-74",
+            "name": "pip",
+            "origin": "system_summary",
+            "parent_id": "模块与生态"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模块与生态",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-75",
+            "name": "venv",
+            "origin": "system_summary",
+            "parent_id": "模块与生态"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模块与生态",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-76",
+            "name": "虚拟环境",
+            "origin": "system_summary",
+            "parent_id": "模块与生态"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模块与生态",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-77",
+            "name": "第三方库",
+            "origin": "system_summary",
+            "parent_id": "模块与生态"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模块与生态",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-78",
+            "name": "pathlib",
+            "origin": "system_summary",
+            "parent_id": "模块与生态"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-79",
+            "name": "GIL",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-80",
+            "name": "threading",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-81",
+            "name": "multiprocessing",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-82",
+            "name": "asyncio",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-83",
+            "name": "协程",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-84",
+            "name": "线程池",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "测试与调试",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-85",
+            "name": "pytest",
+            "origin": "system_summary",
+            "parent_id": "测试与调试"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "测试与调试",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-86",
+            "name": "unittest",
+            "origin": "system_summary",
+            "parent_id": "测试与调试"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "测试与调试",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-87",
+            "name": "pdb",
+            "origin": "system_summary",
+            "parent_id": "测试与调试"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "测试与调试",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-88",
+            "name": "单元测试",
+            "origin": "system_summary",
+            "parent_id": "测试与调试"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "测试与调试",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-89",
+            "name": "日志",
+            "origin": "system_summary",
+            "parent_id": "测试与调试"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "测试与调试",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-90",
+            "name": "断言",
+            "origin": "system_summary",
+            "parent_id": "测试与调试"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "性能优化",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-91",
+            "name": "性能优化：核心概念",
+            "origin": "system_summary",
+            "parent_id": "性能优化"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "性能优化",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-92",
+            "name": "内存管理",
+            "origin": "system_summary",
+            "parent_id": "性能优化"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "性能优化",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-93",
+            "name": "cProfile",
+            "origin": "system_summary",
+            "parent_id": "性能优化"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "性能优化",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-94",
+            "name": "C 扩展",
+            "origin": "system_summary",
+            "parent_id": "性能优化"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "性能优化",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-95",
+            "name": "缓存",
+            "origin": "system_summary",
+            "parent_id": "性能优化"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "性能优化",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-96",
+            "name": "向量化",
+            "origin": "system_summary",
+            "parent_id": "性能优化"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "工程实践",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-97",
+            "name": "类型注解",
+            "origin": "system_summary",
+            "parent_id": "工程实践"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "工程实践",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-98",
+            "name": "mypy",
+            "origin": "system_summary",
+            "parent_id": "工程实践"
+        }
+    ],
+    "pack_hit": false,
+    "topic": "python"
+}

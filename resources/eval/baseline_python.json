@@ -1,0 +1,989 @@
+{
+  "topic": "python",
+  "language": "zh",
+  "version": "1.0-frozen",
+  "categories": [
+    "基础语法",
+    "数据类型",
+    "函数",
+    "面向对象",
+    "模块与包",
+    "异常处理",
+    "迭代器与生成器",
+    "装饰器",
+    "并发与异步",
+    "标准库",
+    "虚拟环境",
+    "工程实践"
+  ],
+  "nodes": [
+    {
+      "id": "python.c01",
+      "name": "基础语法",
+      "aliases": [
+        "基础语法",
+        "basic syntax"
+      ],
+      "category": "基础语法",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c01.n01",
+      "name": "缩进与代码块",
+      "aliases": [
+        "缩进",
+        "代码块",
+        "indentation"
+      ],
+      "category": "基础语法",
+      "parent_id": "python.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c01.n02",
+      "name": "变量与赋值",
+      "aliases": [
+        "变量",
+        "赋值",
+        "variable"
+      ],
+      "category": "基础语法",
+      "parent_id": "python.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c01.n03",
+      "name": "运算符",
+      "aliases": [
+        "运算符",
+        "operator"
+      ],
+      "category": "基础语法",
+      "parent_id": "python.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c01.n04",
+      "name": "流程控制",
+      "aliases": [
+        "条件",
+        "循环",
+        "control flow"
+      ],
+      "category": "基础语法",
+      "parent_id": "python.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c01.n05",
+      "name": "输入输出",
+      "aliases": [
+        "input",
+        "print",
+        "输入输出"
+      ],
+      "category": "基础语法",
+      "parent_id": "python.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c02",
+      "name": "数据类型",
+      "aliases": [
+        "数据类型",
+        "data types"
+      ],
+      "category": "数据类型",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c02.n01",
+      "name": "数值类型",
+      "aliases": [
+        "int",
+        "float",
+        "数值"
+      ],
+      "category": "数据类型",
+      "parent_id": "python.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c02.n02",
+      "name": "字符串",
+      "aliases": [
+        "str",
+        "string",
+        "字符串"
+      ],
+      "category": "数据类型",
+      "parent_id": "python.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c02.n03",
+      "name": "列表",
+      "aliases": [
+        "list",
+        "列表"
+      ],
+      "category": "数据类型",
+      "parent_id": "python.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c02.n04",
+      "name": "元组",
+      "aliases": [
+        "tuple",
+        "元组"
+      ],
+      "category": "数据类型",
+      "parent_id": "python.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c02.n05",
+      "name": "字典",
+      "aliases": [
+        "dict",
+        "字典"
+      ],
+      "category": "数据类型",
+      "parent_id": "python.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c03",
+      "name": "函数",
+      "aliases": [
+        "函数",
+        "functions"
+      ],
+      "category": "函数",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c03.n01",
+      "name": "函数定义与调用",
+      "aliases": [
+        "函数",
+        "def",
+        "function"
+      ],
+      "category": "函数",
+      "parent_id": "python.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c03.n02",
+      "name": "参数与默认值",
+      "aliases": [
+        "默认参数",
+        "参数",
+        "default argument"
+      ],
+      "category": "函数",
+      "parent_id": "python.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c03.n03",
+      "name": "可变参数",
+      "aliases": [
+        "args",
+        "kwargs",
+        "可变参数"
+      ],
+      "category": "函数",
+      "parent_id": "python.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c03.n04",
+      "name": "返回值",
+      "aliases": [
+        "return",
+        "返回值"
+      ],
+      "category": "函数",
+      "parent_id": "python.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c03.n05",
+      "name": "作用域与闭包",
+      "aliases": [
+        "作用域",
+        "闭包",
+        "closure",
+        "scope"
+      ],
+      "category": "函数",
+      "parent_id": "python.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c04",
+      "name": "面向对象",
+      "aliases": [
+        "面向对象",
+        "OOP"
+      ],
+      "category": "面向对象",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c04.n01",
+      "name": "类与实例",
+      "aliases": [
+        "类",
+        "实例",
+        "class",
+        "instance"
+      ],
+      "category": "面向对象",
+      "parent_id": "python.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c04.n02",
+      "name": "属性与方法",
+      "aliases": [
+        "属性",
+        "方法",
+        "attribute",
+        "method"
+      ],
+      "category": "面向对象",
+      "parent_id": "python.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c04.n03",
+      "name": "继承",
+      "aliases": [
+        "继承",
+        "inheritance"
+      ],
+      "category": "面向对象",
+      "parent_id": "python.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c04.n04",
+      "name": "多态与鸭子类型",
+      "aliases": [
+        "多态",
+        "鸭子类型",
+        "duck typing"
+      ],
+      "category": "面向对象",
+      "parent_id": "python.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c04.n05",
+      "name": "魔术方法",
+      "aliases": [
+        "魔术方法",
+        "魔法方法",
+        "dunder"
+      ],
+      "category": "面向对象",
+      "parent_id": "python.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c05",
+      "name": "模块与包",
+      "aliases": [
+        "模块与包",
+        "modules and packages"
+      ],
+      "category": "模块与包",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c05.n01",
+      "name": "模块导入",
+      "aliases": [
+        "import",
+        "模块",
+        "module"
+      ],
+      "category": "模块与包",
+      "parent_id": "python.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c05.n02",
+      "name": "包结构",
+      "aliases": [
+        "包",
+        "package"
+      ],
+      "category": "模块与包",
+      "parent_id": "python.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c05.n03",
+      "name": "__init__文件",
+      "aliases": [
+        "init",
+        "包初始化"
+      ],
+      "category": "模块与包",
+      "parent_id": "python.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c05.n04",
+      "name": "相对导入",
+      "aliases": [
+        "相对导入",
+        "relative import"
+      ],
+      "category": "模块与包",
+      "parent_id": "python.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c05.n05",
+      "name": "标准模块组织",
+      "aliases": [
+        "模块组织",
+        "stdlib"
+      ],
+      "category": "模块与包",
+      "parent_id": "python.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c06",
+      "name": "异常处理",
+      "aliases": [
+        "异常处理",
+        "exceptions"
+      ],
+      "category": "异常处理",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c06.n01",
+      "name": "try except finally",
+      "aliases": [
+        "异常捕获",
+        "try",
+        "except"
+      ],
+      "category": "异常处理",
+      "parent_id": "python.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c06.n02",
+      "name": "异常类型",
+      "aliases": [
+        "异常类型",
+        "exception type"
+      ],
+      "category": "异常处理",
+      "parent_id": "python.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c06.n03",
+      "name": "自定义异常",
+      "aliases": [
+        "自定义异常",
+        "custom exception"
+      ],
+      "category": "异常处理",
+      "parent_id": "python.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c06.n04",
+      "name": "with上下文管理",
+      "aliases": [
+        "with",
+        "上下文管理",
+        "context manager"
+      ],
+      "category": "异常处理",
+      "parent_id": "python.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c06.n05",
+      "name": "异常链",
+      "aliases": [
+        "异常链",
+        "exception chaining"
+      ],
+      "category": "异常处理",
+      "parent_id": "python.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c07",
+      "name": "迭代器与生成器",
+      "aliases": [
+        "迭代器与生成器",
+        "iterators and generators"
+      ],
+      "category": "迭代器与生成器",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c07.n01",
+      "name": "可迭代协议",
+      "aliases": [
+        "可迭代",
+        "iterable"
+      ],
+      "category": "迭代器与生成器",
+      "parent_id": "python.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c07.n02",
+      "name": "迭代器",
+      "aliases": [
+        "迭代器",
+        "iterator"
+      ],
+      "category": "迭代器与生成器",
+      "parent_id": "python.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c07.n03",
+      "name": "生成器函数",
+      "aliases": [
+        "生成器",
+        "generator",
+        "yield"
+      ],
+      "category": "迭代器与生成器",
+      "parent_id": "python.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c07.n04",
+      "name": "yield from",
+      "aliases": [
+        "yield from",
+        "委托生成"
+      ],
+      "category": "迭代器与生成器",
+      "parent_id": "python.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c07.n05",
+      "name": "生成器表达式",
+      "aliases": [
+        "生成器表达式",
+        "generator expression"
+      ],
+      "category": "迭代器与生成器",
+      "parent_id": "python.c07",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c08",
+      "name": "装饰器",
+      "aliases": [
+        "装饰器",
+        "decorators"
+      ],
+      "category": "装饰器",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c08.n01",
+      "name": "装饰器原理",
+      "aliases": [
+        "装饰器",
+        "decorator"
+      ],
+      "category": "装饰器",
+      "parent_id": "python.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c08.n02",
+      "name": "函数装饰器",
+      "aliases": [
+        "函数装饰器",
+        "function decorator"
+      ],
+      "category": "装饰器",
+      "parent_id": "python.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c08.n03",
+      "name": "带参装饰器",
+      "aliases": [
+        "带参装饰器",
+        "decorator with arguments"
+      ],
+      "category": "装饰器",
+      "parent_id": "python.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c08.n04",
+      "name": "类装饰器",
+      "aliases": [
+        "类装饰器",
+        "class decorator"
+      ],
+      "category": "装饰器",
+      "parent_id": "python.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c08.n05",
+      "name": "functools.wraps",
+      "aliases": [
+        "wraps",
+        "元信息"
+      ],
+      "category": "装饰器",
+      "parent_id": "python.c08",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c09",
+      "name": "并发与异步",
+      "aliases": [
+        "并发与异步",
+        "concurrency and async"
+      ],
+      "category": "并发与异步",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c09.n01",
+      "name": "threading",
+      "aliases": [
+        "线程",
+        "threading"
+      ],
+      "category": "并发与异步",
+      "parent_id": "python.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c09.n02",
+      "name": "asyncio",
+      "aliases": [
+        "asyncio",
+        "异步IO"
+      ],
+      "category": "并发与异步",
+      "parent_id": "python.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c09.n03",
+      "name": "协程",
+      "aliases": [
+        "协程",
+        "coroutine",
+        "async",
+        "await"
+      ],
+      "category": "并发与异步",
+      "parent_id": "python.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c09.n04",
+      "name": "锁与同步",
+      "aliases": [
+        "锁",
+        "同步",
+        "lock",
+        "synchronization"
+      ],
+      "category": "并发与异步",
+      "parent_id": "python.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c09.n05",
+      "name": "GIL",
+      "aliases": [
+        "GIL",
+        "全局解释器锁"
+      ],
+      "category": "并发与异步",
+      "parent_id": "python.c09",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c10",
+      "name": "标准库",
+      "aliases": [
+        "标准库",
+        "standard library"
+      ],
+      "category": "标准库",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c10.n01",
+      "name": "os与pathlib",
+      "aliases": [
+        "os",
+        "pathlib",
+        "路径"
+      ],
+      "category": "标准库",
+      "parent_id": "python.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c10.n02",
+      "name": "collections",
+      "aliases": [
+        "collections",
+        "容器"
+      ],
+      "category": "标准库",
+      "parent_id": "python.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c10.n03",
+      "name": "datetime",
+      "aliases": [
+        "datetime",
+        "日期时间"
+      ],
+      "category": "标准库",
+      "parent_id": "python.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c10.n04",
+      "name": "json",
+      "aliases": [
+        "json",
+        "序列化"
+      ],
+      "category": "标准库",
+      "parent_id": "python.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c10.n05",
+      "name": "re正则",
+      "aliases": [
+        "re",
+        "regex",
+        "正则"
+      ],
+      "category": "标准库",
+      "parent_id": "python.c10",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c11",
+      "name": "虚拟环境",
+      "aliases": [
+        "虚拟环境",
+        "virtual environment"
+      ],
+      "category": "虚拟环境",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c11.n01",
+      "name": "venv创建",
+      "aliases": [
+        "venv",
+        "虚拟环境"
+      ],
+      "category": "虚拟环境",
+      "parent_id": "python.c11",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c11.n02",
+      "name": "依赖安装",
+      "aliases": [
+        "pip install",
+        "依赖"
+      ],
+      "category": "虚拟环境",
+      "parent_id": "python.c11",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c11.n03",
+      "name": "requirements",
+      "aliases": [
+        "requirements.txt",
+        "依赖清单"
+      ],
+      "category": "虚拟环境",
+      "parent_id": "python.c11",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c11.n04",
+      "name": "包版本管理",
+      "aliases": [
+        "版本",
+        "version",
+        "pip freeze"
+      ],
+      "category": "虚拟环境",
+      "parent_id": "python.c11",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c11.n05",
+      "name": "环境隔离",
+      "aliases": [
+        "环境隔离",
+        "isolation"
+      ],
+      "category": "虚拟环境",
+      "parent_id": "python.c11",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c12",
+      "name": "工程实践",
+      "aliases": [
+        "工程实践",
+        "engineering practice"
+      ],
+      "category": "工程实践",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "python.c12.n01",
+      "name": "项目结构",
+      "aliases": [
+        "项目结构",
+        "project layout"
+      ],
+      "category": "工程实践",
+      "parent_id": "python.c12",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c12.n02",
+      "name": "pytest与unittest",
+      "aliases": [
+        "pytest",
+        "unittest",
+        "单元测试"
+      ],
+      "category": "工程实践",
+      "parent_id": "python.c12",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c12.n03",
+      "name": "PEP8规范",
+      "aliases": [
+        "PEP8",
+        "代码规范"
+      ],
+      "category": "工程实践",
+      "parent_id": "python.c12",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c12.n04",
+      "name": "类型注解",
+      "aliases": [
+        "type hints",
+        "类型注解",
+        "typing"
+      ],
+      "category": "工程实践",
+      "parent_id": "python.c12",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "python.c12.n05",
+      "name": "打包发布",
+      "aliases": [
+        "packaging",
+        "发布",
+        "setuptools"
+      ],
+      "category": "工程实践",
+      "parent_id": "python.c12",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    }
+  ],
+  "node_count": 72
+}

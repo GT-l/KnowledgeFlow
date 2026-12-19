@@ -1,0 +1,1065 @@
+{
+  "topic": "machine-learning",
+  "language": "zh",
+  "version": "1.0-frozen",
+  "categories": [
+    "数学基础",
+    "统计学",
+    "监督学习",
+    "无监督学习",
+    "特征工程",
+    "模型训练",
+    "模型评估",
+    "经典算法",
+    "深度学习基础",
+    "模型优化与实践项目"
+  ],
+  "nodes": [
+    {
+      "id": "machine-learning.c01",
+      "name": "数学基础",
+      "aliases": [
+        "数学基础",
+        "math foundations"
+      ],
+      "category": "数学基础",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c01.n01",
+      "name": "线性代数",
+      "aliases": [
+        "线性代数",
+        "linear algebra"
+      ],
+      "category": "数学基础",
+      "parent_id": "machine-learning.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c01.n02",
+      "name": "向量与矩阵",
+      "aliases": [
+        "向量",
+        "矩阵",
+        "vector",
+        "matrix"
+      ],
+      "category": "数学基础",
+      "parent_id": "machine-learning.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c01.n03",
+      "name": "特征值与特征向量",
+      "aliases": [
+        "特征值",
+        "eigenvalue"
+      ],
+      "category": "数学基础",
+      "parent_id": "machine-learning.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c01.n04",
+      "name": "微积分基础",
+      "aliases": [
+        "微积分",
+        "calculus",
+        "导数"
+      ],
+      "category": "数学基础",
+      "parent_id": "machine-learning.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c01.n05",
+      "name": "梯度与偏导数",
+      "aliases": [
+        "梯度",
+        "偏导",
+        "gradient"
+      ],
+      "category": "数学基础",
+      "parent_id": "machine-learning.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c01.n06",
+      "name": "概率论",
+      "aliases": [
+        "概率",
+        "probability"
+      ],
+      "category": "数学基础",
+      "parent_id": "machine-learning.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c01.n07",
+      "name": "信息论",
+      "aliases": [
+        "熵",
+        "信息论",
+        "entropy"
+      ],
+      "category": "数学基础",
+      "parent_id": "machine-learning.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c02",
+      "name": "统计学",
+      "aliases": [
+        "统计学",
+        "statistics"
+      ],
+      "category": "统计学",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c02.n01",
+      "name": "描述统计",
+      "aliases": [
+        "描述统计",
+        "均值",
+        "方差"
+      ],
+      "category": "统计学",
+      "parent_id": "machine-learning.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c02.n02",
+      "name": "概率分布",
+      "aliases": [
+        "分布",
+        "distribution",
+        "正态分布"
+      ],
+      "category": "统计学",
+      "parent_id": "machine-learning.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c02.n03",
+      "name": "抽样",
+      "aliases": [
+        "抽样",
+        "sampling"
+      ],
+      "category": "统计学",
+      "parent_id": "machine-learning.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c02.n04",
+      "name": "参数估计",
+      "aliases": [
+        "估计",
+        "estimation"
+      ],
+      "category": "统计学",
+      "parent_id": "machine-learning.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c02.n05",
+      "name": "假设检验",
+      "aliases": [
+        "假设检验",
+        "hypothesis test"
+      ],
+      "category": "统计学",
+      "parent_id": "machine-learning.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c02.n06",
+      "name": "置信区间",
+      "aliases": [
+        "置信区间",
+        "confidence interval"
+      ],
+      "category": "统计学",
+      "parent_id": "machine-learning.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c02.n07",
+      "name": "贝叶斯统计",
+      "aliases": [
+        "贝叶斯",
+        "Bayes",
+        "先验后验"
+      ],
+      "category": "统计学",
+      "parent_id": "machine-learning.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c03",
+      "name": "监督学习",
+      "aliases": [
+        "监督学习",
+        "supervised learning"
+      ],
+      "category": "监督学习",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c03.n01",
+      "name": "问题定义",
+      "aliases": [
+        "监督学习",
+        "回归",
+        "分类"
+      ],
+      "category": "监督学习",
+      "parent_id": "machine-learning.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c03.n02",
+      "name": "回归问题",
+      "aliases": [
+        "回归",
+        "regression"
+      ],
+      "category": "监督学习",
+      "parent_id": "machine-learning.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c03.n03",
+      "name": "分类问题",
+      "aliases": [
+        "分类",
+        "classification"
+      ],
+      "category": "监督学习",
+      "parent_id": "machine-learning.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c03.n04",
+      "name": "损失函数",
+      "aliases": [
+        "损失函数",
+        "loss function"
+      ],
+      "category": "监督学习",
+      "parent_id": "machine-learning.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c03.n05",
+      "name": "泛化与过拟合",
+      "aliases": [
+        "泛化",
+        "过拟合",
+        "generalization"
+      ],
+      "category": "监督学习",
+      "parent_id": "machine-learning.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c03.n06",
+      "name": "交叉验证",
+      "aliases": [
+        "交叉验证",
+        "cross validation"
+      ],
+      "category": "监督学习",
+      "parent_id": "machine-learning.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c03.n07",
+      "name": "正则化",
+      "aliases": [
+        "正则化",
+        "regularization",
+        "L1",
+        "L2"
+      ],
+      "category": "监督学习",
+      "parent_id": "machine-learning.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c04",
+      "name": "无监督学习",
+      "aliases": [
+        "无监督学习",
+        "unsupervised learning"
+      ],
+      "category": "无监督学习",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c04.n01",
+      "name": "聚类概述",
+      "aliases": [
+        "聚类",
+        "clustering"
+      ],
+      "category": "无监督学习",
+      "parent_id": "machine-learning.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c04.n02",
+      "name": "K-means",
+      "aliases": [
+        "Kmeans",
+        "K-means"
+      ],
+      "category": "无监督学习",
+      "parent_id": "machine-learning.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c04.n03",
+      "name": "层次聚类",
+      "aliases": [
+        "层次聚类",
+        "hierarchical"
+      ],
+      "category": "无监督学习",
+      "parent_id": "machine-learning.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c04.n04",
+      "name": "DBSCAN",
+      "aliases": [
+        "DBSCAN",
+        "密度聚类"
+      ],
+      "category": "无监督学习",
+      "parent_id": "machine-learning.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c04.n05",
+      "name": "降维",
+      "aliases": [
+        "降维",
+        "dimensionality reduction"
+      ],
+      "category": "无监督学习",
+      "parent_id": "machine-learning.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c04.n06",
+      "name": "PCA",
+      "aliases": [
+        "PCA",
+        "主成分分析"
+      ],
+      "category": "无监督学习",
+      "parent_id": "machine-learning.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c04.n07",
+      "name": "异常检测",
+      "aliases": [
+        "异常检测",
+        "outlier detection"
+      ],
+      "category": "无监督学习",
+      "parent_id": "machine-learning.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c05",
+      "name": "特征工程",
+      "aliases": [
+        "特征工程",
+        "feature engineering"
+      ],
+      "category": "特征工程",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c05.n01",
+      "name": "数据清洗",
+      "aliases": [
+        "清洗",
+        "cleaning"
+      ],
+      "category": "特征工程",
+      "parent_id": "machine-learning.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c05.n02",
+      "name": "缺失值处理",
+      "aliases": [
+        "缺失值",
+        "missing value"
+      ],
+      "category": "特征工程",
+      "parent_id": "machine-learning.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c05.n03",
+      "name": "类别编码",
+      "aliases": [
+        "编码",
+        "one-hot",
+        "encoding"
+      ],
+      "category": "特征工程",
+      "parent_id": "machine-learning.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c05.n04",
+      "name": "归一化与标准化",
+      "aliases": [
+        "归一化",
+        "标准化",
+        "normalization"
+      ],
+      "category": "特征工程",
+      "parent_id": "machine-learning.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c05.n05",
+      "name": "特征选择",
+      "aliases": [
+        "特征选择",
+        "feature selection"
+      ],
+      "category": "特征工程",
+      "parent_id": "machine-learning.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c05.n06",
+      "name": "特征构造",
+      "aliases": [
+        "特征构造",
+        "feature engineering"
+      ],
+      "category": "特征工程",
+      "parent_id": "machine-learning.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c05.n07",
+      "name": "特征管道",
+      "aliases": [
+        "pipeline",
+        "特征管道"
+      ],
+      "category": "特征工程",
+      "parent_id": "machine-learning.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c06",
+      "name": "模型训练",
+      "aliases": [
+        "模型训练",
+        "model training"
+      ],
+      "category": "模型训练",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c06.n01",
+      "name": "数据集划分",
+      "aliases": [
+        "训练集",
+        "验证集",
+        "测试集",
+        "split"
+      ],
+      "category": "模型训练",
+      "parent_id": "machine-learning.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c06.n02",
+      "name": "梯度下降",
+      "aliases": [
+        "梯度下降",
+        "gradient descent"
+      ],
+      "category": "模型训练",
+      "parent_id": "machine-learning.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c06.n03",
+      "name": "反向传播",
+      "aliases": [
+        "反向传播",
+        "backpropagation"
+      ],
+      "category": "模型训练",
+      "parent_id": "machine-learning.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c06.n04",
+      "name": "学习率",
+      "aliases": [
+        "学习率",
+        "learning rate"
+      ],
+      "category": "模型训练",
+      "parent_id": "machine-learning.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c06.n05",
+      "name": "批量与epoch",
+      "aliases": [
+        "batch",
+        "epoch",
+        "mini-batch"
+      ],
+      "category": "模型训练",
+      "parent_id": "machine-learning.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c06.n06",
+      "name": "早停",
+      "aliases": [
+        "early stopping",
+        "早停"
+      ],
+      "category": "模型训练",
+      "parent_id": "machine-learning.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c06.n07",
+      "name": "参数初始化",
+      "aliases": [
+        "初始化",
+        "initialization"
+      ],
+      "category": "模型训练",
+      "parent_id": "machine-learning.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c07",
+      "name": "模型评估",
+      "aliases": [
+        "模型评估",
+        "model evaluation"
+      ],
+      "category": "模型评估",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c07.n01",
+      "name": "准确率与混淆矩阵",
+      "aliases": [
+        "准确率",
+        "混淆矩阵",
+        "confusion matrix"
+      ],
+      "category": "模型评估",
+      "parent_id": "machine-learning.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c07.n02",
+      "name": "精确率与召回率",
+      "aliases": [
+        "精确率",
+        "召回率",
+        "precision",
+        "recall"
+      ],
+      "category": "模型评估",
+      "parent_id": "machine-learning.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c07.n03",
+      "name": "F1值",
+      "aliases": [
+        "F1",
+        "F-score"
+      ],
+      "category": "模型评估",
+      "parent_id": "machine-learning.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c07.n04",
+      "name": "ROC与AUC",
+      "aliases": [
+        "ROC",
+        "AUC"
+      ],
+      "category": "模型评估",
+      "parent_id": "machine-learning.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c07.n05",
+      "name": "回归评估指标",
+      "aliases": [
+        "MSE",
+        "RMSE",
+        "MAE",
+        "回归指标"
+      ],
+      "category": "模型评估",
+      "parent_id": "machine-learning.c07",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c07.n06",
+      "name": "模型对比",
+      "aliases": [
+        "模型对比",
+        "benchmark"
+      ],
+      "category": "模型评估",
+      "parent_id": "machine-learning.c07",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c07.n07",
+      "name": "误差分析",
+      "aliases": [
+        "误差分析",
+        "error analysis"
+      ],
+      "category": "模型评估",
+      "parent_id": "machine-learning.c07",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c08",
+      "name": "经典算法",
+      "aliases": [
+        "经典算法",
+        "classic algorithms"
+      ],
+      "category": "经典算法",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c08.n01",
+      "name": "线性回归",
+      "aliases": [
+        "线性回归",
+        "linear regression"
+      ],
+      "category": "经典算法",
+      "parent_id": "machine-learning.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c08.n02",
+      "name": "逻辑回归",
+      "aliases": [
+        "逻辑回归",
+        "logistic regression"
+      ],
+      "category": "经典算法",
+      "parent_id": "machine-learning.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c08.n03",
+      "name": "决策树",
+      "aliases": [
+        "决策树",
+        "decision tree"
+      ],
+      "category": "经典算法",
+      "parent_id": "machine-learning.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c08.n04",
+      "name": "随机森林",
+      "aliases": [
+        "随机森林",
+        "random forest"
+      ],
+      "category": "经典算法",
+      "parent_id": "machine-learning.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c08.n05",
+      "name": "支持向量机",
+      "aliases": [
+        "SVM",
+        "支持向量机"
+      ],
+      "category": "经典算法",
+      "parent_id": "machine-learning.c08",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c08.n06",
+      "name": "朴素贝叶斯",
+      "aliases": [
+        "朴素贝叶斯",
+        "Naive Bayes"
+      ],
+      "category": "经典算法",
+      "parent_id": "machine-learning.c08",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c08.n07",
+      "name": "梯度提升",
+      "aliases": [
+        "GBDT",
+        "XGBoost",
+        "梯度提升"
+      ],
+      "category": "经典算法",
+      "parent_id": "machine-learning.c08",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c09",
+      "name": "深度学习基础",
+      "aliases": [
+        "深度学习基础",
+        "deep learning basics"
+      ],
+      "category": "深度学习基础",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c09.n01",
+      "name": "神经元与感知机",
+      "aliases": [
+        "感知机",
+        "perceptron",
+        "神经元"
+      ],
+      "category": "深度学习基础",
+      "parent_id": "machine-learning.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c09.n02",
+      "name": "激活函数",
+      "aliases": [
+        "激活函数",
+        "ReLU",
+        "sigmoid"
+      ],
+      "category": "深度学习基础",
+      "parent_id": "machine-learning.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c09.n03",
+      "name": "多层前馈网络",
+      "aliases": [
+        "多层网络",
+        "MLP"
+      ],
+      "category": "深度学习基础",
+      "parent_id": "machine-learning.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c09.n04",
+      "name": "卷积神经网络",
+      "aliases": [
+        "CNN",
+        "卷积"
+      ],
+      "category": "深度学习基础",
+      "parent_id": "machine-learning.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c09.n05",
+      "name": "循环神经网络",
+      "aliases": [
+        "RNN",
+        "LSTM",
+        "循环网络"
+      ],
+      "category": "深度学习基础",
+      "parent_id": "machine-learning.c09",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c09.n06",
+      "name": "优化器",
+      "aliases": [
+        "优化器",
+        "SGD",
+        "Adam"
+      ],
+      "category": "深度学习基础",
+      "parent_id": "machine-learning.c09",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c09.n07",
+      "name": "深度正则化",
+      "aliases": [
+        "Dropout",
+        "批量归一化",
+        "正则化"
+      ],
+      "category": "深度学习基础",
+      "parent_id": "machine-learning.c09",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c10",
+      "name": "模型优化与实践项目",
+      "aliases": [
+        "模型优化与实践项目",
+        "optimization and projects"
+      ],
+      "category": "模型优化与实践项目",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "machine-learning.c10.n01",
+      "name": "超参数调优",
+      "aliases": [
+        "超参数",
+        "网格搜索",
+        "随机搜索"
+      ],
+      "category": "模型优化与实践项目",
+      "parent_id": "machine-learning.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c10.n02",
+      "name": "模型压缩",
+      "aliases": [
+        "剪枝",
+        "量化",
+        "压缩"
+      ],
+      "category": "模型优化与实践项目",
+      "parent_id": "machine-learning.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c10.n03",
+      "name": "项目流程",
+      "aliases": [
+        "端到端",
+        "项目流程"
+      ],
+      "category": "模型优化与实践项目",
+      "parent_id": "machine-learning.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c10.n04",
+      "name": "探索性数据分析",
+      "aliases": [
+        "EDA",
+        "数据探索"
+      ],
+      "category": "模型优化与实践项目",
+      "parent_id": "machine-learning.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "machine-learning.c10.n05",
+      "name": "部署与推理",
+      "aliases": [
+        "部署",
+        "推理",
+        "serving"
+      ],
+      "category": "模型优化与实践项目",
+      "parent_id": "machine-learning.c10",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    }
+  ],
+  "node_count": 78
+}

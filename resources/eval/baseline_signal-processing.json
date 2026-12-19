@@ -1,0 +1,726 @@
+{
+  "topic": "signal-processing",
+  "language": "zh",
+  "version": "1.0-frozen",
+  "categories": [
+    "信号与系统",
+    "傅里叶分析",
+    "采样与量化",
+    "滤波",
+    "变换与谱分析",
+    "数字实现",
+    "应用"
+  ],
+  "nodes": [
+    {
+      "id": "signal-processing.c01",
+      "name": "信号与系统",
+      "aliases": [
+        "信号与系统",
+        "signals and systems"
+      ],
+      "category": "信号与系统",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "signal-processing.c01.n01",
+      "name": "连续与离散信号",
+      "aliases": [
+        "连续信号",
+        "离散信号",
+        "signal"
+      ],
+      "category": "信号与系统",
+      "parent_id": "signal-processing.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c01.n02",
+      "name": "线性时不变系统",
+      "aliases": [
+        "LTI",
+        "线性时不变"
+      ],
+      "category": "信号与系统",
+      "parent_id": "signal-processing.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c01.n03",
+      "name": "卷积",
+      "aliases": [
+        "卷积",
+        "convolution"
+      ],
+      "category": "信号与系统",
+      "parent_id": "signal-processing.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c01.n04",
+      "name": "冲激响应",
+      "aliases": [
+        "冲激响应",
+        "impulse response"
+      ],
+      "category": "信号与系统",
+      "parent_id": "signal-processing.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c01.n05",
+      "name": "频率响应",
+      "aliases": [
+        "频率响应",
+        "frequency response"
+      ],
+      "category": "信号与系统",
+      "parent_id": "signal-processing.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c01.n06",
+      "name": "系统稳定性",
+      "aliases": [
+        "稳定性",
+        "stability"
+      ],
+      "category": "信号与系统",
+      "parent_id": "signal-processing.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c01.n07",
+      "name": "傅里叶级数",
+      "aliases": [
+        "傅里叶级数",
+        "Fourier series"
+      ],
+      "category": "信号与系统",
+      "parent_id": "signal-processing.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c02",
+      "name": "傅里叶分析",
+      "aliases": [
+        "傅里叶分析",
+        "Fourier analysis"
+      ],
+      "category": "傅里叶分析",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "signal-processing.c02.n01",
+      "name": "傅里叶变换",
+      "aliases": [
+        "傅里叶变换",
+        "Fourier transform"
+      ],
+      "category": "傅里叶分析",
+      "parent_id": "signal-processing.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c02.n02",
+      "name": "离散时间傅里叶变换",
+      "aliases": [
+        "DTFT",
+        "离散时间傅里叶"
+      ],
+      "category": "傅里叶分析",
+      "parent_id": "signal-processing.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c02.n03",
+      "name": "离散傅里叶变换",
+      "aliases": [
+        "DFT",
+        "离散傅里叶"
+      ],
+      "category": "傅里叶分析",
+      "parent_id": "signal-processing.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c02.n04",
+      "name": "FFT",
+      "aliases": [
+        "FFT",
+        "快速傅里叶变换"
+      ],
+      "category": "傅里叶分析",
+      "parent_id": "signal-processing.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c02.n05",
+      "name": "频谱",
+      "aliases": [
+        "频谱",
+        "spectrum"
+      ],
+      "category": "傅里叶分析",
+      "parent_id": "signal-processing.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c02.n06",
+      "name": "短时傅里叶",
+      "aliases": [
+        "STFT",
+        "短时傅里叶"
+      ],
+      "category": "傅里叶分析",
+      "parent_id": "signal-processing.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c02.n07",
+      "name": "窗函数",
+      "aliases": [
+        "窗函数",
+        "window function"
+      ],
+      "category": "傅里叶分析",
+      "parent_id": "signal-processing.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c03",
+      "name": "采样与量化",
+      "aliases": [
+        "采样与量化",
+        "sampling and quantization"
+      ],
+      "category": "采样与量化",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "signal-processing.c03.n01",
+      "name": "采样定理",
+      "aliases": [
+        "采样定理",
+        "奈奎斯特",
+        "Nyquist"
+      ],
+      "category": "采样与量化",
+      "parent_id": "signal-processing.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c03.n02",
+      "name": "混叠",
+      "aliases": [
+        "混叠",
+        "aliasing"
+      ],
+      "category": "采样与量化",
+      "parent_id": "signal-processing.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c03.n03",
+      "name": "采样率转换",
+      "aliases": [
+        "采样率",
+        "重采样",
+        "resampling"
+      ],
+      "category": "采样与量化",
+      "parent_id": "signal-processing.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c03.n04",
+      "name": "量化",
+      "aliases": [
+        "量化",
+        "quantization"
+      ],
+      "category": "采样与量化",
+      "parent_id": "signal-processing.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c03.n05",
+      "name": "量化误差",
+      "aliases": [
+        "量化误差",
+        "quantization error"
+      ],
+      "category": "采样与量化",
+      "parent_id": "signal-processing.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c03.n06",
+      "name": "抗混叠滤波",
+      "aliases": [
+        "抗混叠",
+        "anti-aliasing"
+      ],
+      "category": "采样与量化",
+      "parent_id": "signal-processing.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c03.n07",
+      "name": "重建",
+      "aliases": [
+        "信号重建",
+        "reconstruction"
+      ],
+      "category": "采样与量化",
+      "parent_id": "signal-processing.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c04",
+      "name": "滤波",
+      "aliases": [
+        "滤波",
+        "filtering"
+      ],
+      "category": "滤波",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "signal-processing.c04.n01",
+      "name": "滤波器分类",
+      "aliases": [
+        "滤波器",
+        "filter",
+        "低通",
+        "高通"
+      ],
+      "category": "滤波",
+      "parent_id": "signal-processing.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c04.n02",
+      "name": "FIR滤波器",
+      "aliases": [
+        "FIR",
+        "有限冲激响应"
+      ],
+      "category": "滤波",
+      "parent_id": "signal-processing.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c04.n03",
+      "name": "IIR滤波器",
+      "aliases": [
+        "IIR",
+        "无限冲激响应"
+      ],
+      "category": "滤波",
+      "parent_id": "signal-processing.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c04.n04",
+      "name": "巴特沃斯滤波器",
+      "aliases": [
+        "Butterworth",
+        "巴特沃斯"
+      ],
+      "category": "滤波",
+      "parent_id": "signal-processing.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c04.n05",
+      "name": "切比雪夫滤波器",
+      "aliases": [
+        "Chebyshev",
+        "切比雪夫"
+      ],
+      "category": "滤波",
+      "parent_id": "signal-processing.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c04.n06",
+      "name": "设计指标",
+      "aliases": [
+        "截止频率",
+        "阻带",
+        "通带"
+      ],
+      "category": "滤波",
+      "parent_id": "signal-processing.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c04.n07",
+      "name": "自适应滤波",
+      "aliases": [
+        "自适应滤波",
+        "adaptive filter"
+      ],
+      "category": "滤波",
+      "parent_id": "signal-processing.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c05",
+      "name": "变换与谱分析",
+      "aliases": [
+        "变换与谱分析",
+        "transforms and spectral analysis"
+      ],
+      "category": "变换与谱分析",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "signal-processing.c05.n01",
+      "name": "拉普拉斯变换",
+      "aliases": [
+        "拉普拉斯",
+        "Laplace"
+      ],
+      "category": "变换与谱分析",
+      "parent_id": "signal-processing.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c05.n02",
+      "name": "Z变换",
+      "aliases": [
+        "Z变换",
+        "Z-transform"
+      ],
+      "category": "变换与谱分析",
+      "parent_id": "signal-processing.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c05.n03",
+      "name": "小波变换",
+      "aliases": [
+        "小波",
+        "wavelet"
+      ],
+      "category": "变换与谱分析",
+      "parent_id": "signal-processing.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c05.n04",
+      "name": "功率谱密度",
+      "aliases": [
+        "功率谱",
+        "PSD"
+      ],
+      "category": "变换与谱分析",
+      "parent_id": "signal-processing.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c05.n05",
+      "name": "谱估计",
+      "aliases": [
+        "谱估计",
+        "spectral estimation"
+      ],
+      "category": "变换与谱分析",
+      "parent_id": "signal-processing.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c05.n06",
+      "name": "时频分析",
+      "aliases": [
+        "时频",
+        "time-frequency"
+      ],
+      "category": "变换与谱分析",
+      "parent_id": "signal-processing.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c05.n07",
+      "name": "希尔伯特变换",
+      "aliases": [
+        "希尔伯特",
+        "Hilbert"
+      ],
+      "category": "变换与谱分析",
+      "parent_id": "signal-processing.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c06",
+      "name": "数字实现",
+      "aliases": [
+        "数字实现",
+        "digital implementation"
+      ],
+      "category": "数字实现",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "signal-processing.c06.n01",
+      "name": "差分方程",
+      "aliases": [
+        "差分方程",
+        "difference equation"
+      ],
+      "category": "数字实现",
+      "parent_id": "signal-processing.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c06.n02",
+      "name": "传递函数",
+      "aliases": [
+        "传递函数",
+        "transfer function"
+      ],
+      "category": "数字实现",
+      "parent_id": "signal-processing.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c06.n03",
+      "name": "Z域分析",
+      "aliases": [
+        "Z域",
+        "z-domain"
+      ],
+      "category": "数字实现",
+      "parent_id": "signal-processing.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c06.n04",
+      "name": "滤波器系数",
+      "aliases": [
+        "系数",
+        "coefficient"
+      ],
+      "category": "数字实现",
+      "parent_id": "signal-processing.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c06.n05",
+      "name": "定点与浮点",
+      "aliases": [
+        "定点",
+        "浮点",
+        "fixed point"
+      ],
+      "category": "数字实现",
+      "parent_id": "signal-processing.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c06.n06",
+      "name": "实时处理",
+      "aliases": [
+        "实时",
+        "real-time"
+      ],
+      "category": "数字实现",
+      "parent_id": "signal-processing.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c06.n07",
+      "name": "算法复杂度",
+      "aliases": [
+        "复杂度",
+        "complexity"
+      ],
+      "category": "数字实现",
+      "parent_id": "signal-processing.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c07",
+      "name": "应用",
+      "aliases": [
+        "应用",
+        "applications"
+      ],
+      "category": "应用",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "signal-processing.c07.n01",
+      "name": "音频处理",
+      "aliases": [
+        "音频",
+        "audio"
+      ],
+      "category": "应用",
+      "parent_id": "signal-processing.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c07.n02",
+      "name": "图像处理基础",
+      "aliases": [
+        "图像",
+        "image"
+      ],
+      "category": "应用",
+      "parent_id": "signal-processing.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c07.n03",
+      "name": "通信系统",
+      "aliases": [
+        "通信",
+        "communication"
+      ],
+      "category": "应用",
+      "parent_id": "signal-processing.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c07.n04",
+      "name": "生物医学信号",
+      "aliases": [
+        "ECG",
+        "生物医学"
+      ],
+      "category": "应用",
+      "parent_id": "signal-processing.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "signal-processing.c07.n05",
+      "name": "语音识别基础",
+      "aliases": [
+        "语音",
+        "speech"
+      ],
+      "category": "应用",
+      "parent_id": "signal-processing.c07",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    }
+  ],
+  "node_count": 54
+}

@@ -48,7 +48,7 @@
 接线方案（本批完成，不留悬案）：
 
 1. 新增 `Application/DiscoveryPlanService`：`TopicUnderstandingService::analyze` → 从 `ProviderRegistry::infos()/capabilities()` 构造 `QueryProviderTarget`（不硬编码来源）→ `QueryPlanner::plan` → 产出 `QList<PlannedQuery>` + 发现节点种子。
-2. `Domain/Discovery.h` 的 `DiscoveryQueryStatus` 追加 `Planned = 4`（保留原 0–3 数值，旧数据语义不变）；`discovery_queries` 增列 `normalized_query / plan_reason / source_type`，用于断点恢复时原样重放计划。
+2. `Domain/Discovery.h` 的 `DiscoveryQueryRecord` 追加 `planned` 标记；`discovery_queries` 增列 `normalized_query / plan_reason / source_type / is_planned`，用于断点恢复时原样重放计划。**实施修正**：SQLite 无法 ALTER 原 CHECK 约束，因此不新增 `Planned` 状态值，改用 `is_planned=1 + status='pending'` 标识计划查询；旧数据语义完全不变，避免重建表破坏外键。
 3. `HomePage` 删除私有 `planKeywords()`，改为调用 `DiscoveryPlanService`；`AcquisitionPage` 共用同一服务，消除重复规划逻辑。
 4. `KnowledgeDiscoveryEngine` 每个节点消费该节点的 `PlannedQuery`（`queryText/language/dimension/intent/providerId`），`discovery_queries` 记录字段来自计划而非手填；`maxQueriesPerNode` 生效，`maxTotalQueries` 仍为总闸。
 5. 兼容边界：仅"旧任务断点续跑且无计划快照"允许 `node.keyword` 回退，且必须写 `intent='legacy_fallback'` 并计数；**新任务回退数必须为 0**，作为验收硬指标。
@@ -138,7 +138,7 @@
 E12-A 写"v23 前 3 张表"；本批细化为 **v23 共 5 表 + 3 列**，原因：门槛与分阶段任务必须在 B 落表才可测。后续批次新增 v24（`lesson_exercises`）、v25（`lesson_progress`/`lesson_notes`），不再一次性建空表。
 
 - 新表：`curriculum_modules`、`curriculum_lessons`（含 `status/content_version/user_modified/origin`）、`lesson_knowledge_mapping`、`lesson_sections`（含 `section_type/content/evidence_json/origin`）、`curriculum_generation_jobs`（含 `stage/retry_count/payload_json/token_used`）。
-- 加列：`knowledge_points.curriculum_version`、`daily_tasks.lesson_id`（NULL 兼容）、`discovery_queries.normalized_query/plan_reason/source_type`。
+- 加列：`knowledge_points.curriculum_version`、`daily_tasks.lesson_id`（NULL 兼容）、`discovery_queries.normalized_query/plan_reason/source_type/is_planned`。
 - 全部 `CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ADD COLUMN`，事务内执行、失败回滚；`BackupService::coreTables()` 追加 5 张表。
 - 提供 `Database::previewMigration(target=23)` 返回变更清单与预计影响行数；`restoreFromBackup()` 回退验证。用户按钮在 E12-C/I 接入。
 

@@ -789,6 +789,83 @@ const char *const kMigrationV22[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_cov_task    ON coverage_assessments(task_id))",
 };
 
+// ---- v23 迁移（E12-B）：课程体系与分阶段生成任务 ----
+// 纯建表 + 追加列 + 索引；不修改旧列、不重建表（旧数据可直接打开）。
+// SQLite 无法 ALTER CHECK，daily_tasks.task_type 的新取值留待 E12-E 重建表时处理。
+const char *const kMigrationV23[] = {
+    R"(CREATE TABLE IF NOT EXISTS curriculum_modules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        order_index INTEGER NOT NULL DEFAULT 0,
+        learning_goal TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT 'rule',
+        content_origin TEXT NOT NULL DEFAULT '',
+        version INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL))",
+    R"(CREATE TABLE IF NOT EXISTS curriculum_lessons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        module_id INTEGER NOT NULL REFERENCES curriculum_modules(id) ON DELETE CASCADE,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        order_index INTEGER NOT NULL DEFAULT 0,
+        goals_json TEXT NOT NULL DEFAULT '[]',
+        estimated_minutes INTEGER NOT NULL DEFAULT 15,
+        difficulty INTEGER NOT NULL DEFAULT 1,
+        prerequisite_lesson_ids_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'draft'
+            CHECK (status IN ('draft','generating','ready','failed')),
+        content_version INTEGER NOT NULL DEFAULT 0,
+        user_modified INTEGER NOT NULL DEFAULT 0,
+        content_origin TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL))",
+    R"(CREATE TABLE IF NOT EXISTS lesson_knowledge_mapping (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lesson_id INTEGER NOT NULL REFERENCES curriculum_lessons(id) ON DELETE CASCADE,
+        knowledge_id INTEGER NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
+        is_core_goal INTEGER NOT NULL DEFAULT 0,
+        teaching_role TEXT NOT NULL DEFAULT 'primary'
+            CHECK (teaching_role IN ('primary','related')),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(lesson_id, knowledge_id)))",
+    R"(CREATE TABLE IF NOT EXISTS lesson_sections (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lesson_id INTEGER NOT NULL REFERENCES curriculum_lessons(id) ON DELETE CASCADE,
+        section_type TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '',
+        order_index INTEGER NOT NULL DEFAULT 0,
+        domain_template TEXT NOT NULL DEFAULT '',
+        evidence_json TEXT NOT NULL DEFAULT '[]',
+        origin TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL))",
+    R"(CREATE TABLE IF NOT EXISTS curriculum_generation_jobs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        stage TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending','running','done','failed','skipped')),
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        token_used INTEGER NOT NULL DEFAULT 0,
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        error_message TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL))",
+    R"(ALTER TABLE knowledge_points ADD COLUMN curriculum_version TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE daily_tasks ADD COLUMN lesson_id INTEGER REFERENCES curriculum_lessons(id) ON DELETE SET NULL)",
+    R"(ALTER TABLE discovery_queries ADD COLUMN normalized_query TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE discovery_queries ADD COLUMN plan_reason TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE discovery_queries ADD COLUMN source_type TEXT NOT NULL DEFAULT '')",
+    R"(ALTER TABLE discovery_queries ADD COLUMN is_planned INTEGER NOT NULL DEFAULT 0)",
+    R"(CREATE INDEX IF NOT EXISTS idx_clessons_subject_order ON curriculum_lessons(subject_id, module_id, order_index))",
+    R"(CREATE INDEX IF NOT EXISTS idx_clessons_status ON curriculum_lessons(subject_id, status))",
+    R"(CREATE INDEX IF NOT EXISTS idx_cmodules_subject ON curriculum_modules(subject_id, order_index))",
+    R"(CREATE INDEX IF NOT EXISTS idx_sections_lesson ON lesson_sections(lesson_id, order_index))",
+    R"(CREATE INDEX IF NOT EXISTS idx_tasks_subject_date ON daily_tasks(plan_id, date))",
+    R"(CREATE INDEX IF NOT EXISTS idx_jobs_subject_status ON curriculum_generation_jobs(subject_id, status))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1316,6 +1393,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 22;
+    }
+    if (current < 23)
+    {
+        const AppError err = runMigration(db, 23, kMigrationV23,
+                                          sizeof(kMigrationV23) / sizeof(kMigrationV23[0]));
+        if (!err.isOk())
+            return err;
+        current = 23;
     }
     return AppError::ok();
 }

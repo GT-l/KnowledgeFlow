@@ -117,7 +117,8 @@ void fillNode(const QSqlQuery &q, domain::DiscoveryNodeRecord *out)
 
 const char *const kQueryColumns =
     "id, task_id, node_id, provider, query_text, language, dimension, intent, priority, "
-    "status, result_count, fetched_count, error_message, executed_at, created_at";
+    "status, result_count, fetched_count, error_message, executed_at, created_at, "
+    "normalized_query, plan_reason, source_type, is_planned";
 
 void fillQuery(const QSqlQuery &q, domain::DiscoveryQueryRecord *out)
 {
@@ -137,6 +138,10 @@ void fillQuery(const QSqlQuery &q, domain::DiscoveryQueryRecord *out)
     out->errorMessage = q.value(QStringLiteral("error_message")).toString();
     out->executedAt = q.value(QStringLiteral("executed_at")).toString();
     out->createdAt = q.value(QStringLiteral("created_at")).toString();
+    out->normalizedQuery = q.value(QStringLiteral("normalized_query")).toString();
+    out->planReason = q.value(QStringLiteral("plan_reason")).toString();
+    out->sourceType = q.value(QStringLiteral("source_type")).toString();
+    out->planned = q.value(QStringLiteral("is_planned")).toBool();
 }
 
 const char *const kResultColumns =
@@ -750,8 +755,9 @@ domain::AppError DiscoveryRepository::addQuery(const domain::DiscoveryQueryRecor
     if (!q.prepare(QStringLiteral(
             "INSERT INTO discovery_queries "
             "(task_id, node_id, provider, query_text, language, dimension, intent, priority, "
-            "status, result_count, fetched_count, error_message, executed_at, created_at) "
-            "VALUES (:t,:n,:p,:qt,:lang,:dim,:intent,:pr,:st,:rc,:fc,:err,:ea,:ca)")))
+            "status, result_count, fetched_count, error_message, executed_at, created_at, "
+            "normalized_query, plan_reason, source_type, is_planned) "
+            "VALUES (:t,:n,:p,:qt,:lang,:dim,:intent,:pr,:st,:rc,:fc,:err,:ea,:ca,:nq,:prs,:sty,:pl)")))
         return sqlError(QStringLiteral("prepare insert discovery query"), q.lastError());
     q.bindValue(QStringLiteral(":t"), query.taskId);
     q.bindValue(QStringLiteral(":n"), nullableId(query.nodeId));
@@ -767,6 +773,10 @@ domain::AppError DiscoveryRepository::addQuery(const domain::DiscoveryQueryRecor
     q.bindValue(QStringLiteral(":err"), requiredText(query.errorMessage));
     q.bindValue(QStringLiteral(":ea"), nullableText(query.executedAt));
     q.bindValue(QStringLiteral(":ca"), createdAt);
+    q.bindValue(QStringLiteral(":nq"), requiredText(query.normalizedQuery));
+    q.bindValue(QStringLiteral(":prs"), requiredText(query.planReason));
+    q.bindValue(QStringLiteral(":sty"), requiredText(query.sourceType));
+    q.bindValue(QStringLiteral(":pl"), query.planned ? 1 : 0);
     if (!q.exec())
         return sqlError(QStringLiteral("insert discovery query"), q.lastError());
 

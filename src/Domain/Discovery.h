@@ -876,6 +876,10 @@ struct DiscoveryQueryRecord
     QString language;
     QString dimension;
     QString intent;
+    QString normalizedQuery; ///< E12-B：PlannedQuery 归一化文本
+    QString planReason;      ///< E12-B：规划理由
+    QString sourceType;      ///< E12-B：来源类型
+    bool planned = false;    ///< E12-B：由 QueryPlanner 产出、等待引擎消费
     double priority = 0.0;
     DiscoveryQueryStatus status = DiscoveryQueryStatus::Pending;
     int resultCount = 0;

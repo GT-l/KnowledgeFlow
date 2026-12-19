@@ -75,6 +75,16 @@ public:
                                     const QString &hintText,
                                     domain::ResourceKnowledgePoint *out) const override;
 
+    domain::AppError planCurriculumOutline(const QString &topic, const QStringList &seedTexts,
+                                           QStringList *outModules, int *outTokens) const override;
+    domain::AppError refineModule(const QString &moduleTitle, const QStringList &evidenceTexts,
+                                  QStringList *outLessons, int *outTokens) const override;
+    domain::AppError expandSubtopics(const QString &lessonTitle, const QStringList &evidenceTexts,
+                                     QStringList *outSubtopics, int *outTokens) const override;
+    domain::AppError validateCurriculum(const QStringList &outline,
+                                        const QStringList &evidenceTexts,
+                                        QStringList *outGaps, int *outTokens) const override;
+
     /// 连接与模型可用性自检（设置页「测试连接」用）；不返回 Key。
     domain::AppError ping(QString *messageOut = nullptr) const;
 

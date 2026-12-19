@@ -28,6 +28,18 @@ struct LlmConfig
     int maxRetries = 2;
 };
 
+/// E12-B 分阶段课程生成预算：总预算 90k tokens，阶段上限之和 76k，留重试余量。
+struct CurriculumLlmBudget
+{
+    int subjectTotalTokens = 90000;
+    int outlineTokens = 6000;
+    int refineTokens = 3000;
+    int expandTokens = 2000;
+    int validateTokens = 4000;
+    int gapFillTokens = 3000;
+    int maxGapFillRounds = 2;
+};
+
 /// 关系建议的输入节点摘要（只含可直接校验的库内 id/名称/证据文本）。
 struct SemanticNodeRef
 {
@@ -151,6 +163,40 @@ public:
         if (out)
             *out = ResourceKnowledgePoint();
         return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 微课生成不可用"));
+    }
+
+    // ---- E12-B 分阶段课程规划端口（默认不可用，调用方回落规则/资料路径）----
+
+    /// A：根据主题与框架种子规划专业课程大纲（一级模块名列表）。
+    virtual AppError planCurriculumOutline(const QString &topic, const QStringList &seedTexts,
+                                           QStringList *outModules, int *outTokens) const
+    {
+        Q_UNUSED(topic); Q_UNUSED(seedTexts); Q_UNUSED(outModules); Q_UNUSED(outTokens);
+        return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 大纲规划不可用"));
+    }
+
+    /// B：细化一个模块为课时标题列表。
+    virtual AppError refineModule(const QString &moduleTitle, const QStringList &evidenceTexts,
+                                  QStringList *outLessons, int *outTokens) const
+    {
+        Q_UNUSED(moduleTitle); Q_UNUSED(evidenceTexts); Q_UNUSED(outLessons); Q_UNUSED(outTokens);
+        return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 模块细化不可用"));
+    }
+
+    /// C：扩展一个课时的子知识点列表。
+    virtual AppError expandSubtopics(const QString &lessonTitle, const QStringList &evidenceTexts,
+                                     QStringList *outSubtopics, int *outTokens) const
+    {
+        Q_UNUSED(lessonTitle); Q_UNUSED(evidenceTexts); Q_UNUSED(outSubtopics); Q_UNUSED(outTokens);
+        return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 知识点扩展不可用"));
+    }
+
+    /// E：审查知识树并给出缺口/不合理分类建议（每条为一句可读描述）。
+    virtual AppError validateCurriculum(const QStringList &outline, const QStringList &evidenceTexts,
+                                        QStringList *outGaps, int *outTokens) const
+    {
+        Q_UNUSED(outline); Q_UNUSED(evidenceTexts); Q_UNUSED(outGaps); Q_UNUSED(outTokens);
+        return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 体系审查不可用"));
     }
 };
 

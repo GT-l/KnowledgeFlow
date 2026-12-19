@@ -1,6 +1,7 @@
 #include "Application/KnowledgeDiscoveryEngine.h"
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -362,6 +363,19 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
     refreshCounters();
     makeProgress(QStringLiteral("understanding"), nullptr);
 
+    // E12-B：加载 QueryPlanner 预置计划。新任务必须消费 Planned 查询；
+    // 仅旧任务续跑（无计划记录）允许 node.keyword 回退并显式标记 legacy_fallback。
+    QHash<qint64, QList<DiscoveryQueryRecord>> plannedByNode;
+    {
+        QList<DiscoveryQueryRecord> allQueries;
+        if (repo.listQueries(taskId, &allQueries).isOk())
+        {
+            for (const DiscoveryQueryRecord &q : allQueries)
+                if (q.planned && q.status == DiscoveryQueryStatus::Pending && q.nodeId > 0)
+                    plannedByNode[q.nodeId].append(q);
+        }
+    }
+
     QElapsedTimer timer;
     timer.start();
 
@@ -495,30 +509,50 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
 
         if (m_source.search)
         {
-            DiscoveryQueryRecord query;
-            query.taskId = taskId;
-            query.nodeId = node.id;
-            query.provider = QStringLiteral("multi");
-            query.queryText = node.keyword;
-            query.language = config.language;
-            query.dimension = QStringLiteral("discovery");
-            query.intent = QStringLiteral("expansion");
-            query.priority = node.priority;
-            query.status = DiscoveryQueryStatus::Pending;
             qint64 queryId = 0;
-            const AppError qerr = repo.addQuery(query, &queryId);
-            if (!qerr.isOk())
+            QString effectiveQuery = node.keyword;
+            QString effectiveLanguage = config.language;
+            QStringList effectiveProviders = config.providers;
+            const QList<DiscoveryQueryRecord> planned = plannedByNode.value(node.id);
+            if (!planned.isEmpty())
             {
-                fatalError = qerr;
-                errorText = qerr.message();
-                stop = DiscoveryStopReason::Failed;
-                break;
+                const DiscoveryQueryRecord &pq = planned.first();
+                queryId = pq.id;
+                effectiveQuery = pq.queryText;
+                effectiveLanguage = pq.language;
+                if (!pq.provider.isEmpty())
+                    effectiveProviders = QStringList{pq.provider};
+                // 其余计划查询保留在库中，作为可审计的计划快照；本轮按查询预算逐条消费。
+                for (int i = 1; i < planned.size(); ++i)
+                    repo.finishQuery(planned.at(i).id, DiscoveryQueryStatus::Skipped, 0, 0,
+                                     QStringLiteral("deferred by maxQueriesPerNode"));
+            }
+            else
+            {
+                DiscoveryQueryRecord query;
+                query.taskId = taskId;
+                query.nodeId = node.id;
+                query.provider = QStringLiteral("multi");
+                query.queryText = node.keyword;
+                query.language = config.language;
+                query.dimension = QStringLiteral("discovery");
+                query.intent = QStringLiteral("legacy_fallback");
+                query.priority = node.priority;
+                query.status = DiscoveryQueryStatus::Pending;
+                const AppError qerr = repo.addQuery(query, &queryId);
+                if (!qerr.isOk())
+                {
+                    fatalError = qerr;
+                    errorText = qerr.message();
+                    stop = DiscoveryStopReason::Failed;
+                    break;
+                }
             }
             ++queriesExecuted;
 
             QList<SearchResultItem> items;
-            const AppError serr = m_source.search(node.keyword, config.language,
-                                                  config.maxResultsPerQuery, config.providers,
+            const AppError serr = m_source.search(effectiveQuery, effectiveLanguage,
+                                                  config.maxResultsPerQuery, effectiveProviders,
                                                   domain::CancellationToken(), &items);
             if (!serr.isOk())
             {

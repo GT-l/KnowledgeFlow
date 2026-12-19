@@ -1,0 +1,727 @@
+{
+    "legacy_fallback": 0,
+    "nodes": [
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-3",
+            "name": "RAII",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-4",
+            "name": "智能指针",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-5",
+            "name": "unique_ptr",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-6",
+            "name": "shared_ptr",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-7",
+            "name": "weak_ptr",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-8",
+            "name": "内存泄漏",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-9",
+            "name": "栈与堆",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-10",
+            "name": "smart pointer",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "内存管理",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-11",
+            "name": "memory leak",
+            "origin": "system_summary",
+            "parent_id": "内存管理"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模板与泛型",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-12",
+            "name": "函数模板",
+            "origin": "system_summary",
+            "parent_id": "模板与泛型"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模板与泛型",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-13",
+            "name": "类模板",
+            "origin": "system_summary",
+            "parent_id": "模板与泛型"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模板与泛型",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-14",
+            "name": "模板特化",
+            "origin": "system_summary",
+            "parent_id": "模板与泛型"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模板与泛型",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-15",
+            "name": "可变参数模板",
+            "origin": "system_summary",
+            "parent_id": "模板与泛型"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模板与泛型",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-16",
+            "name": "SFINAE",
+            "origin": "system_summary",
+            "parent_id": "模板与泛型"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模板与泛型",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-17",
+            "name": "Concepts",
+            "origin": "system_summary",
+            "parent_id": "模板与泛型"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "模板与泛型",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-18",
+            "name": "variadic template",
+            "origin": "system_summary",
+            "parent_id": "模板与泛型"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准模板库",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-19",
+            "name": "vector",
+            "origin": "system_summary",
+            "parent_id": "标准模板库"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准模板库",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-20",
+            "name": "string",
+            "origin": "system_summary",
+            "parent_id": "标准模板库"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准模板库",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-21",
+            "name": "map",
+            "origin": "system_summary",
+            "parent_id": "标准模板库"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准模板库",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-22",
+            "name": "unordered_map",
+            "origin": "system_summary",
+            "parent_id": "标准模板库"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准模板库",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-23",
+            "name": "迭代器",
+            "origin": "system_summary",
+            "parent_id": "标准模板库"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准模板库",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-24",
+            "name": "STL 算法",
+            "origin": "system_summary",
+            "parent_id": "标准模板库"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准模板库",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-25",
+            "name": "iterator",
+            "origin": "system_summary",
+            "parent_id": "标准模板库"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "标准模板库",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-26",
+            "name": "std::vector",
+            "origin": "system_summary",
+            "parent_id": "标准模板库"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-27",
+            "name": "类与对象",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-28",
+            "name": "继承",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-29",
+            "name": "多态",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-30",
+            "name": "虚函数",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-31",
+            "name": "运算符重载",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "面向对象",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-32",
+            "name": "virtual function",
+            "origin": "system_summary",
+            "parent_id": "面向对象"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-33",
+            "name": "std::thread",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-34",
+            "name": "互斥锁",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-35",
+            "name": "条件变量",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-36",
+            "name": "原子操作",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-37",
+            "name": "内存模型",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-38",
+            "name": "std::future",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "并发编程",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-39",
+            "name": "async",
+            "origin": "system_summary",
+            "parent_id": "并发编程"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "编译与链接",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-40",
+            "name": "编译过程",
+            "origin": "system_summary",
+            "parent_id": "编译与链接"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "编译与链接",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-41",
+            "name": "链接",
+            "origin": "system_summary",
+            "parent_id": "编译与链接"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "编译与链接",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-42",
+            "name": "头文件",
+            "origin": "system_summary",
+            "parent_id": "编译与链接"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "编译与链接",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-43",
+            "name": "CMake",
+            "origin": "system_summary",
+            "parent_id": "编译与链接"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "编译与链接",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-44",
+            "name": "GCC",
+            "origin": "system_summary",
+            "parent_id": "编译与链接"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "编译与链接",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-45",
+            "name": "Clang",
+            "origin": "system_summary",
+            "parent_id": "编译与链接"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "编译与链接",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-46",
+            "name": "MSVC",
+            "origin": "system_summary",
+            "parent_id": "编译与链接"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "现代 C++",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-47",
+            "name": "移动语义",
+            "origin": "system_summary",
+            "parent_id": "现代 C++"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "现代 C++",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-48",
+            "name": "Lambda 表达式",
+            "origin": "system_summary",
+            "parent_id": "现代 C++"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "现代 C++",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-49",
+            "name": "C++11",
+            "origin": "system_summary",
+            "parent_id": "现代 C++"
+        },
+        {
+            "aliases": [
+            ],
+            "category": "现代 C++",
+            "evidence": [
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]",
+                "[\"rule-evidence\"]"
+            ],
+            "id": "lesson-50",
+            "name": "C++17",
+            "origin": "system_summary",
+            "parent_id": "现代 C++"
+        }
+    ],
+    "pack_hit": false,
+    "topic": "cpp"
+}

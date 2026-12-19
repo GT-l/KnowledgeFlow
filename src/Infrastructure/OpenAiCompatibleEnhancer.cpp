@@ -1191,6 +1191,137 @@ AppError OpenAiCompatibleEnhancer::generateLesson(const QString &parentTopic, co
     return AppError::ok();
 }
 
+namespace
+{
+
+/// 从模型 JSON 中读取字符串数组，限制条目数与长度，防止一次性塞入海量列表。
+QStringList readStageList(const QJsonObject &obj, const QString &key, int maxItems, int maxLen)
+{
+    QStringList out;
+    const QJsonArray arr = obj.value(key).toArray();
+    for (const QJsonValue &v : arr)
+    {
+        if (!v.isString())
+            continue;
+        const QString s = v.toString().trimmed().left(maxLen);
+        if (!s.isEmpty() && !out.contains(s))
+            out.append(s);
+        if (out.size() >= maxItems)
+            break;
+    }
+    return out;
+}
+
+} // namespace
+
+AppError OpenAiCompatibleEnhancer::planCurriculumOutline(const QString &topic,
+                                                          const QStringList &seedTexts,
+                                                          QStringList *outModules,
+                                                          int *outTokens) const
+{
+    if (!outModules)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("outline output is null"));
+    outModules->clear();
+    if (outTokens) *outTokens = 0;
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+    const QString systemPrompt = QStringLiteral(
+        "你是课程体系规划专家。根据主题与框架种子，规划 6-12 个专业课程模块，"
+        "要求覆盖基础到进阶、理论与实践，分类必须是该主题自身的专业方向，"
+        "禁止把通用维度直接当作模块，禁止写死任何其他主题的分类。"
+        "只输出 JSON：{\"modules\":[\"模块名\", ...]}，不要解释。");
+    QJsonObject req;
+    req.insert(QStringLiteral("topic"), topic.left(120));
+    req.insert(QStringLiteral("seeds"), QJsonArray::fromStringList(seedTexts.mid(0, 40)));
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt,
+                                  QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact)),
+                                  &obj, 6000);
+    if (!err.isOk()) return err;
+    *outModules = readStageList(obj, QStringLiteral("modules"), 12, 60);
+    if (outTokens) *outTokens = 6000;
+    return outModules->isEmpty() ? llmUnavailable(QStringLiteral("大纲为空")) : AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::refineModule(const QString &moduleTitle,
+                                                 const QStringList &evidenceTexts,
+                                                 QStringList *outLessons, int *outTokens) const
+{
+    if (!outLessons)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("refine output is null"));
+    outLessons->clear();
+    if (outTokens) *outTokens = 0;
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+    const QString systemPrompt = QStringLiteral(
+        "你是课程设计专家。把一个模块细化为 3-8 节可独立学习的课时，按先修顺序排列，"
+        "标题必须具体可学，不要空泛。只输出 JSON：{\"lessons\":[\"课时名\", ...]}。");
+    QJsonObject req;
+    req.insert(QStringLiteral("module"), moduleTitle.left(80));
+    req.insert(QStringLiteral("evidence"), QJsonArray::fromStringList(evidenceTexts.mid(0, 20)));
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt,
+                                  QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact)),
+                                  &obj, 3000);
+    if (!err.isOk()) return err;
+    *outLessons = readStageList(obj, QStringLiteral("lessons"), 8, 80);
+    if (outTokens) *outTokens = 3000;
+    return outLessons->isEmpty() ? llmUnavailable(QStringLiteral("课时细化为空")) : AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::expandSubtopics(const QString &lessonTitle,
+                                                    const QStringList &evidenceTexts,
+                                                    QStringList *outSubtopics, int *outTokens) const
+{
+    if (!outSubtopics)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("expand output is null"));
+    outSubtopics->clear();
+    if (outTokens) *outTokens = 0;
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+    const QString systemPrompt = QStringLiteral(
+        "你是知识工程师。列出一节课时中真正有独立学习价值的子知识点（3-8 个），"
+        "不要重复父标题，不要空泛。只输出 JSON：{\"topics\":[\"知识点\", ...]}。");
+    QJsonObject req;
+    req.insert(QStringLiteral("lesson"), lessonTitle.left(80));
+    req.insert(QStringLiteral("evidence"), QJsonArray::fromStringList(evidenceTexts.mid(0, 20)));
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt,
+                                  QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact)),
+                                  &obj, 2000);
+    if (!err.isOk()) return err;
+    *outSubtopics = readStageList(obj, QStringLiteral("topics"), 8, 80);
+    if (outTokens) *outTokens = 2000;
+    return outSubtopics->isEmpty() ? AppError::ok() : AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::validateCurriculum(const QStringList &outline,
+                                                       const QStringList &evidenceTexts,
+                                                       QStringList *outGaps, int *outTokens) const
+{
+    if (!outGaps)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("validate output is null"));
+    outGaps->clear();
+    if (outTokens) *outTokens = 0;
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+    const QString systemPrompt = QStringLiteral(
+        "你是课程质量审查员。检查课程体系是否缺少核心领域、是否存在空洞分类、重复知识点、"
+        "不合理父子关系、只有理论没有实践、只有基础没有进阶。"
+        "只输出 JSON：{\"gaps\":[\"一句具体的缺口描述\", ...]}；没有缺口返回空数组。");
+    QJsonObject req;
+    req.insert(QStringLiteral("outline"), QJsonArray::fromStringList(outline.mid(0, 120)));
+    req.insert(QStringLiteral("evidence"), QJsonArray::fromStringList(evidenceTexts.mid(0, 20)));
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt,
+                                  QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact)),
+                                  &obj, 4000);
+    if (!err.isOk()) return err;
+    *outGaps = readStageList(obj, QStringLiteral("gaps"), 20, 160);
+    if (outTokens) *outTokens = 4000;
+    return AppError::ok();
+}
+
 AppError OpenAiCompatibleEnhancer::suggestRelations(
     const QList<SemanticNodeRef> &nodes, QList<SemanticRelationSuggestion> *out) const
 {

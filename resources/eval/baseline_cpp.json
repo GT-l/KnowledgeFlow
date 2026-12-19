@@ -1,0 +1,1332 @@
+{
+  "topic": "cpp",
+  "language": "zh",
+  "version": "1.0-frozen",
+  "categories": [
+    "基础语法",
+    "面向对象",
+    "内存管理",
+    "指针与引用",
+    "RAII",
+    "智能指针",
+    "模板",
+    "STL",
+    "现代C++",
+    "并发",
+    "编译与链接",
+    "工程实践"
+  ],
+  "nodes": [
+    {
+      "id": "cpp.c01",
+      "name": "基础语法",
+      "aliases": [
+        "基础语法",
+        "basic syntax"
+      ],
+      "category": "基础语法",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c01.n01",
+      "name": "程序结构与main函数",
+      "aliases": [
+        "程序结构",
+        "main函数",
+        "program structure"
+      ],
+      "category": "基础语法",
+      "parent_id": "cpp.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c01.n02",
+      "name": "变量与常量",
+      "aliases": [
+        "变量",
+        "常量",
+        "variable",
+        "constant"
+      ],
+      "category": "基础语法",
+      "parent_id": "cpp.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c01.n03",
+      "name": "基本数据类型",
+      "aliases": [
+        "数据类型",
+        "内置类型",
+        "data type"
+      ],
+      "category": "基础语法",
+      "parent_id": "cpp.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c01.n04",
+      "name": "运算符与表达式",
+      "aliases": [
+        "运算符",
+        "表达式",
+        "operator",
+        "expression"
+      ],
+      "category": "基础语法",
+      "parent_id": "cpp.c01",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c01.n05",
+      "name": "流程控制",
+      "aliases": [
+        "条件判断",
+        "循环",
+        "control flow",
+        "if",
+        "for"
+      ],
+      "category": "基础语法",
+      "parent_id": "cpp.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c01.n06",
+      "name": "函数与参数传递",
+      "aliases": [
+        "函数",
+        "参数传递",
+        "function",
+        "parameter"
+      ],
+      "category": "基础语法",
+      "parent_id": "cpp.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c01.n07",
+      "name": "作用域与生命周期",
+      "aliases": [
+        "作用域",
+        "生命周期",
+        "scope",
+        "lifetime"
+      ],
+      "category": "基础语法",
+      "parent_id": "cpp.c01",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c02",
+      "name": "面向对象",
+      "aliases": [
+        "面向对象",
+        "OOP"
+      ],
+      "category": "面向对象",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c02.n01",
+      "name": "类与对象",
+      "aliases": [
+        "类",
+        "对象",
+        "class",
+        "object"
+      ],
+      "category": "面向对象",
+      "parent_id": "cpp.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c02.n02",
+      "name": "封装与访问控制",
+      "aliases": [
+        "封装",
+        "访问修饰符",
+        "encapsulation",
+        "public",
+        "private"
+      ],
+      "category": "面向对象",
+      "parent_id": "cpp.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c02.n03",
+      "name": "构造函数与析构函数",
+      "aliases": [
+        "构造",
+        "析构",
+        "constructor",
+        "destructor"
+      ],
+      "category": "面向对象",
+      "parent_id": "cpp.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c02.n04",
+      "name": "继承",
+      "aliases": [
+        "继承",
+        "inheritance",
+        "基类",
+        "派生类"
+      ],
+      "category": "面向对象",
+      "parent_id": "cpp.c02",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c02.n05",
+      "name": "多态",
+      "aliases": [
+        "多态",
+        "polymorphism"
+      ],
+      "category": "面向对象",
+      "parent_id": "cpp.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c02.n06",
+      "name": "虚函数与动态绑定",
+      "aliases": [
+        "虚函数",
+        "动态绑定",
+        "virtual",
+        "动态多态"
+      ],
+      "category": "面向对象",
+      "parent_id": "cpp.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c02.n07",
+      "name": "运算符重载",
+      "aliases": [
+        "运算符重载",
+        "operator overloading"
+      ],
+      "category": "面向对象",
+      "parent_id": "cpp.c02",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c03",
+      "name": "内存管理",
+      "aliases": [
+        "内存管理",
+        "memory management"
+      ],
+      "category": "内存管理",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c03.n01",
+      "name": "栈与堆",
+      "aliases": [
+        "栈",
+        "堆",
+        "stack",
+        "heap"
+      ],
+      "category": "内存管理",
+      "parent_id": "cpp.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c03.n02",
+      "name": "指针",
+      "aliases": [
+        "指针",
+        "pointer"
+      ],
+      "category": "内存管理",
+      "parent_id": "cpp.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c03.n03",
+      "name": "引用",
+      "aliases": [
+        "引用",
+        "reference"
+      ],
+      "category": "内存管理",
+      "parent_id": "cpp.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c03.n04",
+      "name": "动态内存分配",
+      "aliases": [
+        "new",
+        "delete",
+        "动态内存",
+        "dynamic allocation"
+      ],
+      "category": "内存管理",
+      "parent_id": "cpp.c03",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c03.n05",
+      "name": "内存对齐",
+      "aliases": [
+        "对齐",
+        "alignment",
+        "memory layout"
+      ],
+      "category": "内存管理",
+      "parent_id": "cpp.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c03.n06",
+      "name": "对象生命周期",
+      "aliases": [
+        "对象生命周期",
+        "构造顺序",
+        "lifetime"
+      ],
+      "category": "内存管理",
+      "parent_id": "cpp.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c03.n07",
+      "name": "内存泄漏",
+      "aliases": [
+        "泄漏",
+        "leak",
+        "memory leak"
+      ],
+      "category": "内存管理",
+      "parent_id": "cpp.c03",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c04",
+      "name": "指针与引用",
+      "aliases": [
+        "指针与引用",
+        "pointers and references"
+      ],
+      "category": "指针与引用",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c04.n01",
+      "name": "指针基础",
+      "aliases": [
+        "指针",
+        "pointer"
+      ],
+      "category": "指针与引用",
+      "parent_id": "cpp.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c04.n02",
+      "name": "指针运算",
+      "aliases": [
+        "指针运算",
+        "pointer arithmetic"
+      ],
+      "category": "指针与引用",
+      "parent_id": "cpp.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c04.n03",
+      "name": "空指针与悬垂指针",
+      "aliases": [
+        "空指针",
+        "悬垂指针",
+        "nullptr",
+        "dangling"
+      ],
+      "category": "指针与引用",
+      "parent_id": "cpp.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c04.n04",
+      "name": "引用基础",
+      "aliases": [
+        "引用",
+        "reference"
+      ],
+      "category": "指针与引用",
+      "parent_id": "cpp.c04",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c04.n05",
+      "name": "左值与右值引用",
+      "aliases": [
+        "左值",
+        "右值",
+        "rvalue",
+        "lvalue"
+      ],
+      "category": "指针与引用",
+      "parent_id": "cpp.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c04.n06",
+      "name": "const与指针",
+      "aliases": [
+        "const",
+        "常量指针",
+        "const pointer"
+      ],
+      "category": "指针与引用",
+      "parent_id": "cpp.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c04.n07",
+      "name": "函数参数中的指针与引用",
+      "aliases": [
+        "参数传递",
+        "指针参数",
+        "引用参数"
+      ],
+      "category": "指针与引用",
+      "parent_id": "cpp.c04",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c05",
+      "name": "RAII",
+      "aliases": [
+        "RAII",
+        "资源获取即初始化"
+      ],
+      "category": "RAII",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c05.n01",
+      "name": "RAII概念",
+      "aliases": [
+        "RAII",
+        "资源获取即初始化"
+      ],
+      "category": "RAII",
+      "parent_id": "cpp.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c05.n02",
+      "name": "资源获取与释放",
+      "aliases": [
+        "资源获取",
+        "资源释放",
+        "resource acquisition"
+      ],
+      "category": "RAII",
+      "parent_id": "cpp.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c05.n03",
+      "name": "析构与异常安全",
+      "aliases": [
+        "异常安全",
+        "exception safety",
+        "析构"
+      ],
+      "category": "RAII",
+      "parent_id": "cpp.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c05.n04",
+      "name": "作用域守卫",
+      "aliases": [
+        "scope guard",
+        "守卫"
+      ],
+      "category": "RAII",
+      "parent_id": "cpp.c05",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c05.n05",
+      "name": "所有权语义",
+      "aliases": [
+        "所有权",
+        "ownership"
+      ],
+      "category": "RAII",
+      "parent_id": "cpp.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c05.n06",
+      "name": "移动语义与RAII",
+      "aliases": [
+        "移动语义",
+        "move semantics"
+      ],
+      "category": "RAII",
+      "parent_id": "cpp.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c05.n07",
+      "name": "拷贝控制规则",
+      "aliases": [
+        "三五零法则",
+        "rule of five",
+        "拷贝控制"
+      ],
+      "category": "RAII",
+      "parent_id": "cpp.c05",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c06",
+      "name": "智能指针",
+      "aliases": [
+        "智能指针",
+        "smart pointers"
+      ],
+      "category": "智能指针",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c06.n01",
+      "name": "unique_ptr",
+      "aliases": [
+        "unique_ptr",
+        "独占指针"
+      ],
+      "category": "智能指针",
+      "parent_id": "cpp.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c06.n02",
+      "name": "shared_ptr",
+      "aliases": [
+        "shared_ptr",
+        "共享指针"
+      ],
+      "category": "智能指针",
+      "parent_id": "cpp.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c06.n03",
+      "name": "weak_ptr",
+      "aliases": [
+        "weak_ptr",
+        "弱引用"
+      ],
+      "category": "智能指针",
+      "parent_id": "cpp.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c06.n04",
+      "name": "make_unique与make_shared",
+      "aliases": [
+        "make_unique",
+        "make_shared"
+      ],
+      "category": "智能指针",
+      "parent_id": "cpp.c06",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c06.n05",
+      "name": "引用计数",
+      "aliases": [
+        "引用计数",
+        "reference counting"
+      ],
+      "category": "智能指针",
+      "parent_id": "cpp.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c06.n06",
+      "name": "循环引用",
+      "aliases": [
+        "循环引用",
+        "cyclic reference"
+      ],
+      "category": "智能指针",
+      "parent_id": "cpp.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c06.n07",
+      "name": "自定义删除器",
+      "aliases": [
+        "删除器",
+        "deleter"
+      ],
+      "category": "智能指针",
+      "parent_id": "cpp.c06",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c07",
+      "name": "模板",
+      "aliases": [
+        "模板",
+        "templates"
+      ],
+      "category": "模板",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c07.n01",
+      "name": "函数模板",
+      "aliases": [
+        "函数模板",
+        "function template"
+      ],
+      "category": "模板",
+      "parent_id": "cpp.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c07.n02",
+      "name": "类模板",
+      "aliases": [
+        "类模板",
+        "class template"
+      ],
+      "category": "模板",
+      "parent_id": "cpp.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c07.n03",
+      "name": "模板参数",
+      "aliases": [
+        "模板参数",
+        "template parameter"
+      ],
+      "category": "模板",
+      "parent_id": "cpp.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c07.n04",
+      "name": "模板特化",
+      "aliases": [
+        "特化",
+        "specialization"
+      ],
+      "category": "模板",
+      "parent_id": "cpp.c07",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c07.n05",
+      "name": "可变参数模板",
+      "aliases": [
+        "可变参数",
+        "variadic template"
+      ],
+      "category": "模板",
+      "parent_id": "cpp.c07",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c07.n06",
+      "name": "SFINAE",
+      "aliases": [
+        "SFINAE",
+        "替换失败"
+      ],
+      "category": "模板",
+      "parent_id": "cpp.c07",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c07.n07",
+      "name": "Concepts",
+      "aliases": [
+        "概念",
+        "concepts",
+        "C++20"
+      ],
+      "category": "模板",
+      "parent_id": "cpp.c07",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c08",
+      "name": "STL",
+      "aliases": [
+        "STL",
+        "标准库"
+      ],
+      "category": "STL",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c08.n01",
+      "name": "容器概览",
+      "aliases": [
+        "容器",
+        "container",
+        "STL"
+      ],
+      "category": "STL",
+      "parent_id": "cpp.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c08.n02",
+      "name": "vector与list",
+      "aliases": [
+        "vector",
+        "list",
+        "顺序容器"
+      ],
+      "category": "STL",
+      "parent_id": "cpp.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c08.n03",
+      "name": "map与set",
+      "aliases": [
+        "map",
+        "set",
+        "关联容器"
+      ],
+      "category": "STL",
+      "parent_id": "cpp.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c08.n04",
+      "name": "unordered_map",
+      "aliases": [
+        "哈希表",
+        "unordered_map",
+        "hash"
+      ],
+      "category": "STL",
+      "parent_id": "cpp.c08",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c08.n05",
+      "name": "迭代器",
+      "aliases": [
+        "迭代器",
+        "iterator"
+      ],
+      "category": "STL",
+      "parent_id": "cpp.c08",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c08.n06",
+      "name": "常用算法",
+      "aliases": [
+        "算法",
+        "algorithm",
+        "sort",
+        "find"
+      ],
+      "category": "STL",
+      "parent_id": "cpp.c08",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c08.n07",
+      "name": "string与string_view",
+      "aliases": [
+        "字符串",
+        "string",
+        "string_view"
+      ],
+      "category": "STL",
+      "parent_id": "cpp.c08",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c09",
+      "name": "现代C++",
+      "aliases": [
+        "现代C++",
+        "modern C++"
+      ],
+      "category": "现代C++",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c09.n01",
+      "name": "C++11概览",
+      "aliases": [
+        "C++11",
+        "modern C++"
+      ],
+      "category": "现代C++",
+      "parent_id": "cpp.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c09.n02",
+      "name": "C++14特性",
+      "aliases": [
+        "C++14"
+      ],
+      "category": "现代C++",
+      "parent_id": "cpp.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c09.n03",
+      "name": "C++17特性",
+      "aliases": [
+        "C++17"
+      ],
+      "category": "现代C++",
+      "parent_id": "cpp.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c09.n04",
+      "name": "C++20特性",
+      "aliases": [
+        "C++20"
+      ],
+      "category": "现代C++",
+      "parent_id": "cpp.c09",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c09.n05",
+      "name": "Lambda表达式",
+      "aliases": [
+        "lambda",
+        "匿名函数"
+      ],
+      "category": "现代C++",
+      "parent_id": "cpp.c09",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c09.n06",
+      "name": "移动语义与完美转发",
+      "aliases": [
+        "移动语义",
+        "完美转发",
+        "move",
+        "forward"
+      ],
+      "category": "现代C++",
+      "parent_id": "cpp.c09",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c09.n07",
+      "name": "自动类型推导",
+      "aliases": [
+        "auto",
+        "decltype",
+        "类型推导"
+      ],
+      "category": "现代C++",
+      "parent_id": "cpp.c09",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c10",
+      "name": "并发",
+      "aliases": [
+        "并发",
+        "concurrency"
+      ],
+      "category": "并发",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c10.n01",
+      "name": "线程",
+      "aliases": [
+        "thread",
+        "线程"
+      ],
+      "category": "并发",
+      "parent_id": "cpp.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c10.n02",
+      "name": "互斥锁",
+      "aliases": [
+        "mutex",
+        "lock",
+        "锁"
+      ],
+      "category": "并发",
+      "parent_id": "cpp.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c10.n03",
+      "name": "条件变量",
+      "aliases": [
+        "condition variable",
+        "条件变量"
+      ],
+      "category": "并发",
+      "parent_id": "cpp.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c10.n04",
+      "name": "原子操作",
+      "aliases": [
+        "atomic",
+        "原子"
+      ],
+      "category": "并发",
+      "parent_id": "cpp.c10",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c10.n05",
+      "name": "future与promise",
+      "aliases": [
+        "future",
+        "promise",
+        "异步结果"
+      ],
+      "category": "并发",
+      "parent_id": "cpp.c10",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c10.n06",
+      "name": "内存模型",
+      "aliases": [
+        "内存模型",
+        "memory model",
+        "happens-before"
+      ],
+      "category": "并发",
+      "parent_id": "cpp.c10",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c10.n07",
+      "name": "线程安全",
+      "aliases": [
+        "线程安全",
+        "thread safety"
+      ],
+      "category": "并发",
+      "parent_id": "cpp.c10",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c11",
+      "name": "编译与链接",
+      "aliases": [
+        "编译与链接",
+        "build and link"
+      ],
+      "category": "编译与链接",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c11.n01",
+      "name": "编译流程",
+      "aliases": [
+        "编译",
+        "compile",
+        "编译过程"
+      ],
+      "category": "编译与链接",
+      "parent_id": "cpp.c11",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c11.n02",
+      "name": "预处理",
+      "aliases": [
+        "预处理",
+        "preprocessor",
+        "宏"
+      ],
+      "category": "编译与链接",
+      "parent_id": "cpp.c11",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c11.n03",
+      "name": "链接器",
+      "aliases": [
+        "链接",
+        "linker",
+        "链接器"
+      ],
+      "category": "编译与链接",
+      "parent_id": "cpp.c11",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c11.n04",
+      "name": "头文件与include",
+      "aliases": [
+        "头文件",
+        "include",
+        "header"
+      ],
+      "category": "编译与链接",
+      "parent_id": "cpp.c11",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c11.n05",
+      "name": "静态库与动态库",
+      "aliases": [
+        "静态库",
+        "动态库",
+        "static",
+        "dynamic library"
+      ],
+      "category": "编译与链接",
+      "parent_id": "cpp.c11",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c11.n06",
+      "name": "符号与ODR",
+      "aliases": [
+        "符号",
+        "ODR",
+        "one definition rule"
+      ],
+      "category": "编译与链接",
+      "parent_id": "cpp.c11",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c11.n07",
+      "name": "CMake构建",
+      "aliases": [
+        "CMake",
+        "构建系统",
+        "build system"
+      ],
+      "category": "编译与链接",
+      "parent_id": "cpp.c11",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c12",
+      "name": "工程实践",
+      "aliases": [
+        "工程实践",
+        "engineering practice"
+      ],
+      "category": "工程实践",
+      "parent_id": null,
+      "level": 1,
+      "is_core": true,
+      "evidence_hint": "category framework"
+    },
+    {
+      "id": "cpp.c12.n01",
+      "name": "调试技术",
+      "aliases": [
+        "调试",
+        "debug",
+        "gdb"
+      ],
+      "category": "工程实践",
+      "parent_id": "cpp.c12",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c12.n02",
+      "name": "单元测试",
+      "aliases": [
+        "单元测试",
+        "unit test",
+        "gtest"
+      ],
+      "category": "工程实践",
+      "parent_id": "cpp.c12",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c12.n03",
+      "name": "性能分析",
+      "aliases": [
+        "性能分析",
+        "profiling",
+        "perf"
+      ],
+      "category": "工程实践",
+      "parent_id": "cpp.c12",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c12.n04",
+      "name": "代码规范",
+      "aliases": [
+        "代码规范",
+        "style guide"
+      ],
+      "category": "工程实践",
+      "parent_id": "cpp.c12",
+      "level": 2,
+      "is_core": true,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c12.n05",
+      "name": "设计模式",
+      "aliases": [
+        "设计模式",
+        "design pattern"
+      ],
+      "category": "工程实践",
+      "parent_id": "cpp.c12",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c12.n06",
+      "name": "项目结构",
+      "aliases": [
+        "项目结构",
+        "目录组织"
+      ],
+      "category": "工程实践",
+      "parent_id": "cpp.c12",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    },
+    {
+      "id": "cpp.c12.n07",
+      "name": "版本控制",
+      "aliases": [
+        "版本控制",
+        "git"
+      ],
+      "category": "工程实践",
+      "parent_id": "cpp.c12",
+      "level": 2,
+      "is_core": false,
+      "evidence_hint": "domain framework"
+    }
+  ],
+  "node_count": 96
+}

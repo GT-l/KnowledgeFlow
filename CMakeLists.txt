@@ -30,6 +30,7 @@ add_library(kf_core STATIC
     src/Domain/AppPaths.h
     src/Domain/AppPaths.cpp
     src/Domain/CancellationToken.h
+    src/Domain/Curriculum.h
     src/Domain/Acquisition.h
     src/Domain/Discovery.h
     src/Domain/Llm.h
@@ -74,6 +75,14 @@ add_library(kf_core STATIC
     src/Application/TopicUnderstandingService.cpp
     src/Application/QueryPlanner.h
     src/Application/QueryPlanner.cpp
+    src/Application/DiscoveryPlanService.h
+    src/Application/DiscoveryPlanService.cpp
+    src/Application/CurriculumPlanner.h
+    src/Application/CurriculumPlanner.cpp
+    src/Application/CurriculumValidator.h
+    src/Application/CurriculumValidator.cpp
+    src/Application/CurriculumGenerationJob.h
+    src/Application/CurriculumGenerationJob.cpp
     src/Application/ProviderRegistry.h
     src/Application/ProviderRegistry.cpp
     src/Application/SearchFusion.h
@@ -288,6 +297,8 @@ add_library(kf_core STATIC
     src/Infrastructure/KnowledgeRepository.cpp
     src/Infrastructure/DiscoveryRepository.h
     src/Infrastructure/DiscoveryRepository.cpp
+    src/Infrastructure/CurriculumRepository.h
+    src/Infrastructure/CurriculumRepository.cpp
     src/Infrastructure/DomainProfileStore.h
     src/Infrastructure/DomainProfileStore.cpp
     src/Infrastructure/NullSemanticEnhancer.h
@@ -965,3 +976,24 @@ add_executable(kf_perf_tests
 target_link_libraries(kf_perf_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 
 add_test(NAME kf_perf COMMAND kf_perf_tests)
+
+# ---------------------------------------------------------------
+# E12-B：课程体系 / QueryPlanner 接线 / 首屏性能预算
+# ---------------------------------------------------------------
+add_executable(kf_e12b_curriculum_tests
+    src/tests/test_e12b_curriculum.cpp
+)
+target_link_libraries(kf_e12b_curriculum_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12b_curriculum COMMAND kf_e12b_curriculum_tests)
+
+add_executable(kf_e12b_query_planner_tests
+    src/tests/test_e12b_query_planner.cpp
+)
+target_link_libraries(kf_e12b_query_planner_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12b_query_planner COMMAND kf_e12b_query_planner_tests)
+
+add_executable(kf_e12b_perf_tests
+    src/tests/test_e12b_perf.cpp
+)
+target_link_libraries(kf_e12b_perf_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12b_perf COMMAND kf_e12b_perf_tests)

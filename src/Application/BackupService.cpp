@@ -130,7 +130,12 @@ QStringList BackupService::coreTables()
                        QStringLiteral("discovery_queries"),
                        QStringLiteral("discovery_results"),
                        QStringLiteral("discovery_runs"),
-                       QStringLiteral("coverage_assessments")};
+                       QStringLiteral("coverage_assessments"),
+                       QStringLiteral("curriculum_modules"),
+                       QStringLiteral("curriculum_lessons"),
+                       QStringLiteral("lesson_knowledge_mapping"),
+                       QStringLiteral("lesson_sections"),
+                       QStringLiteral("curriculum_generation_jobs")};
 }
 
 domain::AppError BackupService::writeSidecar(const domain::BackupMeta &meta,

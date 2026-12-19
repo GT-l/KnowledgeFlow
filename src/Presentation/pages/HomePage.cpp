@@ -1,6 +1,7 @@
 #include "HomePage.h"
 
 #include "../../Application/AcquisitionService.h"
+#include "../../Application/DiscoveryPlanService.h"
 #include "../../Application/DiscoveryRuntime.h"
 #include "../../Application/KnowledgeDiscoveryJob.h"
 #include "../../Application/KnowledgeService.h"
@@ -63,65 +64,7 @@ QString friendlyStage(const QString &stage)
     return QStringLiteral("准备中");
 }
 
-/// 关键词计划：按优先级排序、去重、限量，避免用户做任何勾选。
-QList<domain::ExpandedKeyword> planKeywords(const domain::TopicUnderstandingResult &result,
-                                             const QString &rootTopic, int limit)
-{
-    QList<domain::ExpandedKeyword> out;
-    QSet<QString> seen;
-    const QString rootNorm =
-        application::KnowledgeCandidateExtractor::normalizeKeyword(rootTopic);
-    seen.insert(rootNorm);
-    QList<domain::ExpandedKeyword> sorted = result.keywords;
-    std::sort(sorted.begin(), sorted.end(),
-              [](const domain::ExpandedKeyword &a, const domain::ExpandedKeyword &b) {
-                  return a.priority > b.priority;
-              });
-    // AI 关键词丰富优先级被封顶（低于领域包词），如果只按 priority 截断，LLM 词永远进不了
-    // 首页的一步式计划；这里为 LLM 建议词预留最多 8 个名额，确保丰富结果真正被使用。
-    QList<domain::ExpandedKeyword> nonLlm;
-    QList<domain::ExpandedKeyword> llm;
-    for (const domain::ExpandedKeyword &kw : sorted)
-    {
-        if (kw.source == domain::KeywordSource::Llm)
-            llm.append(kw);
-        else
-            nonLlm.append(kw);
-    }
-    const int llmQuota = qMin(8, qMax(2, limit / 3));
-    QList<domain::ExpandedKeyword> selected;
-    for (const domain::ExpandedKeyword &kw : nonLlm)
-    {
-        if (selected.size() >= limit - qMin(llmQuota, llm.size()))
-            break;
-        selected.append(kw);
-    }
-    int llmTaken = 0;
-    for (const domain::ExpandedKeyword &kw : llm)
-    {
-        if (selected.size() >= limit || llmTaken >= llmQuota)
-            break;
-        selected.append(kw);
-        ++llmTaken;
-    }
-    std::sort(selected.begin(), selected.end(),
-              [](const domain::ExpandedKeyword &a, const domain::ExpandedKeyword &b) {
-                  return a.priority > b.priority;
-              });
-    for (const domain::ExpandedKeyword &kw : selected)
-    {
-        if (out.size() >= limit)
-            break;
-        if (kw.keyword.trimmed().isEmpty())
-            continue;
-        const QString norm = application::KnowledgeCandidateExtractor::normalizeKeyword(kw.keyword);
-        if (norm.isEmpty() || seen.contains(norm))
-            continue;
-        seen.insert(norm);
-        out.append(kw);
-    }
-    return out;
-}
+// E12-B：首页不再私有规划关键词；统一由 DiscoveryPlanService 消费 QueryPlanner 的 PlannedQuery。
 
 } // namespace
 
@@ -508,37 +451,42 @@ bool HomePage::generateKnowledgeSystem(const QString &topicText)
     m_subjectId = 0;
     setStage(QStringLiteral("理解主题"), QStringLiteral("正在识别「%1」的领域与知识点结构…").arg(topic), 8);
 
-    // 1. 主题理解 + 关键词计划（规则/领域包 + 可选 AI 关键词丰富；无用户操作）
+    // 1. 主题理解 + QueryPlanner 查询计划（规则/领域包 + 可选 AI 丰富；无用户操作）
     std::shared_ptr<domain::ISemanticEnhancer> enhancer = m_services.enhancer;
     if (!enhancer)
         enhancer = infra::LlmConfigStore::makeEnhancer();
     const bool llmActive = enhancer && enhancer->available();
     if (llmActive)
-        setStage(QStringLiteral("理解主题"), QStringLiteral("正在用 AI 丰富「%1」的关键词…").arg(topic), 8);
-    infra::DomainProfileStore store;
-    application::TopicUnderstandingService understanding(store, llmActive ? enhancer.get() : nullptr);
-    domain::TopicUnderstandingRequest request;
-    request.topic = topic;
-    request.language = QStringLiteral("zh");
-    request.llmEnhanced = llmActive;
+        setStage(QStringLiteral("理解主题"), QStringLiteral("正在用 AI 规划「%1」的课程体系…").arg(topic), 8);
+
+    domain::DiscoveryConfig planConfig;
+    planConfig.language = QStringLiteral("zh");
+    planConfig.useLlmEnhancement = llmActive;
+    planConfig.maxQueriesPerNode = llmActive ? 2 : 5;
+    application::DiscoveryPlanService planService(*m_services.database,
+                                                  m_services.acquisition
+                                                      ? &m_services.acquisition->providerRegistry()
+                                                      : nullptr);
+    planService.setEnhancer(enhancer);
     domain::TopicUnderstandingResult understood;
-    const domain::AppError analyzeErr = understanding.analyze(request, &understood);
+    QList<domain::PlannedQuery> plannedQueries;
+    const domain::AppError analyzeErr =
+        planService.plan(topic, QStringLiteral("zh"), planConfig, &understood, &plannedQueries);
     if (!analyzeErr.isOk())
     {
         setStage(QStringLiteral("失败"), analyzeErr.userMessage(), 0);
         setBusy(false);
         return false;
     }
-    const QList<domain::ExpandedKeyword> keywords =
-        planKeywords(understood, topic, llmActive ? 12 : 24);
+    const int keywordCount = plannedQueries.size();
     const QString domainText = understood.profile.primaryDomain.isEmpty()
                                    ? QStringLiteral("通用")
                                    : understood.profile.primaryDomain;
     if (m_domainLabel)
         m_domainLabel->setText(
-            QStringLiteral("已识别领域：%1 ｜ 自动生成 %2 个关键词%3，无需手动勾选。")
+            QStringLiteral("已识别领域：%1 ｜ 自动生成 %2 条查询计划%3，无需手动勾选。")
                 .arg(domainText)
-                .arg(keywords.size())
+                .arg(keywordCount)
                 .arg(llmActive ? QStringLiteral("（含 AI 关键词丰富）") : QString()));
 
     // 2. 主题：同名复用，否则自动创建
@@ -620,43 +568,19 @@ bool HomePage::generateKnowledgeSystem(const QString &topicText)
         return false;
     }
 
-    // 4. 根节点 + 自动关键词计划节点
-    domain::DiscoveryNodeRecord root;
-    root.taskId = m_taskId;
-    root.subjectId = m_subjectId;
-    root.keyword = topic;
-    root.normalizedKeyword = application::KnowledgeCandidateExtractor::normalizeKeyword(topic);
-    root.depth = 0;
-    root.priority = 1.0;
-    root.status = domain::DiscoveryNodeStatus::Pending;
-    root.sourceOrigin = QStringLiteral("root");
-    root.reason = QStringLiteral("用户输入的主题");
+    // 4. 由 DiscoveryPlanService 落库 PlannedQuery 与 depth=1 节点（QueryPlanner 唯一入口）
     qint64 rootId = 0;
-    bool inserted = false;
-    const domain::AppError rootErr = repo.addNode(root, &rootId, &inserted);
-    if (!rootErr.isOk() || rootId <= 0)
+    int legacyFallback = 0;
+    const domain::AppError planErr = planService.persist(m_taskId, m_subjectId, understood,
+                                                          plannedQueries, &rootId,
+                                                          &legacyFallback);
+    if (!planErr.isOk() || rootId <= 0)
     {
         repo.deleteTask(m_taskId);
-        setStage(QStringLiteral("失败"), rootErr.userMessage(), 0);
+        setStage(QStringLiteral("失败"), planErr.isOk() ? QStringLiteral("计划落库失败")
+                                                        : planErr.userMessage(), 0);
         setBusy(false);
         return false;
-    }
-    for (const domain::ExpandedKeyword &kw : keywords)
-    {
-        domain::DiscoveryNodeRecord node;
-        node.taskId = m_taskId;
-        node.subjectId = m_subjectId;
-        node.parentNodeId = rootId;
-        node.keyword = kw.keyword;
-        node.normalizedKeyword = application::KnowledgeCandidateExtractor::normalizeKeyword(kw.keyword);
-        node.depth = 1;
-        node.priority = kw.priority;
-        node.status = domain::DiscoveryNodeStatus::Pending;
-        node.sourceOrigin = QStringLiteral("domain-pack");
-        node.reason = kw.reason;
-        qint64 nodeId = 0;
-        bool nodeInserted = false;
-        repo.addNode(node, &nodeId, &nodeInserted);
     }
 
     // 5. 后台执行（回调来自真实来源装配或测试注入）

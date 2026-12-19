@@ -32,6 +32,7 @@ add_library(kf_core STATIC
     src/Domain/CancellationToken.h
     src/Domain/Curriculum.h
     src/Domain/LessonProgress.h
+    src/Domain/Exercise.h
     src/Domain/Acquisition.h
     src/Domain/Discovery.h
     src/Domain/Llm.h
@@ -123,6 +124,8 @@ add_library(kf_core STATIC
     src/Application/StudyPlanService.cpp
     src/Application/LessonProgressService.h
     src/Application/LessonProgressService.cpp
+    src/Application/ExerciseService.h
+    src/Application/ExerciseService.cpp
     src/Application/LearningService.h
     src/Application/LearningService.cpp
     src/Application/LearningContentService.h
@@ -310,6 +313,8 @@ add_library(kf_core STATIC
     src/Infrastructure/CurriculumRepository.cpp
     src/Infrastructure/LessonProgressRepository.h
     src/Infrastructure/LessonProgressRepository.cpp
+    src/Infrastructure/ExerciseRepository.h
+    src/Infrastructure/ExerciseRepository.cpp
     src/Infrastructure/DomainProfileStore.h
     src/Infrastructure/DomainProfileStore.cpp
     src/Infrastructure/NullSemanticEnhancer.h
@@ -1048,3 +1053,12 @@ add_executable(kf_e12f_study_session_tests
 )
 target_link_libraries(kf_e12f_study_session_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 add_test(NAME kf_e12f_study_session COMMAND kf_e12f_study_session_tests)
+
+# ---------------------------------------------------------------
+# E12-G：练习、自测与结果反馈（六种题型 / 判分 / 错因 / 重学推荐）
+# ---------------------------------------------------------------
+add_executable(kf_e12g_exercise_tests
+    src/tests/test_e12g_exercise.cpp
+)
+target_link_libraries(kf_e12g_exercise_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12g_exercise COMMAND kf_e12g_exercise_tests)

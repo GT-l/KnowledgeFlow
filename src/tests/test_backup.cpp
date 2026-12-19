@@ -307,7 +307,7 @@ void TestBackup::discoveryTablesAreCoveredByBackupRoundTrip()
     {
         QVERIFY2(core.contains(QString::fromLatin1(t)), t);
     }
-    QCOMPARE(core.size(), 27);
+    QCOMPARE(core.size(), 28);
 
     infra::SubjectRepository subjects(db);
     qint64 subjectId = 0;

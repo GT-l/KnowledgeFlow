@@ -38,7 +38,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12f-session-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/session.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 25);
+        QCOMPARE(m_db->schemaVersion(), 26);
     }
 
     void cleanupTestCase()

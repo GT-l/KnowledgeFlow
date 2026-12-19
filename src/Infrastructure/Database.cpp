@@ -928,6 +928,29 @@ const char *const kMigrationV25[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_lnotes_lesson ON lesson_notes(lesson_id, id))",
 };
 
+// ---- v26 迁移（E12-G）：课时练习/自测题与判分反馈 ----
+// 六种题型；答案/解析/错因与题干同表存放，listForLesson(includeAnswers=false) 时不下发。
+// 自动生成题（source='generated'）可整批替换，user/verified 手工题受保护。
+const char *const kMigrationV26[] = {
+    R"(CREATE TABLE IF NOT EXISTS lesson_exercises (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lesson_id INTEGER NOT NULL REFERENCES curriculum_lessons(id) ON DELETE CASCADE,
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+        question_type TEXT NOT NULL DEFAULT 'single'
+            CHECK (question_type IN ('single','multiple','judge','blank','short_answer','coding')),
+        stem TEXT NOT NULL,
+        options_json TEXT NOT NULL DEFAULT '[]',
+        answer_json TEXT NOT NULL DEFAULT '{}',
+        explanation TEXT NOT NULL DEFAULT '',
+        wrong_reason TEXT NOT NULL DEFAULT '',
+        difficulty INTEGER NOT NULL DEFAULT 2 CHECK (difficulty BETWEEN 1 AND 5),
+        source TEXT NOT NULL DEFAULT 'generated'
+            CHECK (source IN ('generated','user','verified')),
+        created_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE INDEX IF NOT EXISTS idx_lexercises_lesson ON lesson_exercises(lesson_id, id))",
+    R"(CREATE INDEX IF NOT EXISTS idx_lexercises_knowledge ON lesson_exercises(knowledge_id))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1506,6 +1529,14 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 25;
+    }
+    if (current < 26)
+    {
+        const AppError err = runMigration(db, 26, kMigrationV26,
+                                          sizeof(kMigrationV26) / sizeof(kMigrationV26[0]));
+        if (!err.isOk())
+            return err;
+        current = 26;
     }
     return AppError::ok();
 }

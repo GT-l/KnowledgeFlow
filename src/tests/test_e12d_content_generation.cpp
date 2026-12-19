@@ -88,7 +88,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12d-content-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/content.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 24);
+        QCOMPARE(m_db->schemaVersion(), 25);
     }
 
     void cleanupTestCase()

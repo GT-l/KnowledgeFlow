@@ -696,8 +696,26 @@ void TodayPage::startSelectedTask()
     setNote(QStringLiteral("已开始（学习记录 #%1）。先阅读下方的「标题 / 内容 / 示例」，学完后填写实际耗时并点「完成」。")
                 .arg(recordId),
             false);
+    // E12-F：课时任务直达独立学习会话（真实计时/笔记/16 项章节）。
+    const domain::DailyTask *task = findTask(taskId);
+    const qint64 lessonId = task ? task->lessonId : 0;
     reloadTasks();
     showContentForTask(selectedTaskId());
+    if (lessonId > 0)
+        emit requestOpenStudySession(lessonId);
+}
+
+qint64 TodayPage::firstTaskLessonId() const
+{
+    for (const domain::DailyTask &t : m_tasks)
+    {
+        if (t.status == domain::TaskStatus::Pending || t.status == domain::TaskStatus::InProgress)
+        {
+            if (t.lessonId > 0)
+                return t.lessonId;
+        }
+    }
+    return 0;
 }
 
 void TodayPage::completeSelectedTask()

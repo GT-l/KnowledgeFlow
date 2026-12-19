@@ -114,6 +114,31 @@ inline QString toString(SectionType type)
     return QStringLiteral("objective");
 }
 
+/// 16 项教学结构的中文标签（章节导航与卡片标题共用）。
+inline QString sectionTypeLabel(SectionType type)
+{
+    switch (type)
+    {
+    case SectionType::Concept:            return QStringLiteral("概念卡");
+    case SectionType::Objective:          return QStringLiteral("学习目标");
+    case SectionType::Why:                return QStringLiteral("为什么学");
+    case SectionType::Principle:          return QStringLiteral("原理解释");
+    case SectionType::Formula:            return QStringLiteral("公式");
+    case SectionType::Steps:              return QStringLiteral("步骤");
+    case SectionType::Example:            return QStringLiteral("示例");
+    case SectionType::ExampleWalkthrough: return QStringLiteral("示例讲解");
+    case SectionType::Comparison:         return QStringLiteral("对比表");
+    case SectionType::Pitfall:            return QStringLiteral("常见误区");
+    case SectionType::Relation:           return QStringLiteral("知识关联");
+    case SectionType::Practice:           return QStringLiteral("练习");
+    case SectionType::SelfCheck:          return QStringLiteral("自测");
+    case SectionType::Summary:            return QStringLiteral("总结");
+    case SectionType::Further:            return QStringLiteral("延伸阅读");
+    case SectionType::Source:             return QStringLiteral("资料来源");
+    }
+    return QStringLiteral("章节");
+}
+
 inline SectionType sectionTypeFromString(const QString &text)
 {
     if (text == QStringLiteral("concept")) return SectionType::Concept;

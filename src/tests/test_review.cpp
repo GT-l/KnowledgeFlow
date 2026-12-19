@@ -65,7 +65,7 @@ void TestReview::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-review-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/review-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 24);
+    QCOMPARE(m_db->schemaVersion(), 25);
     m_service = std::make_unique<application::ReviewService>(*m_db);
 }
 

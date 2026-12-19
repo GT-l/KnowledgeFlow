@@ -32,6 +32,7 @@ class KnowledgeService;
 class LearningContentService;
 class LearningPathService;
 class LearningService;
+class LessonProgressService;
 class MasteryService;
 class PacingService;
 class QuizCompositionService;
@@ -62,6 +63,7 @@ class QuizPage;
 class ReportPage;
 class SettingsPage;
 class StatsPage;
+class StudySessionPage;
 class SubjectsPage;
 class TodayPage;
 class WrongPage;
@@ -94,6 +96,8 @@ struct AppServices
     application::LearningPathService *learningPath = nullptr;
     application::ExamService *exam = nullptr;
     application::ReportService *report = nullptr;
+    /// E12-F：学习会话（真实计时/笔记/完成进度）。
+    application::LessonProgressService *lessonProgress = nullptr;
     /// E11-J：知识发现后台任务/树预览/覆盖度评估使用（空则采集页显示知识发现不可用）。
     infra::Database *database = nullptr;
     application::DiscoverySourceCallbacks discoveryCallbacks;
@@ -139,7 +143,8 @@ public:
         PageWrong,      ///< B10 错题本
         PageStats,      ///< B10 学习统计
         PageReport,     ///< D05 学习报告导出
-        PageSettings    ///< D01 设置与备份恢复
+        PageSettings,   ///< D01 设置与备份恢复
+        PageStudySession ///< E12-F 独立沉浸式学习会话（隐藏侧栏，按课时进入）
     };
 
     explicit MainWindow(const AppServices &services,
@@ -166,6 +171,11 @@ public:
     /// 数据层当前是否可用（FIX-04 F-26，供 UI 测试断言）。
     bool isDataAvailable() const { return m_dataAvailable; }
     QString dataErrorMessage() const { return m_dataReason; }
+
+    /// E12-F：打开独立学习会话（加载课时后进入隐藏侧栏的会话页）。
+    /// 服务不可用/课时加载失败返回 false，不假装已进入。
+    bool openStudySession(qint64 lessonId);
+    bool isSidebarVisible() const;
 
 signals:
     void subjectCreated(); ///< A04：主题新建/修改后，通知首页刷新
@@ -224,6 +234,8 @@ private:
     StatsPage *m_statsPage = nullptr;
     ReportPage *m_reportPage = nullptr;
     SettingsPage *m_settingsPage = nullptr;
+    StudySessionPage *m_studySessionPage = nullptr;
+    QWidget *m_sidebar = nullptr;
 };
 
 } // namespace presentation

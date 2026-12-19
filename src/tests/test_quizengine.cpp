@@ -72,7 +72,7 @@ void TestQuizEngine::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-quizengine-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/quizengine-test.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 24);
+    QCOMPARE(m_db->schemaVersion(), 25);
     m_service = std::make_unique<application::QuizCompositionService>(*m_db);
 }
 

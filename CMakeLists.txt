@@ -31,6 +31,7 @@ add_library(kf_core STATIC
     src/Domain/AppPaths.cpp
     src/Domain/CancellationToken.h
     src/Domain/Curriculum.h
+    src/Domain/LessonProgress.h
     src/Domain/Acquisition.h
     src/Domain/Discovery.h
     src/Domain/Llm.h
@@ -120,6 +121,8 @@ add_library(kf_core STATIC
     src/Application/KnowledgeService.cpp
     src/Application/StudyPlanService.h
     src/Application/StudyPlanService.cpp
+    src/Application/LessonProgressService.h
+    src/Application/LessonProgressService.cpp
     src/Application/LearningService.h
     src/Application/LearningService.cpp
     src/Application/LearningContentService.h
@@ -305,6 +308,8 @@ add_library(kf_core STATIC
     src/Infrastructure/DiscoveryRepository.cpp
     src/Infrastructure/CurriculumRepository.h
     src/Infrastructure/CurriculumRepository.cpp
+    src/Infrastructure/LessonProgressRepository.h
+    src/Infrastructure/LessonProgressRepository.cpp
     src/Infrastructure/DomainProfileStore.h
     src/Infrastructure/DomainProfileStore.cpp
     src/Infrastructure/NullSemanticEnhancer.h
@@ -362,6 +367,8 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/TodayPage.cpp
     src/Presentation/widgets/LearningContentPanel.h
     src/Presentation/widgets/LearningContentPanel.cpp
+    src/Presentation/widgets/SectionCard.h
+    src/Presentation/widgets/SectionCard.cpp
     src/Presentation/pages/WrongPage.h
     src/Presentation/pages/WrongPage.cpp
     src/Presentation/pages/StatsPage.h
@@ -370,6 +377,8 @@ add_library(kf_presentation STATIC
     src/Presentation/pages/ReportPage.cpp
     src/Presentation/pages/SettingsPage.h
     src/Presentation/pages/SettingsPage.cpp
+    src/Presentation/pages/StudySessionPage.h
+    src/Presentation/pages/StudySessionPage.cpp
     src/Presentation/pages/ActivityHeatmap.h
     src/Presentation/pages/ActivityHeatmap.cpp
     src/Presentation/pages/DependencyGraphView.h
@@ -1030,3 +1039,12 @@ add_executable(kf_e12e_curriculum_plan_tests
 )
 target_link_libraries(kf_e12e_curriculum_plan_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 add_test(NAME kf_e12e_curriculum_plan COMMAND kf_e12e_curriculum_plan_tests)
+
+# ---------------------------------------------------------------
+# E12-F：独立沉浸式学习界面（真实计时 / 16 项章节导航 / 笔记）
+# ---------------------------------------------------------------
+add_executable(kf_e12f_study_session_tests
+    src/tests/test_e12f_study_session.cpp
+)
+target_link_libraries(kf_e12f_study_session_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+add_test(NAME kf_e12f_study_session COMMAND kf_e12f_study_session_tests)

@@ -62,6 +62,13 @@ public:
     /// 从「开始今天的学习」等入口进入时调用：刷新并自动选中今天的第一个任务。
     void focusToday();
 
+    /// E12-F：今日待学任务中第一个带课时的 lessonId（0 = 没有课时任务）。
+    qint64 firstTaskLessonId() const;
+
+signals:
+    /// E12-F：点击「开始学习」后请求进入独立学习会话（课时任务）。
+    void requestOpenStudySession(qint64 lessonId);
+
 protected:
     void showEvent(QShowEvent *event) override;
 

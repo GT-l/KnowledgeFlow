@@ -900,6 +900,34 @@ const char *const kMigrationV24[] = {
     R"(CREATE INDEX IF NOT EXISTS idx_tasks_subject_date ON daily_tasks(plan_id, date))",
 };
 
+// ---- v25 迁移（E12-F）：课时真实学习进度与笔记 ----
+// 计时值由服务端用真实时钟累计后写入，不接受用户手填；完成 ≠ 掌握（状态分 6 级）。
+const char *const kMigrationV25[] = {
+    R"(CREATE TABLE IF NOT EXISTS lesson_progress (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lesson_id INTEGER NOT NULL UNIQUE REFERENCES curriculum_lessons(id) ON DELETE CASCADE,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'unvisited'
+            CHECK (status IN ('unvisited','learning','completed','verified','mastered','needs_review')),
+        started_at TEXT NOT NULL DEFAULT '',
+        completed_at TEXT NOT NULL DEFAULT '',
+        last_position INTEGER NOT NULL DEFAULT 0,
+        accumulated_seconds INTEGER NOT NULL DEFAULT 0 CHECK (accumulated_seconds >= 0),
+        mastery_score REAL NOT NULL DEFAULT 0 CHECK (mastery_score BETWEEN 0 AND 100),
+        updated_at TEXT NOT NULL DEFAULT ''))",
+    R"(CREATE TABLE IF NOT EXISTS lesson_notes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        lesson_id INTEGER NOT NULL REFERENCES curriculum_lessons(id) ON DELETE CASCADE,
+        knowledge_id INTEGER REFERENCES knowledge_points(id) ON DELETE SET NULL,
+        section_id INTEGER NOT NULL DEFAULT 0,
+        content TEXT NOT NULL DEFAULT '',
+        is_key_point INTEGER NOT NULL DEFAULT 0 CHECK (is_key_point IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL))",
+    R"(CREATE INDEX IF NOT EXISTS idx_lprogress_subject ON lesson_progress(subject_id, status))",
+    R"(CREATE INDEX IF NOT EXISTS idx_lnotes_lesson ON lesson_notes(lesson_id, id))",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1470,6 +1498,14 @@ AppError Database::applyMigrations()
             return AppError(ErrorCode::DatabaseError,
                             QStringLiteral("v24 post-check failed: %1").arg(fkErr));
         current = 24;
+    }
+    if (current < 25)
+    {
+        const AppError err = runMigration(db, 25, kMigrationV25,
+                                          sizeof(kMigrationV25) / sizeof(kMigrationV25[0]));
+        if (!err.isOk())
+            return err;
+        current = 25;
     }
     return AppError::ok();
 }

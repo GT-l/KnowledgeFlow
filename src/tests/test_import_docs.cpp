@@ -216,7 +216,7 @@ void TestImportDocs::initTestCase()
     m_db = std::make_unique<infra::Database>(QStringLiteral("kf-import-docs-test"));
     QVERIFY2(m_db->open(m_dir.path() + QStringLiteral("/docs.db")).isOk(),
              "test database must open");
-    QCOMPARE(m_db->schemaVersion(), 24);
+    QCOMPARE(m_db->schemaVersion(), 25);
     m_subjects = std::make_unique<application::SubjectService>(*m_db);
     m_import = std::make_unique<application::ImportService>(*m_db);
 }

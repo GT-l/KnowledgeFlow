@@ -36,6 +36,7 @@
 #include "pages/ReportPage.h"
 #include "pages/SettingsPage.h"
 #include "pages/StatsPage.h"
+#include "pages/StudySessionPage.h"
 #include "pages/SubjectsPage.h"
 #include "pages/TodayPage.h"
 #include "pages/WrongPage.h"
@@ -103,7 +104,8 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     m_stack = new QStackedWidget(body);
 
     // 侧栏滚动区已内置于 makeSidebar（小窗口下导航项可滚动、不堆叠）。
-    lay->addWidget(makeSidebar(m_stack));
+    m_sidebar = makeSidebar(m_stack);
+    lay->addWidget(m_sidebar);
     lay->addWidget(m_stack, 1);
     setCentralWidget(central);
 
@@ -178,6 +180,7 @@ void MainWindow::buildPages()
         live.adaptive = nullptr;
         live.pacing = nullptr;
         live.backup = nullptr;
+        live.lessonProgress = nullptr;
         live.import = nullptr;
         live.acquisition = nullptr;
         live.learningPath = nullptr;
@@ -209,6 +212,7 @@ void MainWindow::buildPages()
     m_statsPage = nullptr;
     m_reportPage = nullptr;
     m_settingsPage = nullptr;
+    m_studySessionPage = nullptr;
 
     QuickDiscoveryServices quick;
     quick.subjects = live.subjects;
@@ -274,6 +278,8 @@ void MainWindow::buildPages()
             });
     m_todayPage = new TodayPage(live.subjects, live.plans, live.learning, live.pacing,
                                 live.knowledge, live.learningContent, m_stack);
+    // E12-F：今日任务「开始学习」直达独立学习会话（课时有 lessonId 时）。
+    connect(m_todayPage, &TodayPage::requestOpenStudySession, this, &MainWindow::openStudySession);
     m_quizPage = new QuizPage(live.subjects, live.knowledge, live.quizComposition, live.quiz,
                               m_stack);
     m_examPage = new ExamPage(live.exam, live.subjects, live.quiz, live.knowledge, m_stack);
@@ -281,6 +287,10 @@ void MainWindow::buildPages()
     m_statsPage = new StatsPage(live.subjects, live.analysis, m_stack);
     m_reportPage = new ReportPage(live.report, live.subjects, m_stack);
     m_settingsPage = new SettingsPage(live.backup, live.databasePath, m_stack);
+    m_studySessionPage = new StudySessionPage(live.lessonProgress, m_stack);
+    connect(m_studySessionPage, &StudySessionPage::requestExit, this, [this]() {
+        navigateTo(PageToday);
+    });
 
     // 顺序必须与 PageId 一致（PageHome … PageSettings）。
     m_stack->addWidget(m_homePage);        // PageHome
@@ -299,6 +309,7 @@ void MainWindow::buildPages()
     m_stack->addWidget(m_statsPage);       // PageStats
     m_stack->addWidget(m_reportPage);      // PageReport
     m_stack->addWidget(m_settingsPage);    // PageSettings
+    m_stack->addWidget(m_studySessionPage); // PageStudySession
 }
 
 void MainWindow::applyDataAvailability()
@@ -502,7 +513,30 @@ void MainWindow::startTodayLearning()
 {
     navigateTo(PageToday);
     if (m_todayPage)
+    {
         m_todayPage->focusToday();
+        // E12-F：今天第一个课时任务直接进入独立学习会话；没有课时任务时留在今日页。
+        const qint64 lessonId = m_todayPage->firstTaskLessonId();
+        if (lessonId > 0 && openStudySession(lessonId))
+            return;
+    }
+}
+
+bool MainWindow::openStudySession(qint64 lessonId)
+{
+    if (!m_dataAvailable || !m_studySessionPage || !m_services.lessonProgress)
+        return false;
+    if (!m_studySessionPage->loadLesson(lessonId))
+        return false;
+    navigateTo(PageStudySession);
+    return true;
+}
+
+bool MainWindow::isSidebarVisible() const
+{
+    // 用 isHidden（显式隐藏状态）而不是 isVisible（窗口未 show 时恒 false），
+    // 便于测试在离屏环境下断言「会话页隐藏侧栏」。
+    return m_sidebar && !m_sidebar->isHidden();
 }
 
 QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
@@ -610,6 +644,9 @@ void MainWindow::navigateTo(int pageIndex)
     m_stack->setCurrentIndex(pageIndex);
     for (int i = 0; i < m_navButtons.size(); ++i)
         m_navButtons[i]->setChecked(i == pageIndex);
+    // E12-F：独立沉浸式学习会话隐藏侧栏（专注模式）；切回其他页面恢复。
+    if (m_sidebar)
+        m_sidebar->setVisible(pageIndex != PageStudySession);
 
     const struct { const char *title; const char *sub; } context[] = {
         {"知识发现", "输入一个主题，自动生成知识体系"},
@@ -628,6 +665,7 @@ void MainWindow::navigateTo(int pageIndex)
         {"学习统计", "用真实数据回顾进度"},
         {"学习报告", "导出学习总结"},
         {"设置", "备份、恢复与数据存储"},
+        {"学习会话", "专注学习当前课时：章节 / 计时 / 笔记 / 完成"},
     };
     if (pageIndex >= 0 && pageIndex < static_cast<int>(sizeof(context) / sizeof(context[0])))
     {

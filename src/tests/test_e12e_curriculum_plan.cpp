@@ -31,7 +31,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12e-plan-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/plan.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 24);
+        QCOMPARE(m_db->schemaVersion(), 25);
     }
 
     void cleanupTestCase()

@@ -219,8 +219,10 @@ void MainWindow::buildPages()
     quick.knowledge = live.knowledge;
     quick.acquisition = live.acquisition;
     quick.database = live.database;
+    quick.lessonProgress = live.lessonProgress;
     quick.discoveryCallbacks = live.discoveryCallbacks;
     m_homePage = new HomePage(quick, m_stack);
+    connect(m_homePage, &HomePage::requestContinueLesson, this, &MainWindow::openStudySession);
     connect(m_homePage, &HomePage::requestCreateSubject, this, [this] {
         navigateTo(PageSubjects);
         if (m_subjectsPage)
@@ -253,7 +255,10 @@ void MainWindow::buildPages()
     m_importPage = new ImportPage(live.import, live.subjects, m_stack);
     m_acquisitionPage = new AcquisitionPage(live.acquisition, live.subjects, live.database,
                                             live.discoveryCallbacks, m_stack);
-    m_myLearningPage = new MyLearningPage(live.subjects, live.plans, live.learning, m_stack);
+    m_myLearningPage = new MyLearningPage(live.subjects, live.plans, live.learning,
+                                          live.lessonProgress, live.database, m_stack);
+    connect(m_myLearningPage, &MyLearningPage::requestOpenLesson, this,
+            &MainWindow::openStudySession);
     m_knowledgePage = new KnowledgePage(live.subjects, live.knowledge, m_stack);
     // E06：采集产生候选后，把知识体系页的主题切到刚采集的主题。
     // 修掉「采集页选主题 A、知识页默认显示主题 B，用户以为候选没生成」的错位；
@@ -328,7 +333,10 @@ void MainWindow::applyDataAvailability()
     }
     // 设置页不依赖数据库，保持可用；其余数据页面禁用（点了必有反馈）。
     for (int i = 0; i < m_navButtons.size(); ++i)
-        m_navButtons[i]->setEnabled(m_dataAvailable || i == PageSettings);
+    {
+        if (m_navButtons[i])
+            m_navButtons[i]->setEnabled(m_dataAvailable || i == PageSettings);
+    }
 }
 
 void MainWindow::onRetryClicked()
@@ -550,8 +558,7 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
     sidebarOuter->setContentsMargins(0, 0, 0, 0);
     sidebarOuter->setSpacing(0);
 
-    // 16 个导航项 + 分组标题在 600px 高的最小窗口里放不下：放进滚动区，
-    // 否则 QVBoxLayout 会把导航项和分组标题压在一起（用户看到的「组件堆叠」）。
+    // 导航项与分组标题放进滚动区：小窗口（960×600）下不会互相挤压堆叠。
     auto *scroll = new QScrollArea(sidebar);
     scroll->setObjectName(QStringLiteral("sidebarScroll"));
     scroll->setWidgetResizable(true);
@@ -575,37 +582,56 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
     brandSub->setObjectName(QStringLiteral("appBrandSub"));
     lay->addWidget(brandSub);
 
-    // 分组标题只做视觉分层，不参与导航；导航按钮数量/顺序仍与 PageId 一一对应。
     auto addNavSection = [lay, inner](const QString &text) {
         auto *label = new QLabel(text, inner);
         label->setObjectName(QStringLiteral("navSection"));
         lay->addWidget(label);
     };
 
-    addNavSection(QStringLiteral("开始"));
-    addNavButton(lay, QStringLiteral("首页"), PageHome);
+    // 按钮按 PageId 索引存放（导航顺序与页面索引解耦：主/次导航可按产品层重排，
+    // 但 m_navButtons[PageId] 始终指向对应页面按钮）。
+    m_navButtons = QList<QPushButton *>(PageStudySession, nullptr);
 
-    addNavSection(QStringLiteral("输入"));
-    addNavButton(lay, QStringLiteral("学习主题"), PageSubjects);
-    addNavButton(lay, QStringLiteral("资料导入"), PageImport);
-    addNavButton(lay, QStringLiteral("网络采集"), PageAcquisition);
+    // ---- E12-I：6 个主导航（覆盖普通用户 90% 的日常路径）----
+    addNavSection(QStringLiteral("主界面"));
+    addNavButton(lay, QStringLiteral("首页"), PageHome)->setProperty("primaryNav", true);
+    addNavButton(lay, QStringLiteral("学习主题"), PageSubjects)->setProperty("primaryNav", true);
+    addNavButton(lay, QStringLiteral("我的学习"), PageMyLearning)->setProperty("primaryNav", true);
+    addNavButton(lay, QStringLiteral("今日任务"), PageToday)->setProperty("primaryNav", true);
+    addNavButton(lay, QStringLiteral("练习与复习"), PageQuiz)->setProperty("primaryNav", true);
+    addNavButton(lay, QStringLiteral("学习报告"), PageReport)->setProperty("primaryNav", true);
 
-    addNavSection(QStringLiteral("组织"));
-    addNavButton(lay, QStringLiteral("我的学习"), PageMyLearning);
-    addNavButton(lay, QStringLiteral("知识体系"), PageKnowledge);
-    addNavButton(lay, QStringLiteral("知识依赖图"), PageDependency);
-    addNavButton(lay, QStringLiteral("学习路径"), PageLearningPath);
+    // ---- 高级工具：二级区（默认收起，可展开；所有页面入口一个不丢）----
+    m_advancedToggle = new QPushButton(QStringLiteral("高级工具 ▸"), inner);
+    m_advancedToggle->setObjectName(QStringLiteral("advancedToolsToggle"));
+    m_advancedToggle->setCursor(Qt::PointingHandCursor);
+    m_advancedToggle->setProperty("expanded", false);
+    lay->addWidget(m_advancedToggle);
 
-    addNavSection(QStringLiteral("学习与练习"));
-    addNavButton(lay, QStringLiteral("学习计划"), PagePlan);
-    addNavButton(lay, QStringLiteral("今日任务"), PageToday);
-    addNavButton(lay, QStringLiteral("组卷测试"), PageQuiz);
-    addNavButton(lay, QStringLiteral("限时考试"), PageExam);
-    addNavButton(lay, QStringLiteral("错题本"), PageWrong);
+    m_advancedPanel = new QWidget(inner);
+    m_advancedPanel->setObjectName(QStringLiteral("advancedToolsPanel"));
+    auto *advancedLay = new QVBoxLayout(m_advancedPanel);
+    advancedLay->setContentsMargins(0, 0, 0, 0);
+    advancedLay->setSpacing(3);
+    auto addAdvanced = [this, advancedLay](const QString &text, int pageIndex) {
+        QPushButton *btn = addNavButton(advancedLay, text, pageIndex);
+        btn->setProperty("advancedNav", true);
+    };
+    addAdvanced(QStringLiteral("知识体系"), PageKnowledge);
+    addAdvanced(QStringLiteral("知识依赖图"), PageDependency);
+    addAdvanced(QStringLiteral("学习路径"), PageLearningPath);
+    addAdvanced(QStringLiteral("学习计划"), PagePlan);
+    addAdvanced(QStringLiteral("资料导入"), PageImport);
+    addAdvanced(QStringLiteral("网络采集"), PageAcquisition);
+    addAdvanced(QStringLiteral("限时考试"), PageExam);
+    addAdvanced(QStringLiteral("错题本"), PageWrong);
+    addAdvanced(QStringLiteral("学习统计"), PageStats);
+    m_advancedPanel->setVisible(false);
+    lay->addWidget(m_advancedPanel);
 
-    addNavSection(QStringLiteral("复盘"));
-    addNavButton(lay, QStringLiteral("学习统计"), PageStats);
-    addNavButton(lay, QStringLiteral("学习报告"), PageReport);
+    connect(m_advancedToggle, &QPushButton::clicked, this, [this] {
+        setAdvancedToolsExpanded(!isAdvancedToolsExpanded());
+    });
 
     lay->addStretch(1);
     addNavSection(QStringLiteral("系统"));
@@ -614,16 +640,36 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
     return sidebar;
 }
 
+bool MainWindow::isAdvancedToolsExpanded() const
+{
+    return m_advancedPanel && !m_advancedPanel->isHidden();
+}
+
+void MainWindow::setAdvancedToolsExpanded(bool expanded)
+{
+    if (m_advancedPanel)
+        m_advancedPanel->setVisible(expanded);
+    if (m_advancedToggle)
+    {
+        m_advancedToggle->setProperty("expanded", expanded);
+        m_advancedToggle->setText(expanded ? QStringLiteral("高级工具 ▾")
+                                           : QStringLiteral("高级工具 ▸"));
+    }
+}
+
 QPushButton *MainWindow::addNavButton(QVBoxLayout *lay, const QString &text, int pageIndex)
 {
     auto *btn = new QPushButton(text, this);
     btn->setObjectName(QStringLiteral("navItem"));
     btn->setCheckable(true);
     btn->setCursor(Qt::PointingHandCursor);
-    if (pageIndex >= 0 && pageIndex < PageSettings)
+    if (pageIndex >= 0)
         btn->setProperty("pageIndex", pageIndex);
     lay->addWidget(btn);
-    m_navButtons.append(btn);
+    if (pageIndex >= 0 && pageIndex < m_navButtons.size())
+        m_navButtons[pageIndex] = btn;
+    else
+        m_navButtons.append(btn);
 
     connect(btn, &QPushButton::clicked, this, [this, pageIndex] { navigateTo(pageIndex); });
     return btn;
@@ -642,8 +688,11 @@ void MainWindow::navigateTo(int pageIndex)
     if (!m_dataAvailable && pageIndex != PageSettings)
         return;
     m_stack->setCurrentIndex(pageIndex);
-    for (int i = 0; i < m_navButtons.size(); ++i)
-        m_navButtons[i]->setChecked(i == pageIndex);
+    for (QPushButton *btn : m_navButtons)
+    {
+        if (btn)
+            btn->setChecked(btn->property("pageIndex").toInt() == pageIndex);
+    }
     // E12-F：独立沉浸式学习会话隐藏侧栏（专注模式）；切回其他页面恢复。
     if (m_sidebar)
         m_sidebar->setVisible(pageIndex != PageStudySession);

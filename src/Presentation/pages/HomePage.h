@@ -15,6 +15,7 @@ class QListWidget;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
+class QShowEvent;
 class QTreeWidget;
 class QVBoxLayout;
 
@@ -25,6 +26,7 @@ namespace application
 class AcquisitionService;
 class KnowledgeDiscoveryJob;
 class KnowledgeService;
+class LessonProgressService;
 class SubjectService;
 }
 namespace infra
@@ -52,6 +54,8 @@ struct QuickDiscoveryServices
     application::SubjectService *subjects = nullptr;
     application::KnowledgeService *knowledge = nullptr;
     application::AcquisitionService *acquisition = nullptr;
+    /// E12-I：首页「继续学习」工作区（未接入时卡片如实显示不可用）。
+    application::LessonProgressService *lessonProgress = nullptr;
     infra::Database *database = nullptr;
     application::DiscoverySourceCallbacks discoveryCallbacks;
     /// 可选 LLM 增强器（测试注入用；为空时由页面从本机 LLM 配置创建）。
@@ -84,12 +88,18 @@ signals:
     void requestGeneratePlan(qint64 subjectId);
     /// 「开始今天的学习 →」：MainWindow 接到今日任务页并自动选中今天的第一个任务。
     void requestStartToday();
+    /// E12-I：首页「继续学习」工作区选中的课时 → MainWindow 直达独立学习会话。
+    void requestContinueLesson(qint64 lessonId);
     /// FIX-04 F-27：读取失败时的「重试」入口（由 MainWindow 接回 refresh）。
     void requestRetry();
+
+protected:
+    void showEvent(QShowEvent *event) override;
 
 private slots:
     void onGenerateClicked();
     void onChipClicked();
+    void onContinueClicked();
     void onDiscoveryFinished(int errorCode, const QString &errorMessage,
                              const QString &stopReason, int nodesAdded, int nodesDuplicate,
                              int pagesFetched, int pagesFailed, int queriesExecuted,
@@ -98,6 +108,8 @@ private slots:
 private:
     void buildUi();
     void rebuildSubjects();
+    /// E12-I：从真实课时进度中挑出「该接着学的那一节」，不编造进度。
+    void rebuildContinueCard();
     void renderDataError(const QString &reason);
     void setStage(const QString &stage, const QString &detail, int percent);
     void showResult(const QString &topic, int nodeCount, int uniqueSources, int confirmed,
@@ -134,6 +146,15 @@ private:
     QPushButton *m_advancedButton = nullptr;
     QPushButton *m_startTodayButton = nullptr;
     QListWidget *m_subjectList = nullptr;
+
+    // E12-I：首页「继续学习」工作区
+    QFrame *m_continueCard = nullptr;
+    QLabel *m_continueTitle = nullptr;
+    QLabel *m_continueMeta = nullptr;
+    QLabel *m_continueSummary = nullptr;
+    QPushButton *m_continueButton = nullptr;
+    QListWidget *m_continueList = nullptr;
+    qint64 m_continueLessonId = 0;
     QList<QPushButton *> m_chips;   ///< 示例主题按钮：生成期间必须一起禁用
     bool m_busy = false;            ///< 正在生成：挡住重复触发（processEvents 重入的替代）
 };

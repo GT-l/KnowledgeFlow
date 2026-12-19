@@ -177,6 +177,10 @@ public:
     bool openStudySession(qint64 lessonId);
     bool isSidebarVisible() const;
 
+    /// E12-I：高级工具二级区是否展开（默认收起，高级功能不丢、下沉二级）。
+    bool isAdvancedToolsExpanded() const;
+    void setAdvancedToolsExpanded(bool expanded);
+
 signals:
     void subjectCreated(); ///< A04：主题新建/修改后，通知首页刷新
     void dataAvailabilityChanged(bool available);
@@ -236,6 +240,8 @@ private:
     SettingsPage *m_settingsPage = nullptr;
     StudySessionPage *m_studySessionPage = nullptr;
     QWidget *m_sidebar = nullptr;
+    QWidget *m_advancedPanel = nullptr;
+    QPushButton *m_advancedToggle = nullptr;
 };
 
 } // namespace presentation

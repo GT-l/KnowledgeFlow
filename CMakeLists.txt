@@ -1076,3 +1076,9 @@ add_executable(kf_e12h_learning_loop_tests
 )
 target_link_libraries(kf_e12h_learning_loop_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
 add_test(NAME kf_e12h_learning_loop COMMAND kf_e12h_learning_loop_tests)
+
+add_executable(kf_e12i_main_ia_tests
+    src/tests/test_e12i_main_ia.cpp
+)
+target_link_libraries(kf_e12i_main_ia_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+add_test(NAME kf_e12i_main_ia COMMAND kf_e12i_main_ia_tests)

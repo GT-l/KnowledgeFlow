@@ -120,6 +120,16 @@ void Theme::apply()
         "QPushButton#navItem:checked { background: %5; color: %11; border-left: 3px solid %11; "
         "  font-weight: 700; }"
         "QPushButton#navItem:disabled { color: #BFC6D4; background: transparent; }"
+        // E12-I：高级工具二级区（默认收起）+ 主导航层级区分
+        "QPushButton#navItem[primaryNav=\"true\"] { font-size: 14px; font-weight: 600; }"
+        "QPushButton#advancedToolsToggle { background: transparent; color: %7; border: none; "
+        "  border-radius: 8px; text-align: left; padding: 8px 12px 8px 22px; "
+        "  min-height: 34px; font-size: 12px; font-weight: 600; }"
+        "QPushButton#advancedToolsToggle:hover { background: %5; color: %2; }"
+        "QWidget#advancedToolsPanel { background: transparent; }"
+        "QPushButton#navItem[advancedNav=\"true\"] { color: %7; font-size: 12px; "
+        "  padding-left: 28px; min-height: 30px; }"
+        "QPushButton#navItem[advancedNav=\"true\"]:checked { color: %11; }"
 
         // ---- 顶部上下文栏 ----
         "QWidget#topBar { background: %3; border-bottom: 1px solid %8; }"
@@ -264,6 +274,25 @@ void Theme::apply()
         "  margin-top: 10px; padding: 12px 12px 10px 12px; font-size: 13px; }"
         "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; "
         "  color: %11; font-weight: 600; }"
+
+        // ---- E12-I：继续学习工作区 / 我的学习课时进度与每日总结 ----
+        "QFrame#homeContinueCard, QFrame#myLearningProgressCard, QFrame#myLearningDailyCard { "
+        "  background: %6; border: 1px solid %12; border-radius: %9px; }"
+        "QFrame#homeContinueCard[state=\"unavailable\"], "
+        "QFrame#homeContinueCard[state=\"error\"] { border-color: #FDA29B; }"
+        "QLabel#continueLessonTitle { color: %2; font-size: 16px; font-weight: 700; }"
+        "QLabel#continueLessonMeta { color: %7; font-size: 12px; }"
+        "QLabel#continueSummary { color: %7; font-size: 12px; }"
+        "QLabel#myLearningProgressNotice, QLabel#myLearningDailyNotice { color: %7; font-size: 12px; }"
+        "QPushButton#homeContinueButton, QPushButton#myLearningContinueButton { "
+        "  background: %11; color: #FFFFFF; border: 1px solid %11; border-radius: %9px; "
+        "  min-height: %10px; padding: 6px 18px; font-size: 13px; font-weight: 600; }"
+        "QPushButton#homeContinueButton:hover, QPushButton#myLearningContinueButton:hover { "
+        "  background: #1D4ED8; border-color: #1D4ED8; }"
+        "QPushButton#homeContinueButton:pressed, QPushButton#myLearningContinueButton:pressed { "
+        "  background: #1E40AF; border-color: #1E40AF; }"
+        "QPushButton#homeContinueButton:disabled, QPushButton#myLearningContinueButton:disabled { "
+        "  background: #A6AEBD; border-color: #A6AEBD; color: #FFFFFF; }"
 
         // ---- 文本层级 ----
         "QLabel#pageTitle { font-size: %13px; font-weight: 700; color: %2; }"

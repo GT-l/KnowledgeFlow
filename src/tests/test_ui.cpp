@@ -166,6 +166,11 @@ void TestUi::customTitleBarAndSidebarScroll()
     win.show();
     QVERIFY(QTest::qWaitForWindowExposed(&win));
 
+    // E12-I：高级工具默认收起（6 个主导航 + 设置一屏可见），展开后仍需可滚动。
+    QVERIFY(!win.isAdvancedToolsExpanded());
+    win.setAdvancedToolsExpanded(true);
+    QTest::qWait(20);
+
     // 标题栏不再使用系统原生边框：软件名与最小化/最大化/关闭都在软件自己的主题里。
     QVERIFY(win.windowFlags().testFlag(Qt::FramelessWindowHint));
     QVERIFY(win.isCustomTitleBar());
@@ -184,7 +189,11 @@ void TestUi::customTitleBarAndSidebarScroll()
     QVERIFY(sidebarScroll != nullptr);
     QVERIFY(sidebarScroll->widget() != nullptr);
     QVERIFY2(sidebarScroll->verticalScrollBar()->maximum() > 0,
-             "最小窗口高度下侧栏应可滚动，而不是压缩子控件");
+             "最小窗口高度下展开高级工具后侧栏应可滚动，而不是压缩子控件");
+    // 收起高级工具后回到紧凑态（不需要滚动）。
+    win.setAdvancedToolsExpanded(false);
+    QTest::qWait(20);
+    QCOMPARE(sidebarScroll->verticalScrollBar()->maximum(), 0);
 
     // 关闭按钮可用（自绘按钮必须真的关得掉窗口）。
     QTest::mouseClick(closeBtn, Qt::LeftButton);

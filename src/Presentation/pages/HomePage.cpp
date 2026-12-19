@@ -6,10 +6,14 @@
 #include "../../Application/KnowledgeDiscoveryJob.h"
 #include "../../Application/KnowledgeService.h"
 #include "../../Application/KnowledgeTreeBuilder.h"
+#include "../../Application/LessonProgressService.h"
 #include "../../Application/SubjectService.h"
 #include "../../Application/TopicUnderstandingService.h"
+#include "../../Domain/Curriculum.h"
 #include "../../Domain/Discovery.h"
 #include "../../Domain/Knowledge.h"
+#include "../../Domain/LessonProgress.h"
+#include "../../Infrastructure/CurriculumRepository.h"
 #include "../../Infrastructure/Database.h"
 #include "../../Infrastructure/DiscoveryRepository.h"
 #include "../../Infrastructure/DomainProfileStore.h"
@@ -27,6 +31,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QHash>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -34,6 +39,8 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSet>
+#include <QShowEvent>
+#include <QStyle>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -183,6 +190,58 @@ void HomePage::buildUi()
 
     root->addWidget(hero);
 
+    // ---- E12-I：继续学习工作区（打开首页第一眼：接着上次学 / 开始第一节课） ----
+    m_continueCard = new QFrame(this);
+    m_continueCard->setObjectName(QStringLiteral("homeContinueCard"));
+    auto *continueLay = new QVBoxLayout(m_continueCard);
+    continueLay->setContentsMargins(20, 16, 20, 16);
+    continueLay->setSpacing(8);
+    auto *continueHeader = new QHBoxLayout();
+    continueHeader->setSpacing(10);
+    auto *continueTag = new QLabel(QStringLiteral("继续学习"), m_continueCard);
+    continueTag->setObjectName(QStringLiteral("sectionTitle"));
+    continueHeader->addWidget(continueTag);
+    continueHeader->addStretch(1);
+    m_continueSummary = new QLabel(QString(), m_continueCard);
+    m_continueSummary->setObjectName(QStringLiteral("continueSummary"));
+    continueHeader->addWidget(m_continueSummary);
+    continueLay->addLayout(continueHeader);
+
+    m_continueTitle = new QLabel(QStringLiteral("正在读取学习进度…"), m_continueCard);
+    m_continueTitle->setObjectName(QStringLiteral("continueLessonTitle"));
+    m_continueTitle->setWordWrap(true);
+    continueLay->addWidget(m_continueTitle);
+
+    m_continueMeta = new QLabel(QString(), m_continueCard);
+    m_continueMeta->setObjectName(QStringLiteral("continueLessonMeta"));
+    m_continueMeta->setWordWrap(true);
+    continueLay->addWidget(m_continueMeta);
+
+    auto *continueActions = new QHBoxLayout();
+    continueActions->setSpacing(8);
+    m_continueButton = new QPushButton(QStringLiteral("继续学习 →"), m_continueCard);
+    m_continueButton->setObjectName(QStringLiteral("homeContinueButton"));
+    m_continueButton->setCursor(Qt::PointingHandCursor);
+    continueActions->addWidget(m_continueButton);
+    continueActions->addStretch(1);
+    continueLay->addLayout(continueActions);
+
+    m_continueList = new QListWidget(m_continueCard);
+    m_continueList->setObjectName(QStringLiteral("homeContinueList"));
+    styleListView(m_continueList);
+    m_continueList->setMaximumHeight(Theme::listHeight(3));
+    m_continueList->hide();
+    connect(m_continueList, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        if (!item)
+            return;
+        const qint64 lessonId = item->data(Qt::UserRole).toLongLong();
+        if (lessonId > 0)
+            emit requestContinueLesson(lessonId);
+    });
+    continueLay->addWidget(m_continueList);
+    root->addWidget(m_continueCard);
+    connect(m_continueButton, &QPushButton::clicked, this, &HomePage::onContinueClicked);
+
     // ---- 进度卡：只告诉用户当前在做什么 ----
     m_progressCard = new QFrame(this);
     m_progressCard->setObjectName(QStringLiteral("card"));
@@ -283,11 +342,26 @@ void HomePage::buildUi()
     connect(advancedButton, &QPushButton::clicked, this, &HomePage::requestOpenDiscovery);
 
     rebuildSubjects();
+    rebuildContinueCard();
 }
 
 void HomePage::refresh()
 {
     rebuildSubjects();
+    rebuildContinueCard();
+}
+
+void HomePage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    // 从学习会话返回首页时刷新「继续学习」：不刷新会停留上次的课时。
+    refresh();
+}
+
+void HomePage::onContinueClicked()
+{
+    if (m_continueLessonId > 0)
+        emit requestContinueLesson(m_continueLessonId);
 }
 
 void HomePage::rebuildSubjects()
@@ -360,6 +434,271 @@ void HomePage::rebuildSubjects()
     m_createButton->setMaximumWidth(180);
     connect(m_createButton, &QPushButton::clicked, this, &HomePage::requestCreateSubject);
     m_contentLay->addWidget(m_createButton, 0, Qt::AlignLeft);
+}
+
+void HomePage::rebuildContinueCard()
+{
+    if (!m_continueCard || !m_continueTitle || !m_continueMeta || !m_continueButton
+        || !m_continueList || !m_continueSummary)
+        return;
+
+    m_continueLessonId = 0;
+    m_continueSummary->clear();
+    m_continueList->clear();
+    m_continueList->hide();
+    m_continueButton->hide();
+    m_continueCard->setProperty("state", QStringLiteral("normal"));
+
+    auto showNotice = [this](const QString &title, const QString &detail, const QString &state) {
+        m_continueTitle->setText(title);
+        m_continueMeta->setText(detail);
+        m_continueCard->setProperty("state", state);
+        m_continueCard->style()->unpolish(m_continueCard);
+        m_continueCard->style()->polish(m_continueCard);
+    };
+
+    if (!m_services.lessonProgress || !m_services.database || !m_services.subjects)
+    {
+        showNotice(QStringLiteral("暂未接入学习进度服务"),
+                   QStringLiteral("本地数据库或课时进度服务不可用，无法读取未完成课时；"
+                                  "可以继续输入主题生成知识体系。"),
+                   QStringLiteral("unavailable"));
+        return;
+    }
+
+    QList<domain::Subject> subjects;
+    int subjectCount = 0;
+    const domain::AppError subjectErr = m_services.subjects->list(&subjectCount, &subjects);
+    if (!subjectErr.isOk())
+    {
+        showNotice(QStringLiteral("读取学习进度失败：%1").arg(subjectErr.userMessage()),
+                   QStringLiteral("数据来自本地数据库，读取失败时不会显示假的进度。"),
+                   QStringLiteral("error"));
+        return;
+    }
+
+    struct ContinueEntry
+    {
+        qint64 lessonId = 0;
+        qint64 subjectId = 0;
+        QString title;
+        QString subjectName;
+        int estimatedMinutes = 15;
+        domain::LessonProgressStatus status = domain::LessonProgressStatus::Unvisited;
+        double masteryScore = 0.0;
+        int accumulatedSeconds = 0;
+        int lastPosition = 0;
+        QString startedAt;
+    };
+
+    infra::CurriculumRepository curriculum(*m_services.database);
+    QList<ContinueEntry> entries;
+    QString firstReadError;
+    for (const domain::Subject &subject : subjects)
+    {
+        QList<domain::LessonProgressRecord> records;
+        const domain::AppError recErr =
+            m_services.lessonProgress->listBySubject(subject.id, &records);
+        if (!recErr.isOk())
+        {
+            if (firstReadError.isEmpty())
+                firstReadError = recErr.userMessage();
+            continue;
+        }
+        QHash<qint64, domain::LessonProgressRecord> byLesson;
+        for (const domain::LessonProgressRecord &record : records)
+            byLesson.insert(record.lessonId, record);
+
+        QList<infra::CurriculumRepository::LessonRow> lessons;
+        const domain::AppError lessonErr = curriculum.listLessons(subject.id, &lessons);
+        if (!lessonErr.isOk())
+        {
+            if (firstReadError.isEmpty())
+                firstReadError = lessonErr.userMessage();
+            continue;
+        }
+        for (const infra::CurriculumRepository::LessonRow &lesson : lessons)
+        {
+            ContinueEntry entry;
+            entry.lessonId = lesson.id;
+            entry.subjectId = subject.id;
+            entry.title = lesson.title.isEmpty()
+                              ? QStringLiteral("课时 #%1").arg(lesson.id)
+                              : lesson.title;
+            entry.subjectName = subject.name;
+            entry.estimatedMinutes = lesson.estimatedMinutes > 0 ? lesson.estimatedMinutes : 15;
+            const auto it = byLesson.constFind(lesson.id);
+            if (it != byLesson.constEnd())
+            {
+                entry.status = it->status;
+                entry.masteryScore = it->masteryScore;
+                entry.accumulatedSeconds = it->accumulatedSeconds;
+                entry.lastPosition = it->lastPosition;
+                entry.startedAt = it->startedAt;
+            }
+            entries.append(entry);
+        }
+    }
+
+    if (entries.isEmpty())
+    {
+        if (!firstReadError.isEmpty())
+        {
+            showNotice(QStringLiteral("读取学习进度失败：%1").arg(firstReadError),
+                       QStringLiteral("数据来自本地数据库，读取失败时不会显示假的进度。"),
+                       QStringLiteral("error"));
+            return;
+        }
+        showNotice(QStringLiteral("还没有可继续的课时"),
+                   QStringLiteral("输入上方主题并生成知识体系，再到「今日任务」开始第一节课；"
+                                  "学过的课时会出现在这里。"),
+                   QStringLiteral("empty"));
+        return;
+    }
+
+    int mastered = 0;
+    int verified = 0;
+    int learning = 0;
+    int needsReview = 0;
+    for (const ContinueEntry &entry : entries)
+    {
+        switch (entry.status)
+        {
+        case domain::LessonProgressStatus::Mastered:    ++mastered; break;
+        case domain::LessonProgressStatus::Verified:    ++verified; break;
+        case domain::LessonProgressStatus::Learning:    ++learning; break;
+        case domain::LessonProgressStatus::NeedsReview: ++needsReview; break;
+        default: break;
+        }
+    }
+    m_continueSummary->setText(
+        QStringLiteral("共 %1 课时 · 已掌握 %2 · 已学完 %3 · 学习中 %4 · 需复习 %5")
+            .arg(entries.size())
+            .arg(mastered)
+            .arg(mastered + verified)
+            .arg(learning)
+            .arg(needsReview));
+
+    // 优先级：学习中（最近开始）→ 需复习（分数最低）→ 未开始（顺序第一节）→
+    // 已学完未验证（顺序第一节）→ 已验证/已掌握视作已完成巩固。
+    auto rankOf = [](domain::LessonProgressStatus status) {
+        switch (status)
+        {
+        case domain::LessonProgressStatus::Learning:    return 0;
+        case domain::LessonProgressStatus::NeedsReview: return 1;
+        case domain::LessonProgressStatus::Unvisited:   return 2;
+        case domain::LessonProgressStatus::Completed:   return 3;
+        case domain::LessonProgressStatus::Verified:    return 4;
+        case domain::LessonProgressStatus::Mastered:    return 5;
+        }
+        return 6;
+    };
+
+    int best = -1;
+    int bestRank = 99;
+    for (int i = 0; i < entries.size(); ++i)
+    {
+        const ContinueEntry &entry = entries.at(i);
+        const int rank = rankOf(entry.status);
+        if (rank > 3)
+            continue;
+        bool better = false;
+        if (rank < bestRank)
+        {
+            better = true;
+        }
+        else if (rank == bestRank && best >= 0)
+        {
+            const ContinueEntry &current = entries.at(best);
+            if (rank == 0)
+                better = entry.startedAt > current.startedAt;
+            else if (rank == 1)
+                better = entry.masteryScore < current.masteryScore;
+        }
+        if (better)
+        {
+            best = i;
+            bestRank = rank;
+        }
+    }
+
+    if (best < 0)
+    {
+        showNotice(QStringLiteral("所有课时都已通过验证"),
+                   QStringLiteral("共 %1 课时，全部已验证或已掌握。"
+                                  "到「练习与复习」做自测巩固，或输入新主题开始下一门。")
+                       .arg(entries.size()),
+                   QStringLiteral("done"));
+        return;
+    }
+
+    const ContinueEntry &primary = entries.at(best);
+    m_continueLessonId = primary.lessonId;
+    m_continueTitle->setText(primary.title);
+
+    QString detail = primary.subjectName;
+    switch (primary.status)
+    {
+    case domain::LessonProgressStatus::Learning:
+        detail += QStringLiteral(" · 学习中");
+        if (primary.accumulatedSeconds > 0)
+            detail += QStringLiteral(" · 已累计 %1 分钟")
+                          .arg(qMax(1, primary.accumulatedSeconds / 60));
+        if (primary.lastPosition > 0)
+            detail += QStringLiteral(" · 上次停在第 %1 节").arg(primary.lastPosition + 1);
+        m_continueButton->setText(QStringLiteral("继续学习 →"));
+        break;
+    case domain::LessonProgressStatus::NeedsReview:
+        detail += QStringLiteral(" · 需要复习巩固");
+        if (primary.masteryScore > 0.0)
+            detail += QStringLiteral(" · 掌握度 %1")
+                          .arg(static_cast<int>(qRound(primary.masteryScore)));
+        m_continueButton->setText(QStringLiteral("继续学习 →"));
+        break;
+    case domain::LessonProgressStatus::Completed:
+        detail += QStringLiteral(" · 已学完，尚未通过自测验证");
+        if (primary.masteryScore > 0.0)
+            detail += QStringLiteral(" · 掌握度 %1")
+                          .arg(static_cast<int>(qRound(primary.masteryScore)));
+        m_continueButton->setText(QStringLiteral("继续学习 →"));
+        break;
+    case domain::LessonProgressStatus::Unvisited:
+    default:
+        detail += QStringLiteral(" · 未开始 · 预计 %1 分钟").arg(primary.estimatedMinutes);
+        m_continueButton->setText(QStringLiteral("开始学习 →"));
+        break;
+    }
+    m_continueMeta->setText(detail);
+    m_continueButton->show();
+
+    // 接下来最多 3 条（不含主推课时）；点击任一条直接打开该课时。
+    auto statusLabel = [](domain::LessonProgressStatus status) {
+        switch (status)
+        {
+        case domain::LessonProgressStatus::Learning:    return QStringLiteral("学习中");
+        case domain::LessonProgressStatus::Completed:   return QStringLiteral("已学完，待验证");
+        case domain::LessonProgressStatus::Verified:    return QStringLiteral("已验证");
+        case domain::LessonProgressStatus::Mastered:    return QStringLiteral("已掌握");
+        case domain::LessonProgressStatus::NeedsReview: return QStringLiteral("需复习");
+        case domain::LessonProgressStatus::Unvisited:   return QStringLiteral("未开始");
+        }
+        return QStringLiteral("未开始");
+    };
+    int listed = 0;
+    for (int i = 0; i < entries.size() && listed < 3; ++i)
+    {
+        if (i == best)
+            continue;
+        const ContinueEntry &entry = entries.at(i);
+        auto *item = new QListWidgetItem(
+            QStringLiteral("%1 · %2 · %3").arg(entry.subjectName, entry.title,
+                                               statusLabel(entry.status)),
+            m_continueList);
+        item->setData(Qt::UserRole, entry.lessonId);
+        ++listed;
+    }
+    if (listed > 0)
+        m_continueList->show();
 }
 
 void HomePage::renderDataError(const QString &reason)

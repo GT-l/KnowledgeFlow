@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QHash>
 #include <QLabel>
 #include <QLineEdit>
@@ -153,7 +155,7 @@ void TestQuickDiscovery::oneClickBuildsCppKnowledgeSystem()
 
     HomePage page(services);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     auto *input = page.findChild<QLineEdit *>(QStringLiteral("topicInput"));
     auto *button = page.findChild<QPushButton *>(QStringLiteral("homeGenerateButton"));
@@ -225,7 +227,7 @@ void TestQuickDiscovery::resultCardOffersPlanShortcut()
     services.database = m_db.get();
     HomePage page(services);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
     auto *goPlan = page.findChild<QPushButton *>(QStringLiteral("homeGoPlanButton"));
     QVERIFY(goPlan != nullptr);
     QVERIFY(!goPlan->isVisible());
@@ -249,7 +251,7 @@ void TestQuickDiscovery::generateForSubjectCreatesVisiblePlan()
     AdaptivePlanService adaptive(*m_db);
     PlanPage page(m_subjects.get(), &plans, &adaptive);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     QVERIFY2(page.generateForSubject(sid), "direct plan generation from result card must succeed");
 
@@ -274,7 +276,7 @@ void TestQuickDiscovery::chipClickUsesTopicAndStartsGeneration()
 
     HomePage page(services);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     auto *input = page.findChild<QLineEdit *>(QStringLiteral("topicInput"));
     QVERIFY(input != nullptr);
@@ -350,7 +352,7 @@ void TestQuickDiscovery::liveZhipuDiscoveryProducesReadableKnowledge()
 
         HomePage page(services);
         page.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QVERIFY(kf::testutil::waitForWindowExposed(&page));
         QVERIFY2(page.generateKnowledgeSystem(QStringLiteral("C++")),
                  "应启动真实联网知识发现");
         auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));

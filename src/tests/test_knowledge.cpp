@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -494,7 +496,7 @@ void TestKnowledge::knowledgePageRendersAndConfirms()
 
     presentation::MainWindow win(m_subjects.get(), m_service.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageKnowledge);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));
@@ -589,7 +591,7 @@ void TestKnowledge::knowledgePageSeparatesConfidenceFromManualConfirmation()
 
     presentation::MainWindow win(m_subjects.get(), m_service.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageKnowledge);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));
@@ -710,7 +712,7 @@ void TestKnowledge::treeFilterKeepsAncestorsVisible()
 
     presentation::MainWindow win(m_subjects.get(), m_service.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageKnowledge);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));

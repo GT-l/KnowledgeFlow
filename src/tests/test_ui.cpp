@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include "Application/KnowledgeService.h"
 #include "Application/QuizCompositionService.h"
 #include "Application/QuizService.h"
@@ -86,7 +88,7 @@ void TestUi::homeEmptyStateNavigatesToSubjects()
 {
     presentation::MainWindow win(m_service.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     // 空库 → 首页必须提供"创建学习主题"入口（UI_UX_SPEC §4.1）
     QList<QPushButton *> btns = win.findChildren<QPushButton *>();
@@ -114,7 +116,7 @@ void TestUi::noPlaceholderPagesRemain()
     // D01：最后一个占位页（设置）接入真实 SettingsPage 后，导航中不应再有「尚未实现」页面。
     presentation::MainWindow win(m_service.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     QStackedWidget *stack = win.findChild<QStackedWidget *>();
     QVERIFY(stack != nullptr);
@@ -140,7 +142,7 @@ void TestUi::allNavButtonsNavigable()
 {
     presentation::MainWindow win(m_service.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
@@ -164,7 +166,7 @@ void TestUi::customTitleBarAndSidebarScroll()
     presentation::MainWindow win(m_service.get());
     win.resize(960, 600);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     // E12-I：高级工具默认收起（6 个主导航 + 设置一屏可见），展开后仍需可滚动。
     QVERIFY(!win.isAdvancedToolsExpanded());
@@ -212,7 +214,7 @@ void TestUi::dataUnavailableDisablesDataPagesAndShowsRetry()
                                      return true;
                                  });
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     QVERIFY(!win.isDataAvailable());
     QWidget *banner = win.findChild<QWidget *>(QStringLiteral("dataErrorBanner"));
@@ -252,7 +254,7 @@ void TestUi::homeDistinguishesDataErrorFromEmptyState()
     // FIX-04 F-27：旧实现丢弃 list() 返回值，数据库故障被显示成「还没有学习主题」。
     presentation::MainWindow okWin(m_service.get());
     okWin.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&okWin));
+    QVERIFY(kf::testutil::waitForWindowExposed(&okWin));
 
     QLabel *emptyState = nullptr;
     for (QLabel *label : okWin.findChildren<QLabel *>())
@@ -267,7 +269,7 @@ void TestUi::homeDistinguishesDataErrorFromEmptyState()
     presentation::MainWindow badWin(m_service.get(), nullptr,
                                     QStringLiteral("database is locked"));
     badWin.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&badWin));
+    QVERIFY(kf::testutil::waitForWindowExposed(&badWin));
 
     QLabel *errorState = badWin.findChild<QLabel *>(QStringLiteral("dataErrorState"));
     QVERIFY2(errorState != nullptr, "data failure must render an explicit error state");
@@ -289,7 +291,7 @@ void TestUi::quizPageStatesServiceUnavailable()
     // 只传主题服务、不给组卷/答题服务：组卷页必须说明原因并禁用组卷动作。
     presentation::MainWindow win(m_service.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageQuiz);
     QCOMPARE(win.currentPageIndex(), presentation::MainWindow::PageQuiz);
 
@@ -339,7 +341,7 @@ void TestUi::quizPageComposesAndGradesAnswers()
     presentation::MainWindow win(m_service.get(), &knowledge, QString(), nullptr, nullptr,
                                  &composition, &quiz);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageQuiz);
 
     QPushButton *composeBtn = win.findChild<QPushButton *>(QStringLiteral("quizComposeButton"));

@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QCheckBox>
 #include <QCoreApplication>
 #include <QDate>
@@ -431,7 +433,7 @@ void TestE12JAcceptance::practicePanelHonestWithoutLoopService()
         StudySessionPage page(&progress, &exercises, nullptr);
         page.resize(1100, 720);
         page.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QVERIFY(kf::testutil::waitForWindowExposed(&page));
         QVERIFY(page.loadLesson(chain.lessonId));
         page.openPractice();
         QVERIFY(page.isPracticeOpen());
@@ -488,7 +490,7 @@ void TestE12JAcceptance::endToEndLessonToPracticeToHome()
     StudySessionPage page(&progress, &exercises, &loop);
     page.resize(1180, 780);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
     QVERIFY(page.loadLesson(chain.lessonId));
     QCOMPARE(page.sectionCount(), kLessonSectionCount);
     QCOMPARE(page.currentSectionIndex(), 0);
@@ -634,7 +636,7 @@ void TestE12JAcceptance::endToEndLessonToPracticeToHome()
     MainWindow win(services);
     win.resize(1180, 780);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     QCOMPARE(win.currentPageIndex(), static_cast<int>(MainWindow::PageHome));
 
     auto *homePage = win.findChild<HomePage *>();
@@ -704,7 +706,7 @@ void TestE12JAcceptance::wrongAnswersLandInNeedsReviewWithReviewQueue()
     StudySessionPage page(&progress, &exercises, &loop);
     page.resize(1180, 780);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
     auto *feedback = page.findChild<QLabel *>(QStringLiteral("sessionPracticeFeedback"));
     QVERIFY(feedback != nullptr);
 
@@ -974,7 +976,7 @@ void TestE12JAcceptance::compactViewportOfflineDegradeAndNoLlm()
     StudySessionPage page(&progress, &exercises, &loop);
     page.resize(960, 600);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
     QCOMPARE(page.width(), 960);
     QCOMPARE(page.height(), 600);
     QVERIFY(page.loadLesson(chain.lessonId));

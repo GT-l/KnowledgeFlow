@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QHash>
@@ -250,7 +252,7 @@ void TestDiscoveryUi::discoveryUiSectionsAndControlsExist()
     svc.discoveryCallbacks = makeCallbacks(0, 0);
     MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(MainWindow::PageAcquisition);
 
     auto *page = win.findChild<presentation::AcquisitionPage *>();
@@ -320,7 +322,7 @@ void TestDiscoveryUi::analyzeTopicShowsDomainAndKeywordPlanWithMetadata()
     svc.discoveryCallbacks = makeCallbacks(0, 0);
     MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(MainWindow::PageAcquisition);
     auto *page = win.findChild<presentation::AcquisitionPage *>();
     auto *topic = win.findChild<QLineEdit *>(QStringLiteral("discTopicEdit"));
@@ -384,7 +386,7 @@ void TestDiscoveryUi::startDiscoveryShowsProgressAndCompletesWithCandidates()
     svc.discoveryCallbacks = makeCallbacks(25, 25);
     MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(MainWindow::PageAcquisition);
     auto *page = win.findChild<presentation::AcquisitionPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -454,7 +456,7 @@ void TestDiscoveryUi::pauseResumeAndCancelFromButtons()
     svc.discoveryCallbacks = makeCallbacks(35, 35, &searches);
     MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(MainWindow::PageAcquisition);
     auto *page = win.findChild<presentation::AcquisitionPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -557,7 +559,7 @@ void TestDiscoveryUi::treePreviewShowsDetailEvidenceAndRelations()
     svc.discoveryCallbacks = makeCallbacks(0, 0);
     MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(MainWindow::PageAcquisition);
     auto *page = win.findChild<presentation::AcquisitionPage *>();
     QVERIFY(page != nullptr);
@@ -605,7 +607,7 @@ void TestDiscoveryUi::manualInterventionsReexpandMergeReparent()
     svc.discoveryCallbacks = makeCallbacks(0, 0);
     MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(MainWindow::PageAcquisition);
     auto *page = win.findChild<presentation::AcquisitionPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -663,7 +665,7 @@ void TestDiscoveryUi::coverageAssessmentShowsEstimateAndGaps()
     svc.discoveryCallbacks = makeCallbacks(0, 0);
     MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(MainWindow::PageAcquisition);
     auto *page = win.findChild<presentation::AcquisitionPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -700,7 +702,7 @@ void TestDiscoveryUi::discoveryUnavailableWhenDatabaseMissing()
     // database 故意为空：知识发现区明确不可用，旧采集控件仍可用。
     MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(MainWindow::PageAcquisition);
     QVERIFY(win.findChild<QLabel *>(QStringLiteral("discUnavailable")) != nullptr);
     QVERIFY(win.findChild<QPushButton *>(QStringLiteral("discStartButton")) == nullptr);

@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QCheckBox>
 #include <QDateTime>
 #include <QDir>
@@ -98,7 +100,7 @@ void TestSettings::settingsPageIsWiredAndNotPlaceholder()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageSettings);
 
     auto *page = win.findChild<presentation::SettingsPage *>();
@@ -121,7 +123,7 @@ void TestSettings::settingsWithoutServiceStatesUnavailable()
 {
     presentation::MainWindow win(m_subjects.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageSettings);
 
     QLabel *unavailable = win.findChild<QLabel *>(QStringLiteral("settingsUnavailable"));

@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QDateTime>
 #include <QLabel>
@@ -183,7 +185,7 @@ void TestExamUi::examPageIsWiredAndNavigable()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
@@ -218,7 +220,7 @@ void TestExamUi::examPageStatesUnavailable()
 {
     presentation::MainWindow win(m_subjects.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageExam);
 
     QLabel *unavailable = win.findChild<QLabel *>(QStringLiteral("examUnavailable"));
@@ -231,7 +233,7 @@ void TestExamUi::startExamReportsShortfallAndListsPaper()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageExam);
     auto *page = win.findChild<presentation::ExamPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("examSubjectCombo"));
@@ -273,7 +275,7 @@ void TestExamUi::submitAnswersAndFinishComputesScore()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageExam);
     auto *page = win.findChild<presentation::ExamPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("examSubjectCombo"));
@@ -343,7 +345,7 @@ void TestExamUi::expiredExamIsAutoFinalized()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageExam);
     auto *page = win.findChild<presentation::ExamPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("examSubjectCombo"));
@@ -414,7 +416,7 @@ void TestExamUi::openFinishedHistoryShowsResultAndActiveResumes()
 
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageExam);
     auto *page = win.findChild<presentation::ExamPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("examSubjectCombo"));
@@ -447,7 +449,7 @@ void TestExamUi::openFinishedHistoryShowsResultAndActiveResumes()
 
     presentation::MainWindow second(services());
     second.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&second));
+    QVERIFY(kf::testutil::waitForWindowExposed(&second));
     second.navigateTo(presentation::MainWindow::PageExam);
     auto *secondPage = second.findChild<presentation::ExamPage *>();
     auto *secondCombo = second.findChild<QComboBox *>(QStringLiteral("examSubjectCombo"));
@@ -476,7 +478,7 @@ void TestExamUi::archivedSubjectCannotStart()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageExam);
     auto *page = win.findChild<presentation::ExamPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("examSubjectCombo"));

@@ -83,7 +83,10 @@ python3 scripts/eval_curriculum.py --baseline resources/eval/baseline_cpp.json \
 
 - 本地：`bash scripts/run_tests.sh` → 66/66 套件通过、0 warning（`build/test-results`）；`kf_e12j_acceptance` 7 项通过。
 - push run 与 tag `v0.1.0` run 的 CI 结果（三车道 + release）待完成后回填到 `PROJECT_PLAN.md` 与 `docs/RELEASE_V0_1_0.md`。
-- E12-H run `50483871046`（`de95792`）三车道 success、release skipped；E12-I run `50484858446` 在 E12-J push 时被 concurrency 取消（同代码由 E12-J push run 覆盖验证）。
+- E12-H run `50483871046`（`de95792`）三车道 success、release skipped；E12-I run `50484858446`（`290714f`）三车道 success、release skipped。
+- E12-J 首轮 push run `50487591593` / tag run `50487620979`（commit `9063d77`）：macOS arm64 与 Intel x64 车道 success，**Windows x64 车道失败**——0-warning 门禁命中 MSVC C4456（`StudySessionPage.cpp` 练习作答控件查找处两个 `edit` 局部变量遮蔽），tag release job 因此被阻断未发版。
+- 修复 `e189a6d`（重命名 `lineEdit` / `plainEdit`，不改行为）后重新 push + 强推移动 tag `v0.1.0` → push run `50488788974`、tag run `50488794835`（2026-12-19T12:43Z 创建）：Windows x64、Intel x64 success；**macOS arm64 失败**——`kf_ui` 的 `TestUi::homeEmptyStateNavigatesToSubjects` 在 `QTest::qWaitForWindowExposed(&win)` 默认 5s 超时（冷启动首个窗口未及时 expose，测试基础设施抖动，非业务断言失败），release job 被阻断。
+- 修复：新增 `src/tests/TestUiUtils.h`（分片等待 + 显式泵事件，默认 30s），替换 15 个 UI 测试文件共 99 处窗口暴露等待；不改业务逻辑与业务断言；本地 `bash scripts/run_tests.sh` 66/66、0 warning；tag `v0.1.0` 再次移动重跑，结果待完成后回填。
 
 ## 6. 结论
 

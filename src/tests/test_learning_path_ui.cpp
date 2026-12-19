@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -174,7 +176,7 @@ void TestLearningPathUi::pageIsWiredAndNavigable()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
@@ -214,7 +216,7 @@ void TestLearningPathUi::pageStatesUnavailable()
 {
     presentation::MainWindow win(m_subjects.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageLearningPath);
 
     QLabel *unavailable = win.findChild<QLabel *>(QStringLiteral("pathUnavailable"));
@@ -227,7 +229,7 @@ void TestLearningPathUi::previewShowsOrderAndDoesNotPersist()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageLearningPath);
     auto *page = win.findChild<presentation::LearningPathPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("pathSubjectCombo"));
@@ -259,7 +261,7 @@ void TestLearningPathUi::applySavesSnapshotAndListsIt()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageLearningPath);
     auto *page = win.findChild<presentation::LearningPathPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("pathSubjectCombo"));
@@ -303,7 +305,7 @@ void TestLearningPathUi::masteredTargetIsSkipped()
 
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageLearningPath);
     auto *page = win.findChild<presentation::LearningPathPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("pathSubjectCombo"));
@@ -330,7 +332,7 @@ void TestLearningPathUi::revokeSelectedPathKeepsHistory()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageLearningPath);
     auto *page = win.findChild<presentation::LearningPathPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("pathSubjectCombo"));
@@ -375,7 +377,7 @@ void TestLearningPathUi::archivedSubjectCannotApply()
 
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageLearningPath);
     auto *page = win.findChild<presentation::LearningPathPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("pathSubjectCombo"));
@@ -404,7 +406,7 @@ void TestLearningPathUi::loadSelectedPathShowsSnapshot()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageLearningPath);
     auto *page = win.findChild<presentation::LearningPathPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("pathSubjectCombo"));

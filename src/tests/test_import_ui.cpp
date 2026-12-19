@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QFile>
 #include <QLabel>
@@ -97,7 +99,7 @@ void TestImportUi::importPageIsWiredAndNavigable()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
@@ -127,7 +129,7 @@ void TestImportUi::importPageStatesUnavailable()
 {
     presentation::MainWindow win(m_subjects.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageImport);
 
     QLabel *unavailable = win.findChild<QLabel *>(QStringLiteral("importUnavailable"));
@@ -144,7 +146,7 @@ void TestImportUi::importFilesSucceedsAndListsJob()
 
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageImport);
     auto *page = win.findChild<presentation::ImportPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("importSubjectCombo"));
@@ -180,7 +182,7 @@ void TestImportUi::importFailureShowsPersistedReasonThenRetryFailsAgain()
 
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageImport);
     auto *page = win.findChild<presentation::ImportPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("importSubjectCombo"));
@@ -220,7 +222,7 @@ void TestImportUi::duplicateImportIsLabelledInList()
 
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageImport);
     auto *page = win.findChild<presentation::ImportPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("importSubjectCombo"));
@@ -255,7 +257,7 @@ void TestImportUi::cancelQueuedJobFromList()
 
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageImport);
     auto *page = win.findChild<presentation::ImportPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("importSubjectCombo"));
@@ -290,7 +292,7 @@ void TestImportUi::archivedSubjectImportFailsHonestly()
 
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageImport);
     auto *page = win.findChild<presentation::ImportPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("importSubjectCombo"));

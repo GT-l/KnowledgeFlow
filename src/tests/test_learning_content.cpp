@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QDate>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -384,7 +386,7 @@ void TestLearningContent::todayPageShowsTitleTimeAndContent()
                                  &contentService);
     page.resize(1000, 760);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     auto *taskList = page.findChild<QListWidget *>(QStringLiteral("todayTaskList"));
     QVERIFY(taskList != nullptr);
@@ -459,7 +461,7 @@ void TestLearningContent::todayPageGeneratesLessonOnDemand()
                                  &contentService);
     page.resize(1000, 760);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     auto *taskList = page.findChild<QListWidget *>(QStringLiteral("todayTaskList"));
     QVERIFY(taskList != nullptr);
@@ -509,7 +511,7 @@ void TestLearningContent::planPageShowsTaskDetailAndStartTodaySignal()
     presentation::PlanPage page(&subjects, &plans, &adaptive, &knowledge, &contentService);
     page.resize(1000, 760);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
     QVERIFY(page.generateForSubject(subjectId));
 
     auto *taskList = page.findChild<QListWidget *>(QStringLiteral("planTaskList"));

@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -187,7 +189,7 @@ void TestE12IMainIa::primaryNavCollapsesAdvancedTools()
 
     MainWindow win(services);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     QVERIFY(win.isDataAvailable());
 
     const QList<QPushButton *> navButtons =
@@ -295,7 +297,7 @@ void TestE12IMainIa::homeContinueCardShowsInProgressLesson()
     HomePage page(services);
     page.resize(1000, 760);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     auto *title = page.findChild<QLabel *>(QStringLiteral("continueLessonTitle"));
     auto *meta = page.findChild<QLabel *>(QStringLiteral("continueLessonMeta"));
@@ -349,7 +351,7 @@ void TestE12IMainIa::homeContinueCardStartsFirstUnvisitedWhenNoProgress()
     HomePage page(services);
     page.resize(1000, 760);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     auto *title = page.findChild<QLabel *>(QStringLiteral("continueLessonTitle"));
     auto *meta = page.findChild<QLabel *>(QStringLiteral("continueLessonMeta"));
@@ -394,7 +396,7 @@ void TestE12IMainIa::homeContinueCardPrefersNeedsReviewAndHandlesAllMastered()
     HomePage page(services);
     page.resize(1000, 760);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     auto *title = page.findChild<QLabel *>(QStringLiteral("continueLessonTitle"));
     auto *meta = page.findChild<QLabel *>(QStringLiteral("continueLessonMeta"));
@@ -435,7 +437,7 @@ void TestE12IMainIa::homeContinueCardHonestEmptyAndUnavailableStates()
         HomePage page(services);
         page.resize(1000, 760);
         page.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
         auto *card = page.findChild<QWidget *>(QStringLiteral("homeContinueCard"));
         auto *title = page.findChild<QLabel *>(QStringLiteral("continueLessonTitle"));
@@ -459,7 +461,7 @@ void TestE12IMainIa::homeContinueCardHonestEmptyAndUnavailableStates()
         HomePage page(services);
         page.resize(1000, 760);
         page.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
         auto *card = page.findChild<QWidget *>(QStringLiteral("homeContinueCard"));
         auto *title = page.findChild<QLabel *>(QStringLiteral("continueLessonTitle"));
@@ -500,7 +502,7 @@ void TestE12IMainIa::myLearningPageShowsProgressSummaryAndContinue()
                         f.progress.get(), f.db.get());
     page.resize(980, 780);
     page.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
     auto *combo = page.findChild<QComboBox *>(QStringLiteral("myLearningSubjectCombo"));
     auto *lessonList = page.findChild<QListWidget *>(QStringLiteral("myLearningLessonList"));
@@ -575,7 +577,7 @@ void TestE12IMainIa::myLearningPageUnavailableAndEmptyCourseStates()
                             f.progress.get(), f.db.get());
         page.resize(900, 700);
         page.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
         auto *notice = page.findChild<QLabel *>(QStringLiteral("myLearningProgressNotice"));
         auto *continueButton = page.findChild<QPushButton *>(QStringLiteral("myLearningContinueButton"));
@@ -595,7 +597,7 @@ void TestE12IMainIa::myLearningPageUnavailableAndEmptyCourseStates()
         MyLearningPage page(f.subjects.get(), f.plans.get(), f.learning.get(), nullptr, nullptr);
         page.resize(900, 700);
         page.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QVERIFY(kf::testutil::waitForWindowExposed(&page));
 
         auto *notice = page.findChild<QLabel *>(QStringLiteral("myLearningProgressNotice"));
         auto *continueButton = page.findChild<QPushButton *>(QStringLiteral("myLearningContinueButton"));
@@ -638,7 +640,7 @@ void TestE12IMainIa::homeContinueOpensStudySessionEndToEnd()
 
     MainWindow win(services);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     QCOMPARE(win.currentPageIndex(), static_cast<int>(MainWindow::PageHome));
 
     // 第 1 步：首页一眼看到「继续学习」，第 2 步点它 → 直达独立学习会话。

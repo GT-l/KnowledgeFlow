@@ -42,8 +42,11 @@
 
 ## 5. CI 与 GitHub Release（待回填）
 
-- 发版提交：`（待 push 后回填 commit）`（release(v0.1.0)，含版本 0.0.13 → 0.1.0、E12-J 集成、测试与文档）。
-- 标签 `v0.1.0`（附注 tag，指向发版提交）→ tag run `（待回填）`。
+- 首轮发版提交 `9063d77`（release(e12-j)：版本 0.0.13 → 0.1.0）：push run `50487591593` / tag run `50487620979` 中 macOS arm64 与 Intel x64 success，**Windows x64 失败**——0-warning 门禁命中 MSVC C4456（`StudySessionPage.cpp` 练习作答控件查找处两个 `edit` 局部变量遮蔽）；release job 按规则阻断，未创建 Release。
+- 修复提交 `e189a6d`（fix(e12-j)：`lineEdit` / `plainEdit` 重命名，不改行为），tag `v0.1.0` 移动至 `e189a6d` 并强推；本地门禁 66/66、0 warning 复验通过。
+- 第二轮（`e189a6d`）：push run `50488788974` / tag run `50488794835` 中 Windows x64、Intel x64 success；**macOS arm64 失败**——`kf_ui` 的 `TestUi::homeEmptyStateNavigatesToSubjects` 在 `QTest::qWaitForWindowExposed(&win)` 超时（默认 5s，冷启动首个窗口未在时限内 expose，属测试基础设施抖动，非业务断言失败）；release job 被阻断，未创建 Release。
+- 修复：新增 `src/tests/TestUiUtils.h`（`kf::testutil::waitForWindowExposed`：最多 30s、分片 5s 等待并显式泵事件循环），替换 15 个 UI 测试文件共 99 处 `QTest::qWaitForWindowExposed`；不改业务逻辑、不放宽任何业务断言；本地门禁 66/66、0 warning 复验通过；tag `v0.1.0` 再次移动并强推，重跑结果待回填。
+- tag run `（待回填）`、push run `（待回填）` 结果待完成后回填。
 - **Release v0.1.0** 资产（待回填）：
   - `KnowledgeFlow-0.1.0-macOS-arm64.dmg` — 待回填
   - `KnowledgeFlow-0.1.0-macOS-x64.dmg` — 待回填

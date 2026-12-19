@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QHash>
@@ -323,7 +325,7 @@ void TestAcquisitionUi::acquisitionPageIsWiredAndNavigable()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
@@ -364,7 +366,7 @@ void TestAcquisitionUi::acquisitionPageStatesUnavailable()
 {
     presentation::MainWindow win(m_subjects.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *unavailable = win.findChild<QLabel *>(QStringLiteral("acqUnavailable"));
@@ -393,7 +395,7 @@ void TestAcquisitionUi::searchAndCollectBuildsCandidates()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -472,7 +474,7 @@ void TestAcquisitionUi::collectWithoutSelectionAsksToSelect()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -508,7 +510,7 @@ void TestAcquisitionUi::searchFailureShowsReason()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -550,7 +552,7 @@ void TestAcquisitionUi::archivedSubjectSearchFailsHonestly()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -586,7 +588,7 @@ void TestAcquisitionUi::directUrlCollectsAndExtracts()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -650,7 +652,7 @@ void TestAcquisitionUi::knowledgePageRefreshesOnNavigateWithoutManualRefresh()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     // 先构造并停留在采集页，生成候选。
     win.navigateTo(presentation::MainWindow::PageAcquisition);
@@ -705,7 +707,7 @@ void TestAcquisitionUi::collectFocusesKnowledgePageOnCollectedSubject()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     // 让知识页先停在「首主题」。
     win.navigateTo(presentation::MainWindow::PageKnowledge);
@@ -753,7 +755,7 @@ void TestAcquisitionUi::recollectSkipsDuplicateButRefreshesCandidatesOnNavigate(
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *acqCombo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -818,7 +820,7 @@ void TestAcquisitionUi::suggestRefinesThenSearchWithCheckedWords()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -872,7 +874,7 @@ void TestAcquisitionUi::directSearchStillWorksWithoutRefine()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -902,7 +904,7 @@ void TestAcquisitionUi::suggestFailureShowsFallback()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -940,7 +942,7 @@ void TestAcquisitionUi::suggestUncheckedShowsPrompt()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -979,7 +981,7 @@ void TestAcquisitionUi::searchNetworkFailureShowsDirectUrlFallback()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *acqCombo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -1018,7 +1020,7 @@ void TestAcquisitionUi::expandShowsCheckableKnowledgePoints()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -1079,7 +1081,7 @@ void TestAcquisitionUi::collectExpandedBuildsTreeAndFocusesKnowledgePage()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));
@@ -1137,7 +1139,7 @@ void TestAcquisitionUi::expandFailureShowsReasonAndFallback()
     svc.acquisition = acquisition.get();
     presentation::MainWindow win(svc);
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageAcquisition);
 
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("acqSubjectCombo"));

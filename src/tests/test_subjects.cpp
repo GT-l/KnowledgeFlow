@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QLabel>
 #include <QListWidget>
 #include <QSqlQuery>
@@ -165,7 +167,7 @@ void TestSubjects::homeShowsRealSubjects()
 {
     presentation::MainWindow win(m_service.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     // 有主题 → 首页不再显示空状态文案；主题名出现在列表控件中
     bool hasEmptyState = false, hasSubject = false;

@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QLabel>
 #include <QListWidget>
@@ -401,7 +403,7 @@ void TestAnalysis::learningPagesAreWiredAndNotPlaceholders()
 {
     presentation::MainWindow win(allServices());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     const int wiredPages[] = {
         presentation::MainWindow::PageMyLearning,
@@ -457,7 +459,7 @@ void TestAnalysis::planPageGeneratesPlanWithMetrics()
 
     presentation::MainWindow win(allServices());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PagePlan);
 
     QComboBox *subjectCombo = win.findChild<QComboBox *>(QStringLiteral("planSubjectCombo"));
@@ -502,7 +504,7 @@ void TestAnalysis::todayPageStartsAndCompletesTask()
 
     presentation::MainWindow win(allServices());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageToday);
 
     QComboBox *subjectCombo = win.findChild<QComboBox *>(QStringLiteral("todaySubjectCombo"));
@@ -566,7 +568,7 @@ void TestAnalysis::planPageDeleteButtonsExistAndClearPlans()
 
     presentation::MainWindow win(allServices());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PagePlan);
 
     // 删除所选 / 清空全部 / 开始学习 三个入口都必须存在且可见（不能再「没有删除的位置」）。
@@ -595,7 +597,7 @@ void TestAnalysis::planPageGoStudyNavigatesToTodayWithPlanPreset()
 
     presentation::MainWindow win(allServices());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PagePlan);
 
     QComboBox *subjectCombo = win.findChild<QComboBox *>(QStringLiteral("planSubjectCombo"));
@@ -640,7 +642,7 @@ void TestAnalysis::statsPageShowsHeatmapAndGaps()
 
     presentation::MainWindow win(allServices());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageStats);
 
     QComboBox *subjectCombo = win.findChild<QComboBox *>(QStringLiteral("statsSubjectCombo"));
@@ -677,7 +679,7 @@ void TestAnalysis::statsPageStatesServiceUnavailable()
 {
     presentation::MainWindow win(m_subjects.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageStats);
 
     QLabel *unavailable = win.findChild<QLabel *>(QStringLiteral("statsUnavailable"));

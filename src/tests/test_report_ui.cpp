@@ -1,5 +1,7 @@
 #include <QtTest/QtTest>
 
+#include "TestUiUtils.h"
+
 #include <QComboBox>
 #include <QDate>
 #include <QFile>
@@ -163,7 +165,7 @@ void TestReportUi::reportPageIsWiredAndNavigable()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
     const QList<QPushButton *> navButtons =
         win.findChildren<QPushButton *>(QStringLiteral("navItem"));
@@ -203,7 +205,7 @@ void TestReportUi::reportPageStatesUnavailable()
 {
     presentation::MainWindow win(m_subjects.get());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageReport);
 
     QLabel *unavailable = win.findChild<QLabel *>(QStringLiteral("reportUnavailable"));
@@ -216,7 +218,7 @@ void TestReportUi::previewShowsRealStatsAndInsufficientAccuracy()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageReport);
     auto *page = win.findChild<presentation::ReportPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("reportSubjectCombo"));
@@ -271,7 +273,7 @@ void TestReportUi::archivedSubjectIsLabelledAndReportStillWorks()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageReport);
     auto *page = win.findChild<presentation::ReportPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("reportSubjectCombo"));
@@ -295,7 +297,7 @@ void TestReportUi::exportRequiresPreviewAndWritesConsistentFiles()
 {
     presentation::MainWindow win(services());
     win.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&win));
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
     win.navigateTo(presentation::MainWindow::PageReport);
     auto *page = win.findChild<presentation::ReportPage *>();
     auto *combo = win.findChild<QComboBox *>(QStringLiteral("reportSubjectCombo"));

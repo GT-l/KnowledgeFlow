@@ -41,7 +41,16 @@
 
 ## 4. CI 与 GitHub Release
 
-（发版后回填 run / Release 链接与资产大小 / SHA-256。）
+- 首轮 `main` push（commit `354118c`，run `50609328305`）：Windows x64 车道 success；macOS Intel x64 在 `Full regression gate` 失败，arm64 随之阻断、release skipped。根因：新测试 `src/tests/test_e12r_g_final_acceptance.cpp` 使用 `QSKIP("...")`（变参宏省略变参），Apple clang 报 `-Wvariadic-macro-arguments-omitted`，触发 0-warning 门禁；不是业务断言失败。
+- 修复 commit `fd92b75`（`QTest::qSkip(...) + return`，与既有 `TestAnalysis` 写法一致，语义不变）；`main` push run `50611202131`：Windows x64 / macOS Intel x64 / macOS arm64 **三车道全部 success**（release skipped）。
+- tag `v0.1.1` → `fd92b75`；tag run `50612506976`：三车道 + release job 全部 success。
+- **Release v0.1.1** 已发布（资产上传时间 2026-12-20T10:32:13Z）：
+  - [Release v0.1.1](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.1.1)
+  - `KnowledgeFlow-0.1.1-macOS-arm64.dmg` — 29,667,439 B，SHA-256 `3bb5bc85c088585e3466482f9d7192452cf7839c34a3283a2fa1ef6819532f13`
+  - `KnowledgeFlow-0.1.1-macOS-x64.dmg` — 29,816,089 B，SHA-256 `ab24e5a2cef72674292515fe3e84e4a9e7fa191721c1764eb74dd056763d9609`
+  - `KnowledgeFlow-0.1.1-Windows-x64.zip` — 40,855,302 B，SHA-256 `1ddd19e69f43212482f9de9e62db65e0adeb6fbe00a35cabe3c5d021be4b8b02`
+  - 另有 GitHub 自动生成的 Source code (zip)/(tar.gz)。
+- 说明：CI Release 资产由 Qt 6.9.3 / MSVC（Windows）与 macOS runner 产出，并经过 CI 的 0-warning + CTest + 插件校验 + Windows 启动冒烟；本机 `dist/` 的验收包（§5）由本机 Qt 6.9.1 / MSYS2 构建，两者功能一致、哈希不同。
 
 ## 5. 本地打包产物（Windows x64 便携包，用于本机验收）
 

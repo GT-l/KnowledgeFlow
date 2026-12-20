@@ -75,6 +75,13 @@ public:
                                     const QString &hintText,
                                     domain::ResourceKnowledgePoint *out) const override;
 
+    /// E12-R-C：按教学策略与模块清单生成结构化微课（新 Prompt / 新 JSON Schema）。
+    domain::AppError generateStructuredLesson(const QString &parentTopic, const QString &name,
+                                              const QString &strategyKey,
+                                              const QStringList &moduleKeys,
+                                              const QString &hintText,
+                                              domain::StructuredLesson *out) const override;
+
     domain::AppError planCurriculumOutline(const QString &topic, const QStringList &seedTexts,
                                            QStringList *outModules, int *outTokens) const override;
     domain::AppError refineModule(const QString &moduleTitle, const QStringList &evidenceTexts,

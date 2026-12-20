@@ -88,7 +88,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12d-content-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/content.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 27);
+        QCOMPARE(m_db->schemaVersion(), 29);
     }
 
     void cleanupTestCase()
@@ -119,17 +119,20 @@ private slots:
         QVERIFY(service.generateForSubject(subjectId, options, &report).isOk());
 
         QCOMPARE(report.processed, 1);
-        QCOMPARE(report.sectionsWritten, kLessonSectionCount); // 16
+        const int expectedModules = ContentGenerationService::moduleCount(DomainTemplate::Programming);
+        QVERIFY(expectedModules > 0);
+        QCOMPARE(report.sectionsWritten, expectedModules);
         QCOMPARE(report.lessonsReady, 1);
         QCOMPARE(report.domainTemplate, QStringLiteral("programming"));
 
         CurriculumRepository repo(*m_db);
         QList<CurriculumRepository::SectionRow> rows;
         QVERIFY(repo.listSections(lessonIds.first(), &rows).isOk());
-        QCOMPARE(rows.size(), kLessonSectionCount);
+        QCOMPARE(rows.size(), expectedModules);
 
-        const QList<SectionType> expected = allSectionTypes();
-        for (int i = 0; i < kLessonSectionCount; ++i)
+        // E12-R-C：按策略的动态教学模块顺序（不再固定 16 项）。
+        const QList<SectionType> expected = ContentGenerationService::moduleTypes(DomainTemplate::Programming);
+        for (int i = 0; i < expectedModules; ++i)
         {
             QCOMPARE(static_cast<int>(rows.at(i).type), static_cast<int>(expected.at(i)));
             QVERIFY2(!rows.at(i).content.trimmed().isEmpty(), qPrintable(toString(rows.at(i).type)));
@@ -220,7 +223,7 @@ private slots:
         QVERIFY(service.generateForSubject(subjectId, options, &first).isOk());
         QCOMPARE(first.processed, 2);
         QCOMPARE(first.skippedCached, 0);
-        QCOMPARE(first.sectionsWritten, 2 * kLessonSectionCount);
+        QCOMPARE(first.sectionsWritten, 2 * ContentGenerationService::moduleCount(DomainTemplate::Programming));
 
         CurriculumRepository repo(*m_db);
         QList<CurriculumRepository::JobRow> jobs;
@@ -274,7 +277,7 @@ private slots:
         ContentGenerationReport report;
         QVERIFY(service.generateForSubject(subjectId, options, &report).isOk());
         QCOMPARE(report.processed, 2);
-        QCOMPARE(report.sectionsWritten, 2 * kLessonSectionCount);
+        QCOMPARE(report.sectionsWritten, 2 * ContentGenerationService::moduleCount(DomainTemplate::Programming));
 
         QList<CurriculumRepository::JobRow> jobs;
         QVERIFY(repo.listJobs(subjectId, QStringLiteral("content"), &jobs).isOk());
@@ -323,12 +326,12 @@ private slots:
         QCOMPARE(report.lessonTotal, 6);
         QCOMPARE(report.planned, 3);
         QCOMPARE(report.processed, 3);
-        QCOMPARE(report.sectionsWritten, 3 * kLessonSectionCount);
+        QCOMPARE(report.sectionsWritten, 3 * ContentGenerationService::moduleCount(DomainTemplate::Programming));
 
         CurriculumRepository repo(*m_db);
         QList<CurriculumRepository::SectionRow> rows;
         QVERIFY(repo.listSections(lessonIds.at(2), &rows).isOk());
-        QCOMPARE(rows.size(), kLessonSectionCount);
+        QCOMPARE(rows.size(), ContentGenerationService::moduleCount(DomainTemplate::Programming));
         QVERIFY(repo.listSections(lessonIds.at(3), &rows).isOk());
         QCOMPARE(rows.size(), 0); // 预算外课时留给后台续生成
 
@@ -403,7 +406,7 @@ private slots:
         CurriculumRepository repo(*m_db);
         QList<CurriculumRepository::SectionRow> rows;
         QVERIFY(repo.listSections(lessonIds.first(), &rows).isOk());
-        QCOMPARE(rows.size(), kLessonSectionCount);
+        QCOMPARE(rows.size(), ContentGenerationService::moduleCount(DomainTemplate::Programming));
         QString principle, pitfall, selfCheck, example;
         for (const auto &row : rows)
         {
@@ -445,13 +448,13 @@ private slots:
         const QList<QVariant> args = spy.takeFirst();
         QCOMPARE(args.at(0).toInt(), static_cast<int>(ErrorCode::NoError));
         QVERIFY(args.at(2).toString().contains(QStringLiteral("sections=")));
-        QCOMPARE(args.at(3).toInt(), 2 * kLessonSectionCount);
+        QCOMPARE(args.at(3).toInt(), 2 * ContentGenerationService::moduleCount(DomainTemplate::Programming));
         QCOMPARE(args.at(4).toDouble(), 1.0);
 
         CurriculumRepository repo(*m_db);
         QList<CurriculumRepository::SectionRow> rows;
         QVERIFY(repo.listSections(lessonIds.first(), &rows).isOk());
-        QCOMPARE(rows.size(), kLessonSectionCount);
+        QCOMPARE(rows.size(), ContentGenerationService::moduleCount(DomainTemplate::Programming));
     }
 
 private:
@@ -478,7 +481,7 @@ private:
             return 0;
         QSqlQuery q(m_db->acquireForCurrentThread());
         if (!q.prepare(QStringLiteral(
-                "UPDATE knowledge_points SET description=?,content=? WHERE id=?")))
+                "UPDATE knowledge_points SET description=?,content=?,estimated_minutes=15 WHERE id=?")))
             return 0;
         q.addBindValue(description);
         q.addBindValue(content);

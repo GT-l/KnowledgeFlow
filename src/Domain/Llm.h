@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -99,6 +100,19 @@ inline QString formatLessonContent(const ResourceKnowledgePoint &point)
 }
 
 /**
+ * @brief E12-R-C 结构化微课输出（新 Schema）：按教学策略的模块键返回内容。
+ *
+ * moduleContents 键为 SectionType 的字符串键（concept/principle/example/...）；
+ * 只有调用方请求的模块键才会被采纳，内容必须通过调用方的质量验证才算生成成功。
+ */
+struct StructuredLesson
+{
+    QString summary;
+    QHash<QString, QString> moduleContents;
+    QString knowledgeType;
+};
+
+/**
  * @brief E11 语义增强端口（LLM 可选增强，独立于发现主流程）。
  *
  * 默认实现 Null 不可用；任何失败/超时/限流返回 AppError（LlmUnavailable 等），
@@ -163,6 +177,41 @@ public:
         if (out)
             *out = ResourceKnowledgePoint();
         return AppError(ErrorCode::LlmUnavailable, QStringLiteral("LLM 微课生成不可用"));
+    }
+
+    /// E12-R-C：按教学策略与模块清单生成结构化微课（新 Schema）。
+    /// 默认实现桥接旧 generateLesson，保证既有增强器 / 测试 Mock 继续可用。
+    virtual AppError generateStructuredLesson(const QString &parentTopic, const QString &name,
+                                              const QString &strategyKey,
+                                              const QStringList &moduleKeys,
+                                              const QString &hintText,
+                                              StructuredLesson *out) const
+    {
+        Q_UNUSED(strategyKey);
+        if (!out)
+            return AppError(ErrorCode::InvalidArgument,
+                            QStringLiteral("structured lesson output is null"));
+        *out = StructuredLesson();
+        ResourceKnowledgePoint kp;
+        const AppError err = generateLesson(parentTopic, name, hintText, &kp);
+        if (!err.isOk())
+            return err;
+        out->summary = kp.summary;
+        out->knowledgeType = kp.knowledgeType;
+        const auto wanted = [&moduleKeys](const char *key) {
+            return moduleKeys.isEmpty() || moduleKeys.contains(QString::fromLatin1(key));
+        };
+        if (wanted("concept") && !kp.summary.trimmed().isEmpty())
+            out->moduleContents.insert(QStringLiteral("concept"), kp.summary);
+        if (wanted("principle") && !kp.content.trimmed().isEmpty())
+            out->moduleContents.insert(QStringLiteral("principle"), kp.content);
+        if (wanted("example") && !kp.example.trimmed().isEmpty())
+            out->moduleContents.insert(QStringLiteral("example"), kp.example);
+        if (wanted("pitfall") && !kp.pitfalls.trimmed().isEmpty())
+            out->moduleContents.insert(QStringLiteral("pitfall"), kp.pitfalls);
+        if (wanted("self_check") && !kp.selfCheck.trimmed().isEmpty())
+            out->moduleContents.insert(QStringLiteral("self_check"), kp.selfCheck);
+        return AppError::ok();
     }
 
     // ---- E12-B 分阶段课程规划端口（默认不可用，调用方回落规则/资料路径）----

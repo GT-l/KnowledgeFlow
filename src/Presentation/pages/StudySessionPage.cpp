@@ -88,6 +88,12 @@ StudySessionPage::StudySessionPage(application::LessonProgressService *progress,
     m_timeLabel->setObjectName(QStringLiteral("sessionTimeLabel"));
     header->addWidget(m_timeLabel);
 
+    // E12-R-E：预计剩余时间（按课时估时与真实已学时长计算）。
+    m_remainingLabel = new QLabel(this);
+    m_remainingLabel->setObjectName(QStringLiteral("sessionRemainingLabel"));
+    m_remainingLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::textSecondary().name()));
+    header->addWidget(m_remainingLabel);
+
     m_pauseButton = new QPushButton(QStringLiteral("暂停"), this);
     m_pauseButton->setObjectName(QStringLiteral("sessionPauseButton"));
     m_pauseButton->setCursor(Qt::PointingHandCursor);
@@ -186,6 +192,21 @@ StudySessionPage::StudySessionPage(application::LessonProgressService *progress,
         showSection(m_currentSection - 1);
     });
     nav->addWidget(m_prevButton);
+
+    // E12-R-E：底部「标记本节重点 / 完成当前部分」。
+    m_markKeyButton = new QPushButton(QStringLiteral("标记本节重点"), this);
+    m_markKeyButton->setObjectName(QStringLiteral("sessionMarkKeyButton"));
+    m_markKeyButton->setCursor(Qt::PointingHandCursor);
+    connect(m_markKeyButton, &QPushButton::clicked, this, &StudySessionPage::toggleCurrentKeyPoint);
+    nav->addWidget(m_markKeyButton);
+
+    m_completeSectionButton = new QPushButton(QStringLiteral("完成本节"), this);
+    m_completeSectionButton->setObjectName(QStringLiteral("sessionCompleteSectionButton"));
+    m_completeSectionButton->setCursor(Qt::PointingHandCursor);
+    connect(m_completeSectionButton, &QPushButton::clicked, this,
+            &StudySessionPage::completeCurrentSection);
+    nav->addWidget(m_completeSectionButton);
+
     m_nextButton = new QPushButton(QStringLiteral("下一节"), this);
     m_nextButton->setObjectName(QStringLiteral("sessionNextButton"));
     m_nextButton->setCursor(Qt::PointingHandCursor);
@@ -340,7 +361,11 @@ bool StudySessionPage::loadLesson(qint64 lessonId)
     m_clock.restart();
 
     m_titleLabel->setText(session.title);
-    m_metaLabel->setText(QStringLiteral("课程内容 · 预计 %1 分钟 · %2")
+    const QString modulePrefix = session.moduleTitle.trimmed().isEmpty()
+                                     ? QStringLiteral("课程内容")
+                                     : QStringLiteral("模块：%1").arg(session.moduleTitle.trimmed());
+    m_metaLabel->setText(QStringLiteral("%1 · 预计 %2 分钟 · %3")
+                             .arg(modulePrefix)
                              .arg(session.estimatedMinutes)
                              .arg(progressStatusLabel(record.status)));
     m_completeButton->setEnabled(!m_completed);
@@ -361,6 +386,10 @@ bool StudySessionPage::loadLesson(qint64 lessonId)
     m_sectionScroll->show();
     m_prevButton->show();
     m_nextButton->show();
+    if (m_markKeyButton)
+        m_markKeyButton->show();
+    if (m_completeSectionButton)
+        m_completeSectionButton->show();
 
     // 断点续学：恢复上次停留章节。
     int startIndex = qBound(0, record.lastPosition, m_sectionCount - 1);
@@ -406,8 +435,140 @@ void StudySessionPage::showSection(int index)
     m_card->setSection(section.type, section.content);
     m_card->show();
     updateProgressUi();
+    updateSectionStateUi();
     if (m_service && m_lessonId > 0)
         (void)m_service->setPosition(m_lessonId, clamped);
+}
+
+void StudySessionPage::updateSectionStateUi()
+{
+    if (!m_sectionList || m_session.sections.isEmpty())
+        return;
+    // 章节导航上的完成/重点标记（按章节类型键恢复，重生成内容后仍能对上）。
+    {
+        QSignalBlocker block(m_sectionList);
+        const int count = qMin(m_sectionList->count(), m_session.sections.size());
+        for (int i = 0; i < count; ++i)
+        {
+            const LessonSectionView &s = m_session.sections.at(i);
+            const QString key = domain::toString(s.type);
+            QString label = sectionTypeLabel(s.type);
+            if (m_session.progress.completedSections.contains(key))
+                label = QStringLiteral("✓ ") + label;
+            for (const domain::LessonNote &n : m_session.notes)
+            {
+                if (n.isKeyPoint && n.sectionId == s.id)
+                {
+                    label = QStringLiteral("★ ") + label;
+                    break;
+                }
+            }
+            QListWidgetItem *item = m_sectionList->item(i);
+            if (item && item->text() != label)
+                item->setText(label);
+        }
+    }
+    const bool valid = m_currentSection >= 0 && m_currentSection < m_session.sections.size();
+    const bool done = valid
+                      && m_session.progress.completedSections.contains(
+                          domain::toString(m_session.sections.at(m_currentSection).type));
+    if (m_completeSectionButton)
+        m_completeSectionButton->setText(done ? QStringLiteral("本节已完成 ✓")
+                                              : QStringLiteral("完成本节"));
+    if (m_markKeyButton)
+        m_markKeyButton->setText(currentSectionIsKeyPoint() ? QStringLiteral("取消本节重点")
+                                                            : QStringLiteral("标记本节重点"));
+}
+
+int StudySessionPage::completedSectionCount() const
+{
+    int count = 0;
+    for (const LessonSectionView &s : m_session.sections)
+        if (m_session.progress.completedSections.contains(domain::toString(s.type)))
+            ++count;
+    return count;
+}
+
+bool StudySessionPage::currentSectionIsKeyPoint() const
+{
+    if (m_currentSection < 0 || m_currentSection >= m_session.sections.size())
+        return false;
+    const qint64 sectionId = m_session.sections.at(m_currentSection).id;
+    for (const domain::LessonNote &n : m_session.notes)
+        if (n.isKeyPoint && n.sectionId == sectionId)
+            return true;
+    return false;
+}
+
+void StudySessionPage::completeCurrentSection()
+{
+    if (!m_service || m_lessonId <= 0 || m_currentSection < 0
+        || m_currentSection >= m_session.sections.size())
+        return;
+    const QString key = domain::toString(m_session.sections.at(m_currentSection).type);
+    const bool markDone = !m_session.progress.completedSections.contains(key);
+    domain::LessonProgressRecord record;
+    const domain::AppError err =
+        m_service->completeSection(m_lessonId, key, markDone, &record);
+    if (!err.isOk())
+    {
+        setMessage(QStringLiteral("更新本节完成状态失败：%1").arg(err.userMessage()), true);
+        return;
+    }
+    m_session.progress = record;
+    updateSectionStateUi();
+    const int doneCount = completedSectionCount();
+    if (doneCount >= m_session.sections.size())
+        setMessage(QStringLiteral("已完成全部 %1 个教学模块。可点击「完成本课」继续练习与自测。")
+                       .arg(m_session.sections.size()),
+                   false);
+    else
+        setMessage(QStringLiteral("已完成本节（%1 / %2 个教学模块）。")
+                       .arg(doneCount)
+                       .arg(m_session.sections.size()),
+                   false);
+}
+
+void StudySessionPage::toggleCurrentKeyPoint()
+{
+    if (!m_service || m_lessonId <= 0 || m_currentSection < 0
+        || m_currentSection >= m_session.sections.size())
+        return;
+    const LessonSectionView &section = m_session.sections.at(m_currentSection);
+    qint64 existingNoteId = 0;
+    for (const domain::LessonNote &n : m_session.notes)
+    {
+        if (n.isKeyPoint && n.sectionId == section.id)
+        {
+            existingNoteId = n.id;
+            break;
+        }
+    }
+    if (existingNoteId > 0)
+    {
+        const domain::AppError err = m_service->removeNote(existingNoteId);
+        if (!err.isOk())
+        {
+            setMessage(QStringLiteral("取消重点标记失败：%1").arg(err.userMessage()), true);
+            return;
+        }
+    }
+    else
+    {
+        const domain::AppError err = m_service->addNote(
+            m_lessonId,
+            QStringLiteral("重点：%1").arg(sectionTypeLabel(section.type)),
+            true, section.id, 0);
+        if (!err.isOk())
+        {
+            setMessage(QStringLiteral("标记重点失败：%1").arg(err.userMessage()), true);
+            return;
+        }
+    }
+    m_session.notes.clear();
+    (void)m_service->listNotes(m_lessonId, &m_session.notes);
+    reloadNotes();
+    updateSectionStateUi();
 }
 
 void StudySessionPage::updateProgressUi()
@@ -429,6 +590,27 @@ void StudySessionPage::updateTimeLabel()
     if (m_timing && !m_paused)
         seconds += static_cast<int>(m_clock.elapsed() / 1000);
     m_timeLabel->setText(QStringLiteral("已学 %1 分 %2 秒").arg(seconds / 60).arg(seconds % 60));
+    if (m_remainingLabel)
+    {
+        if (m_session.lessonId > 0 && m_session.estimatedMinutes > 0)
+        {
+            const int totalSeconds = m_session.estimatedMinutes * 60;
+            if (seconds < totalSeconds)
+            {
+                const int remainingMinutes = qMax(1, (totalSeconds - seconds + 59) / 60);
+                m_remainingLabel->setText(QStringLiteral("预计还需 %1 分钟").arg(remainingMinutes));
+            }
+            else
+            {
+                m_remainingLabel->setText(QStringLiteral("已超过预计时长 %1 分钟")
+                                              .arg((seconds - totalSeconds) / 60));
+            }
+        }
+        else
+        {
+            m_remainingLabel->clear();
+        }
+    }
 }
 
 void StudySessionPage::flushSeconds()
@@ -460,8 +642,14 @@ void StudySessionPage::pauseLearning()
     m_paused = true;
     m_pauseButton->setText(QStringLiteral("继续"));
     if (m_metaLabel && !m_session.title.isEmpty())
-        m_metaLabel->setText(QStringLiteral("课程内容 · 预计 %1 分钟 · 已暂停")
+    {
+        const QString modulePrefix = m_session.moduleTitle.trimmed().isEmpty()
+                                         ? QStringLiteral("课程内容")
+                                         : QStringLiteral("模块：%1").arg(m_session.moduleTitle.trimmed());
+        m_metaLabel->setText(QStringLiteral("%1 · 预计 %2 分钟 · 已暂停")
+                                 .arg(modulePrefix)
                                  .arg(m_session.estimatedMinutes));
+    }
 }
 
 void StudySessionPage::resumeLearning()
@@ -472,8 +660,14 @@ void StudySessionPage::resumeLearning()
     m_clock.restart();
     m_pauseButton->setText(QStringLiteral("暂停"));
     if (m_metaLabel && !m_session.title.isEmpty())
-        m_metaLabel->setText(QStringLiteral("课程内容 · 预计 %1 分钟 · 学习中")
+    {
+        const QString modulePrefix = m_session.moduleTitle.trimmed().isEmpty()
+                                         ? QStringLiteral("课程内容")
+                                         : QStringLiteral("模块：%1").arg(m_session.moduleTitle.trimmed());
+        m_metaLabel->setText(QStringLiteral("%1 · 预计 %2 分钟 · 学习中")
+                                 .arg(modulePrefix)
                                  .arg(m_session.estimatedMinutes));
+    }
 }
 
 void StudySessionPage::completeLesson()
@@ -608,6 +802,10 @@ void StudySessionPage::openPractice()
         m_sectionScroll->hide();
         m_prevButton->hide();
         m_nextButton->hide();
+        if (m_markKeyButton)
+            m_markKeyButton->hide();
+        if (m_completeSectionButton)
+            m_completeSectionButton->hide();
         m_card->hide();
         m_practiceCard->show();
         m_practiceButton->setText(QStringLiteral("返回章节"));
@@ -665,6 +863,10 @@ void StudySessionPage::closePractice()
         m_prevButton->show();
     if (m_nextButton)
         m_nextButton->show();
+    if (m_markKeyButton)
+        m_markKeyButton->show();
+    if (m_completeSectionButton)
+        m_completeSectionButton->show();
     if (m_practiceButton)
         m_practiceButton->setText(QStringLiteral("练习与自测"));
     if (m_card)

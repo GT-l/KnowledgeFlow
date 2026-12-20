@@ -78,6 +78,10 @@ public:
     /// 供 UI 测试/调用方直接触发一步式发现；返回是否已启动。
     bool generateKnowledgeSystem(const QString &topic);
 
+    /// E12-R-B：课程内容编排过程的进度/完成反馈（由 MainWindow 收到编排 Job 信号后调用）。
+    void showGenerationProgress(int percent, const QString &stage);
+    void finishGeneration(bool ok, const QString &message);
+
 signals:
     void requestCreateSubject();
     /// 旧入口保留：打开「网络采集」高级工具页。
@@ -90,6 +94,8 @@ signals:
     void requestStartToday();
     /// E12-I：首页「继续学习」工作区选中的课时 → MainWindow 直达独立学习会话。
     void requestContinueLesson(qint64 lessonId);
+    /// E12-R-B：知识体系生成完成后，通知 MainWindow 启动课程内容生产唯一编排链。
+    void courseGenerationReady(qint64 subjectId);
     /// FIX-04 F-27：读取失败时的「重试」入口（由 MainWindow 接回 refresh）。
     void requestRetry();
 

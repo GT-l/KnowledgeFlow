@@ -79,6 +79,8 @@ private:
     void renderTasks(const QList<domain::DailyTask> &tasks, const QString &title);
     void showContentForTask(qint64 taskId);
     QString taskTitle(const domain::DailyTask &task) const;
+    /// E12-R-F：显示某计划最近的调整记录与原因（plan_revisions），让用户看懂计划为何变化。
+    void showRevisionHistory(qint64 planId);
     void setNote(const QString &text, bool isError);
     qint64 selectedSubjectId() const;
     qint64 selectedPlanId() const;
@@ -105,6 +107,7 @@ private:
     QPushButton *m_applyButton = nullptr;
     QListWidget *m_planList = nullptr;
     QLabel *m_metricsLabel = nullptr;
+    QLabel *m_revisionLabel = nullptr;
     QLabel *m_noteLabel = nullptr;
     QListWidget *m_taskList = nullptr;
     LearningContentPanel *m_contentPanel = nullptr;

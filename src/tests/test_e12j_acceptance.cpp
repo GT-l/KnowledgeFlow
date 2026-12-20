@@ -481,7 +481,7 @@ void TestE12JAcceptance::endToEndLessonToPracticeToHome()
     CurriculumRepository curriculum(*fx.db);
     QList<CurriculumRepository::SectionRow> rows;
     QVERIFY(curriculum.listSections(chain.lessonId, &rows).isOk());
-    QCOMPARE(rows.size(), kLessonSectionCount);
+    QCOMPARE(rows.size(), ContentGenerationService::moduleCount(DomainTemplate::Programming));
 
     LessonProgressService progress(*fx.db);
     ExerciseService exercises(*fx.db);
@@ -492,7 +492,7 @@ void TestE12JAcceptance::endToEndLessonToPracticeToHome()
     page.show();
     QVERIFY(kf::testutil::waitForWindowExposed(&page));
     QVERIFY(page.loadLesson(chain.lessonId));
-    QCOMPARE(page.sectionCount(), kLessonSectionCount);
+    QCOMPARE(page.sectionCount(), ContentGenerationService::moduleCount(DomainTemplate::Programming));
     QCOMPARE(page.currentSectionIndex(), 0);
 
     // 讲解：进入下一节（真实计时同步推进）
@@ -968,7 +968,7 @@ void TestE12JAcceptance::compactViewportOfflineDegradeAndNoLlm()
     QVERIFY(content.generateForSubject(chain.subjectId, copt, &rep).isOk());
     QCOMPARE(rep.llmUsed, 0);
     QCOMPARE(rep.domainTemplate, QStringLiteral("programming"));
-    QVERIFY(rep.sectionsWritten >= kLessonSectionCount);
+    QVERIFY(rep.sectionsWritten >= ContentGenerationService::moduleCount(DomainTemplate::Programming));
 
     LessonProgressService progress(*fx.db);
     ExerciseService exercises(*fx.db);
@@ -980,13 +980,14 @@ void TestE12JAcceptance::compactViewportOfflineDegradeAndNoLlm()
     QCOMPARE(page.width(), 960);
     QCOMPARE(page.height(), 600);
     QVERIFY(page.loadLesson(chain.lessonId));
-    QCOMPARE(page.sectionCount(), kLessonSectionCount);
+    QCOMPARE(page.sectionCount(), ContentGenerationService::moduleCount(DomainTemplate::Programming));
 
     // 16 章节全部可翻页（含长文与示例代码），示例章节有可复制代码块
     auto *nextSection = page.findChild<QPushButton *>(QStringLiteral("sessionNextButton"));
     auto *card = page.findChild<SectionCard *>();
     QVERIFY(nextSection && card);
-    const int exampleIndex = allSectionTypes().indexOf(SectionType::Example);
+    const int exampleIndex =
+        ContentGenerationService::moduleTypes(DomainTemplate::Programming).indexOf(SectionType::Example);
     for (int i = 1; i < page.sectionCount(); ++i)
     {
         QVERIFY(nextSection->isEnabled());

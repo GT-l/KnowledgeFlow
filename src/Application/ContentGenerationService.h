@@ -10,6 +10,7 @@
 #include "Domain/AppError.h"
 #include "Domain/Curriculum.h"
 #include "Domain/Llm.h"
+#include "Domain/TeachingStrategy.h"
 #include "Infrastructure/CurriculumRepository.h"
 #include "Infrastructure/Database.h"
 
@@ -19,19 +20,17 @@ namespace application
 {
 
 /**
- * @brief E12-D 课程内容生成引擎（16 项结构化教学章节 + 分领域教学模板）。
+ * @brief E12-R-C 课程内容生成引擎（教学策略驱动的动态模块 + 分阶段生成 + 质量验证）。
  *
  * 职责：
  *  - 按 E12-C 落库的课程顺序（模块 order_index → 课时 order_index）消费课时，不重新引入 pack 顺序；
- *  - 为每个课时生成 16 项 lesson_sections（concept/objective/why/principle/formula/steps/
- *    example/example_walkthrough/comparison/pitfall/relation/practice/self_check/summary/
- *    further/source）；
- *  - 按主题判定分领域模板（编程/数学/理论/工程）：同样 16 项结构，示例/公式/步骤写法与门槛不同；
- *  - 跑 CurriculumValidator::checkLearnability 更新 lesson 状态（通过=ready，不通过=draft）；
+ *  - 按「六类教学策略」生成该策略自己的动态教学模块（不再固定 16 项）；
+ *  - 分阶段生成：知识点分析 → 模块规划 → 讲解/示例/练习 → 质量验证 → 持久化；
+ *  - 用 TeachingQualityValidator 做结构 + 实质 + 领域约束验证（通过=ready，不通过=draft）；
  *  - curriculum_generation_jobs(stage='content') 记录每课时生成任务：缓存命中不重复生成、
  *    中断后从 pending/running 任务断点续跑；
  *  - 支持按 days（3–7 天）× 每日分钟预算预生成最近若干天课程，供后台续生成 Job 调用；
- *  - LLM 可用时调用 ISemanticEnhancer::generateLesson 增强，失败/未配置自动回落规则+证据。
+ *  - LLM 可用时调用 ISemanticEnhancer::generateStructuredLesson（新 Schema），失败/未配置自动回落规则+证据。
  */
 class ContentGenerationService
 {
@@ -41,9 +40,15 @@ public:
 
     static QString algorithmVersion();
 
-    /// 主题/内容线索 → 分领域教学模板。
+    /// 主题/内容线索 → 教学策略（查策略注册表；核心逻辑不硬编码领域分支）。
     static domain::DomainTemplate detectTemplate(const QString &topic,
                                                  const QString &contentHint = QString());
+
+    /// 指定策略的动态教学模块类型清单（按策略模块顺序）。
+    static QList<domain::SectionType> moduleTypes(domain::DomainTemplate tmpl);
+
+    /// 指定策略的动态教学模块数量（替代固定 16 项）。
+    static int moduleCount(domain::DomainTemplate tmpl);
 
     /// 纯函数输入：一个课时的全部可用资料（不读库，便于单测）。
     struct LessonMaterial
@@ -60,12 +65,12 @@ public:
         QStringList evidenceRefs; ///< 证据引用（knowledge:<id> / URL），写入 evidence_json
     };
 
-    /// 纯函数：由资料 + 模板拼出 16 项教学章节；llmLesson 非空时用模型内容覆盖对应小节。
+    /// 纯函数：按策略拼出该策略的动态教学模块；llmLesson 非空时用模型内容覆盖对应模块。
     static QList<domain::SectionDraft> composeSections(
         const LessonMaterial &material, domain::DomainTemplate tmpl,
         const domain::ResourceKnowledgePoint *llmLesson = nullptr);
 
-    /// 单课时生成：生成 16 项章节、门槛判定并更新状态；已有缓存且非 force 时跳过。
+    /// 单课时生成：生成策略模块、质量验证并更新状态；已有缓存且非 force 时跳过。
     domain::AppError generateLesson(qint64 lessonId,
                                     const domain::ContentGenerationOptions &options,
                                     domain::ContentGenerationReport *reportOut = nullptr);
@@ -76,6 +81,11 @@ public:
                                         domain::ContentGenerationReport *reportOut = nullptr);
 
 private:
+    /// 核心拼装：按策略模块顺序输出；llmOverrides 按模块类型覆盖内容并标记 ModelGenerated。
+    static QList<domain::SectionDraft> composeSectionsFor(
+        const LessonMaterial &material, const domain::TeachingStrategyProfile &profile,
+        const QHash<domain::SectionType, QString> &llmOverrides);
+
     domain::AppError generateOne(const infra::CurriculumRepository::LessonRow &lesson,
                                  const QString &subjectName,
                                  domain::DomainTemplate tmpl,

@@ -36,6 +36,7 @@ public:
 
 private:
     DependencyService m_dependency;
+    infra::Database &m_db;
 };
 
 } // namespace application

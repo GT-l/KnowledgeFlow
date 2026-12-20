@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QElapsedTimer>
+#include <QFile>
 #include <QHash>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -1015,7 +1016,7 @@ void TestDiscoveryLlm::llmConfigStoreRoundTripAndEnvOverride()
     QVERIFY(!defaults.config.enabled);
     QVERIFY(defaults.config.baseUrl.contains(QStringLiteral("bigmodel.cn")));
     QCOMPARE(defaults.config.model, QStringLiteral("glm-4-flash-250414"));
-    QVERIFY(!LlmConfigStore::hasSavedApiKey());
+    QVERIFY(!LlmConfigStore::hasEnvironmentApiKey());
     QString note;
     QVERIFY(LlmConfigStore::makeEnhancer(&note) == nullptr);
     QVERIFY(!note.isEmpty());
@@ -1025,23 +1026,48 @@ void TestDiscoveryLlm::llmConfigStoreRoundTripAndEnvOverride()
     saved.config.baseUrl = QStringLiteral("http://127.0.0.1:9/v1");
     saved.config.model = QStringLiteral("m1");
     saved.config.fallbackModel = QStringLiteral("m2");
-    saved.apiKey = QStringLiteral("local-secret-key");
+    saved.apiKey = QStringLiteral("must-not-be-persisted");
     QString saveError;
     QVERIFY2(LlmConfigStore::save(saved, &saveError), qPrintable(saveError));
 
+    // 安全约束（E12-R-B 决策 #4）：Key 绝不写入 llm.json，即使调用方传入了 apiKey。
+    {
+        QFile cfg(LlmConfigStore::configPath());
+        QVERIFY(cfg.open(QIODevice::ReadOnly));
+        const QByteArray raw = cfg.readAll();
+        cfg.close();
+        QVERIFY(!raw.contains("must-not-be-persisted"));
+        QVERIFY(!raw.contains("apiKey"));
+    }
+    QVERIFY(!LlmConfigStore::hasEnvironmentApiKey());
+    QVERIFY(LlmConfigStore::load().apiKey.isEmpty());
+
+    // 只有环境变量能提供 Key；非敏感配置仍从 llm.json 正确回读。
+    qputenv("KF_LLM_API_KEY", "env-secret-key");
     const LlmSettings loaded = LlmConfigStore::load();
     QVERIFY(loaded.config.enabled);
     QCOMPARE(loaded.config.baseUrl, QStringLiteral("http://127.0.0.1:9/v1"));
     QCOMPARE(loaded.config.model, QStringLiteral("m1"));
     QCOMPARE(loaded.config.fallbackModel, QStringLiteral("m2"));
-    QCOMPARE(loaded.apiKey, QStringLiteral("local-secret-key"));
-    QVERIFY(LlmConfigStore::hasSavedApiKey());
+    QCOMPARE(loaded.apiKey, QStringLiteral("env-secret-key"));
+    QVERIFY(LlmConfigStore::hasEnvironmentApiKey());
 
     auto enhancer = LlmConfigStore::makeEnhancer(&note);
     QVERIFY(enhancer != nullptr);
     QVERIFY(enhancer->available());
     QCOMPARE(enhancer->configuredModel(), QStringLiteral("m1"));
     QVERIFY(note.isEmpty());
+
+    // 环境变量 Key 也不会被 save() 写入配置文件。
+    QVERIFY2(LlmConfigStore::save(loaded, &saveError), qPrintable(saveError));
+    {
+        QFile cfg(LlmConfigStore::configPath());
+        QVERIFY(cfg.open(QIODevice::ReadOnly));
+        const QByteArray raw = cfg.readAll();
+        cfg.close();
+        QVERIFY(!raw.contains("env-secret-key"));
+        QVERIFY(!raw.contains("apiKey"));
+    }
 
     // 环境变量覆盖本机配置（便于 CI / 临时切换模型）。
     qputenv("KF_LLM_MODEL", "env-model");

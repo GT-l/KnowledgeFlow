@@ -86,6 +86,8 @@ public:
                                   const QString &domainTemplate = QStringLiteral("generic"));
     domain::AppError setLessonStatus(qint64 lessonId, domain::LessonStatus status);
     domain::AppError setLessonOrigin(qint64 lessonId, const QString &origin);
+    /// E12-R-D：按实际生成内容体量更新课时预计学习分钟数（不覆盖用户修改过的课时）。
+    domain::AppError updateLessonEstimate(qint64 lessonId, int estimatedMinutes);
 
     domain::AppError createJob(qint64 subjectId, const QString &stage,
                                const QJsonObject &payload, qint64 *outId);

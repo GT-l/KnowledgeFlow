@@ -1,7 +1,10 @@
 #include "Infrastructure/LessonProgressRepository.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QStringList>
 
 namespace kf
 {
@@ -20,6 +23,26 @@ AppError dbError(const QSqlQuery &q, const QString &what)
                     QStringLiteral("%1 failed: %2").arg(what, q.lastError().text()));
 }
 
+QStringList jsonStringList(const QString &json)
+{
+    QStringList out;
+    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
+    if (!doc.isArray())
+        return out;
+    for (const QJsonValue &v : doc.array())
+        if (v.isString() && !v.toString().trimmed().isEmpty())
+            out.append(v.toString());
+    return out;
+}
+
+QString stringListJson(const QStringList &values)
+{
+    QJsonArray arr;
+    for (const QString &v : values)
+        arr.append(v);
+    return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
 domain::LessonProgressRecord readProgress(const QSqlQuery &q)
 {
     domain::LessonProgressRecord row;
@@ -32,6 +55,7 @@ domain::LessonProgressRecord readProgress(const QSqlQuery &q)
     row.lastPosition = q.value(6).toInt();
     row.accumulatedSeconds = q.value(7).toInt();
     row.masteryScore = q.value(8).toDouble();
+    row.completedSections = jsonStringList(q.value(9).toString());
     return row;
 }
 
@@ -63,7 +87,8 @@ domain::AppError LessonProgressRepository::find(qint64 lessonId,
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(QStringLiteral(
         "SELECT id,lesson_id,subject_id,status,started_at,completed_at,last_position,"
-        "accumulated_seconds,mastery_score FROM lesson_progress WHERE lesson_id=?"));
+        "accumulated_seconds,mastery_score,completed_sections_json FROM lesson_progress "
+        "WHERE lesson_id=?"));
     q.addBindValue(lessonId);
     if (!q.exec())
         return dbError(q, QStringLiteral("find lesson progress"));
@@ -83,8 +108,8 @@ domain::AppError LessonProgressRepository::listBySubject(
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(QStringLiteral(
         "SELECT id,lesson_id,subject_id,status,started_at,completed_at,last_position,"
-        "accumulated_seconds,mastery_score FROM lesson_progress WHERE subject_id=? "
-        "ORDER BY lesson_id"));
+        "accumulated_seconds,mastery_score,completed_sections_json FROM lesson_progress "
+        "WHERE subject_id=? ORDER BY lesson_id"));
     q.addBindValue(subjectId);
     if (!q.exec())
         return dbError(q, QStringLiteral("list lesson progress"));
@@ -100,12 +125,13 @@ domain::AppError LessonProgressRepository::upsert(const domain::LessonProgressRe
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(QStringLiteral(
         "INSERT INTO lesson_progress(lesson_id,subject_id,status,started_at,completed_at,"
-        "last_position,accumulated_seconds,mastery_score,updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?) "
+        "last_position,accumulated_seconds,mastery_score,completed_sections_json,updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?) "
         "ON CONFLICT(lesson_id) DO UPDATE SET subject_id=excluded.subject_id,"
         "status=excluded.status,started_at=excluded.started_at,completed_at=excluded.completed_at,"
         "last_position=excluded.last_position,accumulated_seconds=excluded.accumulated_seconds,"
-        "mastery_score=excluded.mastery_score,updated_at=excluded.updated_at"));
+        "mastery_score=excluded.mastery_score,"
+        "completed_sections_json=excluded.completed_sections_json,updated_at=excluded.updated_at"));
     q.addBindValue(record.lessonId);
     q.addBindValue(record.subjectId);
     q.addBindValue(domain::toString(record.status));
@@ -115,6 +141,7 @@ domain::AppError LessonProgressRepository::upsert(const domain::LessonProgressRe
     q.addBindValue(record.lastPosition);
     q.addBindValue(record.accumulatedSeconds);
     q.addBindValue(record.masteryScore);
+    q.addBindValue(stringListJson(record.completedSections));
     q.addBindValue(Database::nowIsoUtc());
     if (!q.exec())
         return dbError(q, QStringLiteral("upsert lesson progress"));

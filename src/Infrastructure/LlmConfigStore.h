@@ -14,13 +14,17 @@ class OpenAiCompatibleEnhancer;
 /**
  * @brief 应用内 LLM 配置存储（免费大模型 API：智谱 GLM 等 OpenAI 兼容端点）。
  *
- * 读取顺序：默认值（智谱免费模型）→ 本机数据目录 `data/llm.json` → 环境变量 `KF_LLM_*` 覆盖。
- * API Key 只保存在本机数据目录的 llm.json 中（不写入数据库/日志/仓库，不随安装包分发）；
- * 设置页保存后由页面重新读取，不需要重启应用。
+ * 非敏感配置读取顺序：默认值（智谱免费模型）→ 本机数据目录 `data/llm.json`
+ *   → 环境变量 `KF_LLM_*` 覆盖。
+ *
+ * 安全约束（E12-R-B 决策 #4）：API Key **只能**来自环境变量 `KF_LLM_API_KEY`，
+ *   绝不写入 llm.json / 数据库 / 日志 / 源码 / 仓库。`LlmSettings::apiKey` 是内存中的
+ *   运行时值（由 load() 从环境读取），save() 不会把它持久化，仅保存非敏感配置。
  */
 struct LlmSettings
 {
     domain::LlmConfig config;
+    /// 运行时 Key，仅来自环境变量 KF_LLM_API_KEY；不参与持久化。
     QString apiKey;
 };
 
@@ -33,17 +37,18 @@ public:
     /// llm.json 的完整路径（位于 AppPaths::dataDir()）。
     static QString configPath();
 
-    /// 读取配置（默认值 + llm.json + 环境变量覆盖）。文件不存在/损坏时返回默认值。
+    /// 读取配置（默认值 + llm.json 非敏感项 + 环境变量覆盖）。文件不存在/损坏时返回默认值。
+    /// apiKey 字段仅来自环境变量 KF_LLM_API_KEY。
     static LlmSettings load();
 
-    /// 保存配置到本机数据目录；失败时 errorOut 给出原因（不含 Key）。
+    /// 仅保存非敏感配置到本机数据目录（不含 API Key）；失败时 errorOut 给出原因。
     static bool save(const LlmSettings &settings, QString *errorOut = nullptr);
 
     /// 已启用且配置完整时返回可用增强器，否则返回空（noteOut 给出原因，不含 Key）。
     static std::shared_ptr<OpenAiCompatibleEnhancer> makeEnhancer(QString *noteOut = nullptr);
 
-    /// 本机是否已保存 API Key（不返回 Key 本身）。
-    static bool hasSavedApiKey();
+    /// 是否已通过环境变量 KF_LLM_API_KEY 提供 Key（不返回 Key 本身）。
+    static bool hasEnvironmentApiKey();
 };
 
 } // namespace infra

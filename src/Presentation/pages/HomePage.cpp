@@ -751,6 +751,26 @@ void HomePage::setBusy(bool busy)
         m_advancedButton->setEnabled(!busy);
 }
 
+void HomePage::showGenerationProgress(int percent, const QString &stage)
+{
+    setStage(QStringLiteral("生成课程"),
+             stage.isEmpty() ? QStringLiteral("正在组织课程并生成教学内容…") : stage,
+             qBound(0, percent, 100));
+}
+
+void HomePage::finishGeneration(bool ok, const QString &message)
+{
+    setStage(ok ? QStringLiteral("课程就绪") : QStringLiteral("生成失败"),
+             message.isEmpty()
+                 ? (ok ? QStringLiteral("课程内容已生成，可进入学习。")
+                       : QStringLiteral("课程内容生成失败，请查看原因或重试。"))
+                 : message,
+             ok ? 100 : 0);
+    if (m_progressCard)
+        m_progressCard->hide();
+    refresh();
+}
+
 void HomePage::setStage(const QString &stage, const QString &detail, int percent)
 {
     if (m_progressCard)
@@ -1013,8 +1033,21 @@ void HomePage::onDiscoveryFinished(int errorCode, const QString &errorMessage,
                nodes.size(), providers.size(), confirmed, stopReason);
     refreshResultTree();
 
-    setStage(QStringLiteral("完成"), QStringLiteral("知识体系已生成，结果见下方卡片。"), 100);
-    if (m_progressCard)
+    // E12-R-B：知识体系一旦生成，立即通知 MainWindow 启动课程内容生产唯一编排链
+    // （课程组织 → 内容生成 → 质量验证 → 每日计划）。这是普通用户获得可学内容的唯一入口。
+    // 仅在有可用知识点时触发；生成失败/取消由 onDiscoveryFinished 前述分支处理。
+    if (m_subjectId > 0 && nodes.size() > 0)
+    {
+        setStage(QStringLiteral("生成课程"),
+                 QStringLiteral("知识体系已生成，正在组织课程并生成教学内容…"), 97);
+        emit courseGenerationReady(m_subjectId);
+    }
+    else
+    {
+        setStage(QStringLiteral("完成"), QStringLiteral("知识体系已生成，结果见下方卡片。"), 100);
+    }
+    // 触发编排链时保留进度卡（显示"正在生成课程"），由 MainWindow 完成回调统一收起。
+    if (!(m_subjectId > 0 && nodes.size() > 0) && m_progressCard)
         m_progressCard->hide();
 }
 

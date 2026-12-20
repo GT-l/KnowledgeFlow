@@ -233,10 +233,18 @@ void StatsPage::reloadAnalysis()
         m_weakList->addItem(QStringLiteral("没有证据充足且低于 0.55 的知识点。"));
     for (const domain::MasteryScore &score : result.weakPoints)
     {
-        m_weakList->addItem(QStringLiteral("%1 · %2（置信 %3）")
-                                .arg(score.knowledgeName)
-                                .arg(QString::number(score.score, 'f', 2))
-                                .arg(QString::number(score.confidence, 'f', 2)));
+        // E12-R-F：薄弱知识点同时显示等级与判定依据（来自真实作答/复习流水，不凭空判定）。
+        QString detail = score.explanation.simplified();
+        if (detail.size() > 70)
+            detail = detail.left(70) + QStringLiteral("…");
+        QString line = QStringLiteral("%1 · %2（%3，置信 %4）")
+                           .arg(score.knowledgeName)
+                           .arg(QString::number(score.score, 'f', 2))
+                           .arg(score.level.isEmpty() ? QStringLiteral("薄弱") : score.level)
+                           .arg(QString::number(score.confidence, 'f', 2));
+        if (!detail.isEmpty())
+            line += QStringLiteral(" · %1").arg(detail);
+        m_weakList->addItem(line);
     }
 
     m_reviewLabel->setText(

@@ -23,6 +23,10 @@ public:
                                                     const QStringList &coreSeedTitles,
                                                     bool requireCodeExample = false);
 
+    /// E12-R-D：先修顺序校验——每节课的先修知识点必须排在它前面。
+    /// 环/被环阻塞导致的违约如实返回在 reasons 中（调用方报告为 orderViolationCount），绝不静默裁剪。
+    static domain::GateResult checkDependencyOrder(const QList<domain::ModuleDraft> &modules);
+
     static QString algorithmVersion();
 };
 

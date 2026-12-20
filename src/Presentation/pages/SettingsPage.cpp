@@ -157,8 +157,9 @@ SettingsPage::SettingsPage(application::BackupService *backup, const QString &da
     auto *llmKeyLayout = new FlowLayout(llmKeyRow, 0, 8, 8);
     m_llmKeyEdit = new QLineEdit(llmKeyRow);
     m_llmKeyEdit->setObjectName(QStringLiteral("settingsLlmKeyEdit"));
-    m_llmKeyEdit->setEchoMode(QLineEdit::Password);
-    m_llmKeyEdit->setPlaceholderText(QStringLiteral("API Key（留空表示保持已保存的 Key）"));
+    m_llmKeyEdit->setReadOnly(true);
+    m_llmKeyEdit->setPlaceholderText(QStringLiteral(
+        "API Key 仅来自环境变量 KF_LLM_API_KEY（不会写入配置文件，重启应用后生效）"));
     m_llmKeyEdit->setMinimumWidth(320);
     llmKeyLayout->addWidget(m_llmKeyEdit);
     m_llmSaveButton = new QPushButton(QStringLiteral("保存并测试连接"), llmKeyRow);
@@ -175,11 +176,15 @@ SettingsPage::SettingsPage(application::BackupService *backup, const QString &da
         m_llmBaseUrlEdit->setText(saved.config.baseUrl);
         m_llmModelEdit->setText(saved.config.model);
         m_llmFallbackEdit->setText(saved.config.fallbackModel);
-        if (!saved.apiKey.isEmpty())
-            m_llmKeyEdit->setPlaceholderText(QStringLiteral("API Key 已保存（留空保持不变）"));
-        if (saved.config.enabled && !saved.apiKey.isEmpty())
+        const bool hasEnvKey = infra::LlmConfigStore::hasEnvironmentApiKey();
+        m_llmKeyEdit->setText(hasEnvKey ? QStringLiteral("已检测到环境变量 KF_LLM_API_KEY（值不显示）")
+                                        : QStringLiteral("未检测到环境变量 KF_LLM_API_KEY"));
+        if (saved.config.enabled && hasEnvKey)
             m_llmStatus->setText(QStringLiteral("AI 增强已启用（主模型：%1，备用：%2）。")
                                      .arg(saved.config.model, saved.config.fallbackModel));
+        else if (saved.config.enabled && !hasEnvKey)
+            m_llmStatus->setText(QStringLiteral(
+                "AI 增强配置不完整：已启用但未设置环境变量 KF_LLM_API_KEY，当前使用规则算法。"));
         else
             m_llmStatus->setText(QStringLiteral("AI 增强未启用：当前使用规则算法，不发起任何大模型请求。"));
     }
@@ -350,9 +355,8 @@ bool SettingsPage::saveLlmSettings()
     settings.config.model = m_llmModelEdit->text().trimmed();
     settings.config.fallbackModel = m_llmFallbackEdit ? m_llmFallbackEdit->text().trimmed()
                                                        : QString();
-    const QString newKey = m_llmKeyEdit->text().trimmed();
-    if (!newKey.isEmpty())
-        settings.apiKey = newKey;
+    // 安全约束：API Key 不从界面读取、不写入配置文件，仅来自环境变量 KF_LLM_API_KEY。
+    // load() 已把环境变量 Key 填入 settings.apiKey（仅内存运行时值）。
 
     const QUrl url(settings.config.baseUrl);
     if (settings.config.baseUrl.isEmpty() || !url.isValid()
@@ -369,9 +373,10 @@ bool SettingsPage::saveLlmSettings()
         setLabelError(m_llmStatus, true);
         return false;
     }
-    if (settings.config.enabled && settings.apiKey.trimmed().isEmpty())
+    if (settings.config.enabled && !infra::LlmConfigStore::hasEnvironmentApiKey())
     {
-        m_llmStatus->setText(QStringLiteral("保存失败：启用 AI 增强前请填写 API Key。"));
+        m_llmStatus->setText(QStringLiteral(
+            "保存失败：启用 AI 增强前请先在本机设置环境变量 KF_LLM_API_KEY（密钥不会写入配置文件）。"));
         setLabelError(m_llmStatus, true);
         return false;
     }
@@ -383,9 +388,9 @@ bool SettingsPage::saveLlmSettings()
         setLabelError(m_llmStatus, true);
         return false;
     }
-    m_llmKeyEdit->clear();
-    if (!settings.apiKey.isEmpty())
-        m_llmKeyEdit->setPlaceholderText(QStringLiteral("API Key 已保存（留空保持不变）"));
+    const bool hasEnvKey = infra::LlmConfigStore::hasEnvironmentApiKey();
+    m_llmKeyEdit->setText(hasEnvKey ? QStringLiteral("已检测到环境变量 KF_LLM_API_KEY（值不显示）")
+                                    : QStringLiteral("未检测到环境变量 KF_LLM_API_KEY"));
 
     if (!settings.config.enabled)
     {

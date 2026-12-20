@@ -66,7 +66,7 @@ int countOfType(const QList<domain::DailyTask> &tasks, domain::TaskType type)
 } // namespace
 
 StudyPlanService::StudyPlanService(infra::Database &db)
-    : m_db(db), m_repo(db), m_curriculum(db)
+    : m_db(db), m_repo(db), m_curriculum(db), m_reviews(db)
 {
 }
 
@@ -431,6 +431,23 @@ domain::AppError StudyPlanService::completeTask(qint64 taskId)
     return m_repo.updateTaskStatus(taskId, domain::TaskStatus::Completed);
 }
 
+domain::AppError StudyPlanService::lessonTitleFor(qint64 lessonId, QString *outTitle) const
+{
+    if (!outTitle)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("outTitle pointer must not be null"));
+    outTitle->clear();
+    if (lessonId <= 0)
+        return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                QStringLiteral("lessonId must be positive"));
+    infra::CurriculumRepository::LessonRow row;
+    const domain::AppError err = m_curriculum.findLesson(lessonId, &row);
+    if (!err.isOk())
+        return err;
+    *outTitle = row.title;
+    return domain::AppError::ok();
+}
+
 domain::AppError StudyPlanService::cancelPlan(qint64 planId)
 {
     // C00：归档主题只读——写入门禁统一在 Application 层判定。
@@ -700,12 +717,16 @@ domain::AppError StudyPlanService::computeCurriculumTasks(
 
     // 待学课时：跳过已完成课时。主知识点 id 用于任务的知识点回指。
     QHash<qint64, qint64> primaryKnowledge;
+    QHash<qint64, qint64> lessonByKnowledge; // E12-R-F：到期复习知识点 → 可打开的课时
     QList<infra::CurriculumRepository::LessonRow> pendingLessons;
     for (const infra::CurriculumRepository::LessonRow &lesson : lessons)
     {
         QList<qint64> ids;
         (void)m_curriculum.listLessonKnowledgeIds(lesson.id, &ids);
         primaryKnowledge.insert(lesson.id, ids.isEmpty() ? 0 : ids.first());
+        for (qint64 kid : ids)
+            if (kid > 0 && !lessonByKnowledge.contains(kid))
+                lessonByKnowledge.insert(kid, lesson.id);
         if (!completedLessonIds.contains(lesson.id))
             pendingLessons.append(lesson);
     }
@@ -721,6 +742,7 @@ domain::AppError StudyPlanService::computeCurriculumTasks(
     int dueSeq = 0;
     QList<int> quizWindowMinutes;
     int pendingIdx = 0;
+    QSet<qint64> scheduledReviewKnowledge; // E12-R-F：同一次排课里每个到期知识点只排一次
 
     for (int d = 0; d < dayCount; ++d)
     {
@@ -728,6 +750,35 @@ domain::AppError StudyPlanService::computeCurriculumTasks(
         int sortOrder = 0;
         int usedReview = 0;
         int usedNew = 0;
+
+        // 0) E12-R-F：SM-2 到期复习（已确认知识点）优先占用复习预算——
+        //    按真实 review_states 到期日排队，逾期项排在最前，不重复排同一天。
+        if (reviewBudget > 0)
+        {
+            QList<domain::ReviewQueueItem> dueItems;
+            if (m_reviews.dueQueue(cfg.subjectId, date, 50, &dueItems).isOk())
+            {
+                for (const domain::ReviewQueueItem &item : dueItems)
+                {
+                    if (item.knowledgeId <= 0
+                        || scheduledReviewKnowledge.contains(item.knowledgeId))
+                        continue;
+                    const int est = qMax(5, item.estimatedMinutes / 3);
+                    if (usedReview > 0 && usedReview + est > reviewBudget)
+                        break;
+                    domain::DailyTask t;
+                    t.taskType = domain::TaskType::Review;
+                    t.date = date;
+                    t.lessonId = lessonByKnowledge.value(item.knowledgeId, 0);
+                    t.knowledgeId = item.knowledgeId;
+                    t.estimatedMinutes = est;
+                    t.sortOrder = sortOrder++;
+                    scheduled->append(t);
+                    usedReview += est;
+                    scheduledReviewKnowledge.insert(item.knowledgeId);
+                }
+            }
+        }
 
         // 1) 先排到期的复习/练习/测试：按 dueDay、生成序确定性排序，装入 reviewBudget。
         std::sort(dueQueue.begin(), dueQueue.end(), [](const DueTask &a, const DueTask &b) {
@@ -741,6 +792,13 @@ domain::AppError StudyPlanService::computeCurriculumTasks(
             if (due.dueDay > d)
             {
                 ++i;
+                continue;
+            }
+            // E12-R-F：同一知识点的 SM-2 到期复习已排入时，不再重复排通用课时复习。
+            if (due.type == domain::TaskType::Review && due.knowledgeId > 0
+                && scheduledReviewKnowledge.contains(due.knowledgeId))
+            {
+                dueQueue.removeAt(i);
                 continue;
             }
             if (usedReview == 0 || usedReview + due.minutes <= reviewBudget)

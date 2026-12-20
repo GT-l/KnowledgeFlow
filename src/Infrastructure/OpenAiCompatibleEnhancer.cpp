@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "Domain/Relation.h"
+#include "Domain/TeachingStrategy.h"
 #include "Infrastructure/NullSemanticEnhancer.h"
 
 namespace kf
@@ -1188,6 +1189,116 @@ AppError OpenAiCompatibleEnhancer::generateLesson(const QString &parentTopic, co
     out->selfCheck = selfCheck;
     out->knowledgeType = knowledgeType;
     out->confidence = 0.75;
+    return AppError::ok();
+}
+
+AppError OpenAiCompatibleEnhancer::generateStructuredLesson(
+    const QString &parentTopic, const QString &name, const QString &strategyKey,
+    const QStringList &moduleKeys, const QString &hintText,
+    domain::StructuredLesson *out) const
+{
+    if (!out)
+        return AppError(ErrorCode::InvalidArgument,
+                        QStringLiteral("structured lesson output is null"));
+    *out = domain::StructuredLesson();
+    if (!available())
+        return llmUnavailable(QStringLiteral("未启用或配置不完整（默认关闭）"));
+    const QString nodeName = name.trimmed();
+    if (nodeName.isEmpty())
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("lesson name is empty"));
+
+    const domain::TeachingStrategyProfile profile =
+        domain::TeachingStrategyRegistry::instance().profile(
+            domain::domainTemplateFrom(strategyKey));
+
+    QStringList keys = moduleKeys;
+    if (keys.isEmpty())
+    {
+        for (const domain::TeachingModuleSpec &spec : profile.modules)
+            keys.append(domain::toString(spec.type));
+    }
+    QStringList validKeys;
+    for (const QString &k : keys)
+    {
+        const domain::SectionType t = domain::sectionTypeFromString(k);
+        if (domain::toString(t) != k)
+            continue;
+        if (!validKeys.contains(k))
+            validKeys.append(k);
+    }
+    if (validKeys.isEmpty())
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("module keys are empty"));
+
+    QString moduleLines;
+    for (const QString &key : validKeys)
+    {
+        const domain::SectionType t = domain::sectionTypeFromString(key);
+        moduleLines += QStringLiteral("- %1（%2）：%3\n")
+                           .arg(key, domain::sectionTypeLabel(t), domain::moduleDirective(t));
+    }
+
+    const QString systemPrompt =
+        QStringLiteral("你是课程设计专家，擅长把知识点写成自学者能独立读懂的微课。")
+        + profile.llmGuidance
+        + QStringLiteral("\n用户会给出所属主题、知识点名称和少量参考线索（线索可能为空或杂乱，"
+                         "可参考但不必照抄）。请严格按下列教学模块生成内容：\n")
+        + moduleLines
+        + QStringLiteral("只输出一个 JSON 对象，不要 Markdown 代码围栏或额外解释，字段：\n"
+                         "summary（一句话定义，不超过 60 字）；\n"
+                         "modules（对象：键只能来自上面列出的模块键，值为该模块的完整中文内容）；\n"
+                         "knowledgeType（概念/原理/方法/示例/工具/术语）。\n"
+                         "内容要准确、具体，可结合通用知识，但不要编造不存在的 API 或事实；"
+                         "不要输出任何 URL。");
+
+    QJsonObject req;
+    req.insert(QStringLiteral("topic"), parentTopic.trimmed());
+    req.insert(QStringLiteral("name"), nodeName.left(80));
+    req.insert(QStringLiteral("strategy"), profile.key);
+    req.insert(QStringLiteral("modules"), QJsonArray::fromStringList(validKeys));
+    if (!hintText.trimmed().isEmpty())
+        req.insert(QStringLiteral("hints"), hintText.trimmed().left(2500));
+    const QString userPrompt = QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact));
+
+    QJsonObject obj;
+    const AppError err = chatJson(systemPrompt, userPrompt, &obj, 2600);
+    if (!err.isOk())
+        return err;
+
+    QStringList allowedUrls;
+    for (const QString &url : extractUrls(hintText))
+        allowedUrls.append(url.toLower());
+
+    const QString summary = clippedField(obj.value(QStringLiteral("summary")).toString(), 240);
+    if (hasForbiddenUrl(summary, allowedUrls))
+        return llmUnavailable(QStringLiteral("结构化微课包含未提供的 URL，已拒绝"));
+
+    QJsonObject modulesObj;
+    if (obj.value(QStringLiteral("modules")).isObject())
+        modulesObj = obj.value(QStringLiteral("modules")).toObject();
+
+    domain::StructuredLesson result;
+    result.summary = summary;
+    result.knowledgeType = clippedField(obj.value(QStringLiteral("knowledgeType")).toString(), 40);
+    int accepted = 0;
+    for (const QString &key : validKeys)
+    {
+        const QJsonValue v = modulesObj.value(key);
+        QString text;
+        if (v.isString())
+            text = v.toString().trimmed();
+        else if (v.isObject())
+            text = jsonTextValue(v, 2600).trimmed();
+        if (text.isEmpty())
+            continue;
+        text = text.left(3000);
+        if (hasForbiddenUrl(text, allowedUrls))
+            return llmUnavailable(QStringLiteral("结构化微课包含未提供的 URL，已拒绝"));
+        result.moduleContents.insert(key, text);
+        ++accepted;
+    }
+    if (accepted == 0 && summary.isEmpty())
+        return llmUnavailable(QStringLiteral("模型返回的结构化微课为空"));
+    *out = result;
     return AppError::ok();
 }
 

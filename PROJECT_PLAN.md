@@ -182,6 +182,8 @@
 
 > Agent 只能根据仓库实际情况和测试结果更新，不得猜测。
 
+> **最新（2026-12-20）：E12-R 学习体验落地修复（A–G）已完成并发布 v0.1.1**——以下历史状态保留；最新状态见文件末尾「E12-R 学习体验落地修复与 v0.1.1 发版」。
+
 - 当前阶段：**阶段六（课程体系与质量验证 E12）已收尾，已发布 v0.1.0（CI + Release 已确认）**（阶段一~四 A00–A13 / B00–B12 / C00–C10 / D01–D05 全部验收；阶段五 E01–E11-J 全部完成，已发布 v0.0.13；E12-A ~ E12-J 全部验收（B 部分通过）：审计/根因/课程组织/内容生成/每日排课/学习会话/练习判分/掌握度复习闭环/主界面简化/全流程验收与 v0.1.0 发版）
 - 当前批次：**阶段六 · E12-J 全流程集成、回归与真实使用验收（本地 + CI 验收通过；已发布 v0.1.0）**——`StudySessionPage` 接入练习与自测面板（六题型作答/判分反馈/下一题）、「完成本课」走 `finishLesson` 自动排复习；`MainWindow`/`main.cpp` 装配 `ExerciseService` 与 `LearningLoopService`；新增 `kf_e12j_acceptance`；新增 `src/tests/TestUiUtils.h` 稳健化 UI 测试窗口暴露等待；场景 A–F 真实验收报告
 - 当前批次状态：**E12-J 验收通过（66/66 套件、0 warning；CI 三车道 + release job 全 success；Release v0.1.0 已发布）**——schema 仍 v27；版本 0.0.13 → 0.1.0、附注 tag `v0.1.0` → `a593913`；新增 `kf_e12j_acceptance` 5 槽（含 init/cleanup 共 7 项）测试；详见 `docs/E12_J_ACCEPTANCE_REPORT.md` 与 `docs/RELEASE_V0_1_0.md`；Release 资产：macOS arm64 DMG 29,555,160 B / macOS x64 DMG 29,327,233 B / Windows x64 zip 40,736,151 B
@@ -1217,3 +1219,20 @@
 - 等待用户明确同意。
 - 用户同意后才开始下一批次。
 - 若发现缺陷，优先修复当前批次，不得带着已知严重缺陷推进。
+
+## 9. E12-R 学习体验落地修复与 v0.1.1 发版（2026-12-20）
+
+- 触发：用户要求基于 0.1.0 源码审计真实学习链路并落地修复（E12-R-A ~ E12-R-G），最终「发版发包我验收一下」。
+- 范围：
+  - **E12-R-A 审计**：`docs/E12_R_A_AUDIT.md`，定位生产链路断裂（`ContentGenerationJob` / `Latest` 编排未接入、UI 仅写知识点与日任务、`StudySessionPage` 不可达）。
+  - **E12-R-B 生产链路**：`GenerationOrchestrator` 作为唯一编排层（课程组织 → 内容生成 → 质量验证 → 每日计划 → 状态通知），主题级任务状态/进度/重试/重启恢复（schema **v28**：`content_generation_tasks` 表 + 2 索引）；`HomePage::courseGenerationReady` → 后台 Job → 学习页闭环；旧 `LessonGenerationJob` 降级为旧主题补微课；LLM Key 仅从环境变量 `KF_LLM_API_KEY` 读取，不再写入 `llm.json`。
+  - **E12-R-C 教学内容引擎**：六类教学策略 + 可扩展注册机制（`TeachingStrategyRegistry`）、动态教学模块（取消固定 16 项）、结构化 LLM Schema、`TeachingQualityValidator`（模块门槛 / 反占位 / 反重复 / 领域要求）。
+  - **E12-R-D 课程组织与计划**：模块按知识树层级聚类并写入真实名称/说明/目标；先修关系写入 `prerequisite_lesson_ids_json` 并校验顺序；任务显示具体课时标题；内容生成后推导真实估时。
+  - **E12-R-E 学习界面**：schema **v29**（`lesson_progress.completed_sections`，ALTER ADD COLUMN）；学习页显示真实模块名与预计剩余时间，新增「完成本节」「标记本节重点」并持久化，导航显示 ✓ / ★。
+  - **E12-R-F 掌握度与复习闭环**：知识级掌握度合并 `exercise_attempts` 真实作答流水；薄弱点显示等级与依据；`ReviewService::dueQueue` 到期/逾期复习排入每日预算；计划页显示调整记录（原因）。
+  - **E12-R-G 最终验收**：域外主题标注「专业覆盖不足」；全链路服务级 E2E；真实 AI 集成测试在无 Key 时明确 `QSKIP`（标记未实测）。
+- 版本与产物：`0.1.0 → 0.1.1`（CMake / README / USER_GUIDE / 本次发版说明）；本地 Release 构建 + 全量回归 + Windows 便携包；tag `v0.1.1`；CI 三车道 + Release。详见 `docs/RELEASE_V0_1_1.md`、`docs/E12_R_G_FINAL_ACCEPTANCE.md`。
+- 数据库迁移：v27 → **v28**（新增 `content_generation_tasks` 表与 2 个索引）、v28 → **v29**（`lesson_progress` 新增 `completed_sections_json` 列，默认 `'[]'` + 失败回滚验证）；旧库自动迁移，旧课程 16 项章节照常读取。
+- 测试：本地全量 **73/73 套件通过，0 warning**；新增测试目标 `kf_e12rb_production_chain_tests`、`kf_e12rb_ui_e2e_tests`、`kf_e12rc_teaching_engine_tests`、`kf_e12rd_curriculum_plan_tests`、`kf_e12re_study_ui_tests`、`kf_e12rf_mastery_review_tests`、`kf_e12rg_final_acceptance_tests`。
+- 未实测边界：真实大模型教学内容质量（无 Key，仅 Mock 协议 + 离线降级）；三主题质量测试为自动结构/实质校验，非专家人工评审；简答/编程题为规则近似判分，不编译运行代码；掌握度/复习/重排为规则未做学习者效度评估；域外主题仅保证通用策略 + 真实资料基础组织并明确标注覆盖不足。
+- 用户确认情况：用户 2026-12-20「发版发包我验收一下」。

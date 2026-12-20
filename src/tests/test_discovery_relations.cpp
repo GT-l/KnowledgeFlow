@@ -160,8 +160,8 @@ qint64 TestDiscoveryRelations::seedTask(qint64 subjectId, const QString &topic)
 
 void TestDiscoveryRelations::schemaV21AddsOriginColumnsAndRepositoryWritesThem()
 {
-    QCOMPARE(m_db->schemaVersion(), 27);
-    QCOMPARE(Database::latestSchemaVersion(), 27);
+    QCOMPARE(m_db->schemaVersion(), 29);
+    QCOMPARE(Database::latestSchemaVersion(), 29);
     QVERIFY(tableHasColumn(m_db->connection(), QStringLiteral("knowledge_points"),
                            QStringLiteral("content_origin")));
     QVERIFY(tableHasColumn(m_db->connection(), QStringLiteral("knowledge_sources"),

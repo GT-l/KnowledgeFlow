@@ -359,7 +359,8 @@ void TestE12IMainIa::homeContinueCardStartsFirstUnvisitedWhenNoProgress()
     QVERIFY(title && meta && button);
     QCOMPARE(title->text(), QStringLiteral("列表与元组"));
     QVERIFY2(meta->text().contains(QStringLiteral("未开始")), qPrintable(meta->text()));
-    QVERIFY2(meta->text().contains(QStringLiteral("预计 15 分钟")), qPrintable(meta->text()));
+    // E12-R-D：估时取自知识点真实属性（默认 20 分钟），不再是统一写死的 15 分钟。
+    QVERIFY2(meta->text().contains(QStringLiteral("预计 20 分钟")), qPrintable(meta->text()));
     QCOMPARE(button->text(), QStringLiteral("开始学习 →"));
     QVERIFY(button->isVisible());
 

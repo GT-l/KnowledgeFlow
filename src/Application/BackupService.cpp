@@ -136,6 +136,7 @@ QStringList BackupService::coreTables()
                        QStringLiteral("lesson_knowledge_mapping"),
                        QStringLiteral("lesson_sections"),
                        QStringLiteral("curriculum_generation_jobs"),
+                       QStringLiteral("content_generation_tasks"),
                        QStringLiteral("lesson_progress"),
                        QStringLiteral("lesson_notes"),
                        QStringLiteral("lesson_exercises"),

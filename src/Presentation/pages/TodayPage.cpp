@@ -425,7 +425,15 @@ void TodayPage::reloadTasks()
     {
         const domain::DailyTask &task = tasks.at(i);
         QString title;
-        if (m_content)
+        // E12-R-D：课程任务显示具体课时（课程）标题，而不是回退到知识点标题。
+        if (task.lessonId > 0 && m_plans)
+        {
+            QString lessonTitle;
+            if (m_plans->lessonTitleFor(task.lessonId, &lessonTitle).isOk()
+                && !lessonTitle.trimmed().isEmpty())
+                title = lessonTitle.trimmed();
+        }
+        if (title.isEmpty() && m_content)
         {
             if (!m_content->titleFor(task.knowledgeId, &title).isOk() || title.trimmed().isEmpty())
                 title.clear();
@@ -526,8 +534,10 @@ void TodayPage::showContentForTask(qint64 taskId)
         return;
     }
 
-    // 缺少可学习正文（空内容，或只有一句模型旧版简介）且 AI 增强可用时，
-    // 在后台为这个知识点生成一节完整微课并写回，界面不再让用户自己去翻网页。
+    // 兼容角色（E12-R-B）：LessonGenerationJob 仅服务"旧主题/知识点排课"任务（task.lessonId==0），
+    // 为无正文的知识点按需补一节微课；新课程由 GenerationOrchestrator 统一生成课时章节，绝不走这里。
+    if (task->lessonId > 0)
+        return;
     if (m_content && m_knowledge)
     {
         domain::KnowledgeNode node;

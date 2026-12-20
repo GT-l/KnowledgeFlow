@@ -9,6 +9,7 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
+#include "Application/ContentGenerationService.h"
 #include "Application/CurriculumService.h"
 #include "Application/LessonProgressService.h"
 #include "Application/SubjectService.h"
@@ -38,7 +39,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12f-session-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/session.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 27);
+        QCOMPARE(m_db->schemaVersion(), 29);
     }
 
     void cleanupTestCase()
@@ -204,7 +205,7 @@ private slots:
 
         LessonSessionView view;
         QVERIFY(service.loadSession(lessonId, &view).isOk());
-        QCOMPARE(view.sections.size(), kLessonSectionCount); // 16 项教学章节
+        QCOMPARE(view.sections.size(), allSectionTypes().size());
         QCOMPARE(static_cast<int>(view.progress.status), static_cast<int>(LessonProgressStatus::Learning));
         QCOMPARE(view.progress.lastPosition, 2);
         QCOMPARE(view.notes.size(), 1);
@@ -262,11 +263,11 @@ private slots:
         StudySessionPage page(&service);
         QVERIFY(page.loadLesson(lessonId));
         QCOMPARE(page.currentLessonId(), lessonId);
-        QCOMPARE(page.sectionCount(), kLessonSectionCount);
+        QCOMPARE(page.sectionCount(), allSectionTypes().size());
 
         auto *list = page.findChild<QListWidget *>(QStringLiteral("sessionSectionList"));
         QVERIFY(list != nullptr);
-        QCOMPARE(list->count(), kLessonSectionCount);
+        QCOMPARE(list->count(), allSectionTypes().size());
         QCOMPARE(page.currentSectionIndex(), 0);
 
         auto *next = page.findChild<QPushButton *>(QStringLiteral("sessionNextButton"));

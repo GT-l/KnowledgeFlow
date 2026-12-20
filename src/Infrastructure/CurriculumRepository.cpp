@@ -1,6 +1,7 @@
 #include "Infrastructure/CurriculumRepository.h"
 
 #include <QFile>
+#include <QHash>
 #include <QPair>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -114,6 +115,10 @@ AppError CurriculumRepository::insertOutline(QSqlDatabase &db, qint64 subjectId,
 {
     const QString now = Database::nowIsoUtc();
     int moduleOrder = 0;
+    int lessonOrder = 0; // E12-R-D：多模块时 order_index 仍全局连续（兼容既有断言与顺序解释）
+    // E12-R-D：先收集「知识点→课时 id」与待回填的先修键，全部课时插入后再写先修课时 id。
+    QHash<qint64, qint64> lessonByKnowledge;
+    QList<QPair<qint64, QStringList>> pendingPrereqs;
     for (const domain::ModuleDraft &module : modules)
     {
         QSqlQuery q(db);
@@ -133,7 +138,6 @@ AppError CurriculumRepository::insertOutline(QSqlDatabase &db, qint64 subjectId,
             return dbError(q, QStringLiteral("insert curriculum_modules"));
         const qint64 moduleId = q.lastInsertId().toLongLong();
 
-        int lessonOrder = 0;
         for (const domain::LessonDraft &lesson : module.lessons)
         {
             QSqlQuery lq(db);
@@ -165,6 +169,7 @@ AppError CurriculumRepository::insertOutline(QSqlDatabase &db, qint64 subjectId,
             {
                 if (key.trimmed().isEmpty())
                     continue;
+                lessonByKnowledge.insert(key.trimmed().toLongLong(), lessonId);
                 QSqlQuery mq(db);
                 mq.prepare(QStringLiteral(
                     "INSERT OR IGNORE INTO lesson_knowledge_mapping(lesson_id,knowledge_id,"
@@ -177,6 +182,8 @@ AppError CurriculumRepository::insertOutline(QSqlDatabase &db, qint64 subjectId,
                 if (!mq.exec())
                     return dbError(mq, QStringLiteral("insert lesson_knowledge_mapping"));
             }
+            if (!lesson.prerequisiteKeys.isEmpty())
+                pendingPrereqs.append({ lessonId, lesson.prerequisiteKeys });
             for (const domain::SectionDraft &section : lesson.sections)
             {
                 if (section.content.trimmed().isEmpty())
@@ -197,6 +204,26 @@ AppError CurriculumRepository::insertOutline(QSqlDatabase &db, qint64 subjectId,
                     return dbError(sq, QStringLiteral("insert lesson_sections"));
             }
         }
+    }
+    // 先修课时回填：只写本主题内存在对应课时的先修，缺失的先修不伪造。
+    for (const auto &pending : pendingPrereqs)
+    {
+        QStringList prereqLessonIds;
+        for (const QString &key : pending.second)
+        {
+            const qint64 kid = key.trimmed().toLongLong();
+            if (kid > 0 && lessonByKnowledge.contains(kid))
+                prereqLessonIds << QString::number(lessonByKnowledge.value(kid));
+        }
+        if (prereqLessonIds.isEmpty())
+            continue;
+        QSqlQuery uq(db);
+        uq.prepare(QStringLiteral(
+            "UPDATE curriculum_lessons SET prerequisite_lesson_ids_json=? WHERE id=?"));
+        uq.addBindValue(jsonArray(prereqLessonIds));
+        uq.addBindValue(pending.first);
+        if (!uq.exec())
+            return dbError(uq, QStringLiteral("update prerequisite_lesson_ids_json"));
     }
     return AppError::ok();
 }
@@ -458,6 +485,25 @@ AppError CurriculumRepository::setLessonOrigin(qint64 lessonId, const QString &o
     q.addBindValue(lessonId);
     if (!q.exec())
         return dbError(q, QStringLiteral("set lesson origin"));
+    return AppError::ok();
+}
+
+AppError CurriculumRepository::updateLessonEstimate(qint64 lessonId, int estimatedMinutes)
+{
+    if (lessonId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("lessonId 非法"));
+    const int minutes = qBound(5, estimatedMinutes, 180);
+    QSqlDatabase db = m_db.acquireForCurrentThread();
+    QSqlQuery q(db);
+    // 用户修改过的课时不覆盖（与 status/origin 同一保护语义）。
+    q.prepare(QStringLiteral(
+        "UPDATE curriculum_lessons SET estimated_minutes=?,updated_at=? "
+        "WHERE id=? AND user_modified=0"));
+    q.addBindValue(minutes);
+    q.addBindValue(Database::nowIsoUtc());
+    q.addBindValue(lessonId);
+    if (!q.exec())
+        return dbError(q, QStringLiteral("update lesson estimate"));
     return AppError::ok();
 }
 

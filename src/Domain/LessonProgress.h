@@ -58,6 +58,8 @@ struct LessonProgressRecord
     int lastPosition = 0;        ///< 最后停留的章节序号（断点续学）
     int accumulatedSeconds = 0;  ///< 真实累计计时秒数（不可手填）
     double masteryScore = 0.0;
+    /// E12-R-E（v29）：已完成的教学章节/模块（按章节类型键存，重生成内容后仍可恢复）。
+    QStringList completedSections;
 };
 
 /// 课时笔记 / 重点标记（lesson_notes 的领域镜像）。
@@ -89,6 +91,7 @@ struct LessonSessionView
     qint64 lessonId = 0;
     qint64 subjectId = 0;
     QString title;
+    QString moduleTitle;         ///< E12-R-E：所属课程模块（顶部栏显示当前课程与模块）
     QStringList goals;
     int estimatedMinutes = 15;
     int difficulty = 1;

@@ -204,6 +204,41 @@ AppError MasteryRepository::listEvidence(qint64 subjectId,
         it->lastActivityAt = laterOf(it->lastActivityAt, studies.value(1).toString());
     }
 
+    // E12-R-F：把真实练习作答流水（exercise_attempts）并入知识级掌握度证据。
+    // 未携带 knowledge_id 的作答按课时主知识点映射回退；只统计已确认知识点的主题。
+    QSqlQuery practices(m_db.acquireForCurrentThread());
+    practices.prepare(QStringLiteral(
+        "SELECT COALESCE(NULLIF(ea.knowledge_id,0), ("
+        "  SELECT m.knowledge_id FROM lesson_knowledge_mapping m "
+        "  WHERE m.lesson_id=ea.lesson_id "
+        "  ORDER BY CASE m.teaching_role WHEN 'primary' THEN 0 ELSE 1 END, m.sort_order, m.id LIMIT 1"
+        ")) AS kid, ea.correct, ea.partial, ea.created_at "
+        "FROM exercise_attempts ea JOIN curriculum_lessons cl ON cl.id=ea.lesson_id "
+        "WHERE cl.subject_id=? ORDER BY ea.id ASC"));
+    practices.addBindValue(subjectId);
+    if (!practices.exec())
+    {
+        return AppError(ErrorCode::DatabaseError,
+                        QStringLiteral("list mastery practice attempts failed: %1")
+                            .arg(practices.lastError().text()));
+    }
+    while (practices.next())
+    {
+        const qint64 knowledgeId = practices.value(0).toLongLong();
+        auto it = byKnowledge.find(knowledgeId);
+        if (it == byKnowledge.end())
+            continue;
+        const int correct = practices.value(1).toInt();
+        const int partial = practices.value(2).toInt();
+        // 部分正确（如多选漏选）按未答对计入近期表现，和课时闭环口径一致。
+        const int ok = (correct != 0 && partial == 0) ? 1 : 0;
+        ++it->quizAttempts;
+        if (ok)
+            ++it->quizCorrect;
+        it->quizResults.append(ok);
+        it->lastActivityAt = laterOf(it->lastActivityAt, practices.value(3).toString());
+    }
+
     if (out)
     {
         for (const qint64 id : order)

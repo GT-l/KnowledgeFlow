@@ -270,6 +270,14 @@ PlanPage::PlanPage(application::SubjectService *subjects,
     m_metricsLabel->setWordWrap(true);
     inner->addWidget(m_metricsLabel);
 
+    // E12-R-F：调整记录与原因（自适应重排 / 顺延 / 重新生成都在 plan_revisions 留痕）。
+    m_revisionLabel = new QLabel(QStringLiteral("调整记录（原因）：暂无"), contentWidget);
+    m_revisionLabel->setObjectName(QStringLiteral("planRevisionLabel"));
+    m_revisionLabel->setWordWrap(true);
+    m_revisionLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_revisionLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::textSecondary().name()));
+    inner->addWidget(m_revisionLabel);
+
     m_noteLabel = new QLabel(contentWidget);
     m_noteLabel->setObjectName(QStringLiteral("planNote"));
     m_noteLabel->setWordWrap(true);
@@ -319,6 +327,7 @@ PlanPage::PlanPage(application::SubjectService *subjects,
         QList<domain::DailyTask> tasks;
         if (m_plans->listTasks(planId, &tasks).isOk())
             renderTasks(tasks, QStringLiteral("计划任务"));
+        showRevisionHistory(planId);
     });
 
     reloadSubjects();
@@ -670,6 +679,14 @@ void PlanPage::renderResult(const domain::PlanGenerationResult &result)
 QString PlanPage::taskTitle(const domain::DailyTask &task) const
 {
     QString title;
+    // E12-R-D：课程任务显示具体课时（课程）标题，而不是知识点标题。
+    if (task.lessonId > 0 && m_plans)
+    {
+        QString lessonTitle;
+        if (m_plans->lessonTitleFor(task.lessonId, &lessonTitle).isOk()
+            && !lessonTitle.trimmed().isEmpty())
+            return lessonTitle.trimmed();
+    }
     if (m_content)
     {
         if (m_content->titleFor(task.knowledgeId, &title).isOk() && !title.trimmed().isEmpty())
@@ -770,7 +787,13 @@ void PlanPage::showContentForTask(qint64 taskId)
         return;
     }
 
-    // 缺少可学习正文且 AI 增强可用时，后台生成完整微课并写回知识点（见 TodayPage 同逻辑）。
+    // 兼容角色（E12-R-B）：LessonGenerationJob 仅服务"旧主题/知识点排课"任务（task.lessonId==0），
+    // 为无正文的知识点按需补一节微课；新课程由 GenerationOrchestrator 统一生成课时章节，绝不走这里。
+    if (task->lessonId > 0)
+    {
+        // 课时任务由独立学习会话承载，不在旧三栏面板补微课，避免两套内容生成系统并存。
+        return;
+    }
     if (m_content && m_knowledge)
     {
         domain::KnowledgeNode node;
@@ -836,6 +859,36 @@ void PlanPage::previewAdaptive()
             false);
 }
 
+void PlanPage::showRevisionHistory(qint64 planId)
+{
+    if (!m_revisionLabel)
+        return;
+    if (!m_adaptive || planId <= 0)
+    {
+        m_revisionLabel->setText(QStringLiteral("调整记录（原因）：暂无"));
+        return;
+    }
+    QList<domain::PlanRevision> revisions;
+    if (!m_adaptive->listRevisions(planId, &revisions).isOk() || revisions.isEmpty())
+    {
+        m_revisionLabel->setText(QStringLiteral("调整记录（原因）：暂无（首次生成或尚未调整）"));
+        return;
+    }
+    QStringList lines;
+    for (int i = 0; i < revisions.size() && i < 3; ++i)
+    {
+        const domain::PlanRevision &rev = revisions.at(i);
+        QString when = rev.createdAt;
+        if (when.size() >= 16)
+            when = when.mid(5, 11).replace(QLatin1Char('T'), QLatin1Char(' '));
+        lines << QStringLiteral("#%1 %2 %3").arg(rev.id).arg(when, rev.summary);
+    }
+    if (revisions.size() > 3)
+        lines << QStringLiteral("…共 %1 条记录").arg(revisions.size());
+    m_revisionLabel->setText(QStringLiteral("调整记录（原因）：\n· %1")
+                                 .arg(lines.join(QStringLiteral("\n· "))));
+}
+
 void PlanPage::applyAdaptive()
 {
     const qint64 planId = selectedPlanId();
@@ -854,13 +907,16 @@ void PlanPage::applyAdaptive()
         return;
     }
     setNote(QStringLiteral("重排已应用（版本 #%1）：新增 %2 / 移除 %3 / 改期 %4，"
-                           "已完成与锁定任务均保留。")
+                           "已完成与锁定任务均保留。%5")
                 .arg(revisionId)
                 .arg(result.diff.added)
                 .arg(result.diff.removed)
-                .arg(result.diff.moved),
+                .arg(result.diff.moved)
+                .arg(result.summary.isEmpty() ? QString()
+                                              : QStringLiteral("原因：%1").arg(result.summary)),
             false);
     reloadPlans();
+    showRevisionHistory(planId);
 }
 
 void PlanPage::setNote(const QString &text, bool isError)

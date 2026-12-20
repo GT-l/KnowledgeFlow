@@ -80,7 +80,8 @@ LlmSettings LlmConfigStore::load()
             s.config.timeoutMs = qBound(1000, timeoutMs, 120000);
             const int maxRetries = obj.value(QStringLiteral("maxRetries")).toInt(2);
             s.config.maxRetries = qBound(0, maxRetries, 5);
-            s.apiKey = obj.value(QStringLiteral("apiKey")).toString().trimmed();
+            // 安全约束：API Key 绝不从 llm.json 读取，仅来自环境变量。
+            // 兼容处理：若历史版本曾把 Key 写入 llm.json，这里刻意忽略，并在下次 save() 时清除。
         }
     }
 
@@ -135,7 +136,8 @@ bool LlmConfigStore::save(const LlmSettings &settings, QString *errorOut)
     obj.insert(QStringLiteral("fallbackModel"), settings.config.fallbackModel.trimmed());
     obj.insert(QStringLiteral("timeoutMs"), qBound(1000, settings.config.timeoutMs, 120000));
     obj.insert(QStringLiteral("maxRetries"), qBound(0, settings.config.maxRetries, 5));
-    obj.insert(QStringLiteral("apiKey"), settings.apiKey.trimmed());
+    // 安全约束：API Key 绝不写入配置文件。显式移除历史遗留字段，完成迁移清理。
+    obj.remove(QStringLiteral("apiKey"));
 
     QSaveFile file(configPath());
     if (!file.open(QIODevice::WriteOnly))
@@ -184,9 +186,9 @@ std::shared_ptr<OpenAiCompatibleEnhancer> LlmConfigStore::makeEnhancer(QString *
     return enhancer;
 }
 
-bool LlmConfigStore::hasSavedApiKey()
+bool LlmConfigStore::hasEnvironmentApiKey()
 {
-    return !load().apiKey.isEmpty();
+    return !envTrimmed("KF_LLM_API_KEY").isEmpty();
 }
 
 } // namespace infra

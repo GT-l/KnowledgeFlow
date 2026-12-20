@@ -87,7 +87,8 @@ enum class SectionType
     Source
 };
 
-/// E12-D 教学结构固定为 16 项；测试与文档按此断言。
+/// 旧 E12-D 的 16 项全量章节数（仅用于兼容旧课程数据/旧夹具）。
+/// E12-R-C 起新课程按教学策略动态生成模块（见 Domain/TeachingStrategy.h），不再固定 16 项。
 constexpr int kLessonSectionCount = 16;
 
 inline QString toString(SectionType type)
@@ -170,13 +171,16 @@ inline QList<SectionType> allSectionTypes()
              SectionType::Further, SectionType::Source };
 }
 
-/// E12-D 分领域教学模板：同样的 16 项结构，按领域调整示例/公式/步骤的写法与门槛。
+/// E12-R-C 六类教学策略（原 4 类模板向后兼容，新增自然科学 / 实践技能）。
+/// 值顺序保持既有 4 项不变，避免影响已落库/测试中的枚举序号。
 enum class DomainTemplate
 {
-    Programming, ///< 编程：示例必须有可复制代码块
-    Math,        ///< 数学：公式与推导优先
-    Theory,      ///< 理论：概念/关系/对比优先
-    Engineering  ///< 工程：步骤/实践/约束优先
+    Programming,    ///< 编程与软件工程：示例必须有可复制代码块
+    Math,           ///< 数学与计算：公式与推导优先
+    Theory,         ///< 理论与人文知识：概念/关系/对比优先
+    Engineering,    ///< 工程技术：步骤/实践/约束优先
+    NaturalScience, ///< 自然科学：现象/机制/实例优先
+    PracticeSkill   ///< 实践技能：步骤/练习/失误纠正优先
 };
 
 inline QString toString(DomainTemplate t)
@@ -187,6 +191,8 @@ inline QString toString(DomainTemplate t)
     case DomainTemplate::Math: return QStringLiteral("math");
     case DomainTemplate::Theory: return QStringLiteral("theory");
     case DomainTemplate::Engineering: return QStringLiteral("engineering");
+    case DomainTemplate::NaturalScience: return QStringLiteral("natural_science");
+    case DomainTemplate::PracticeSkill: return QStringLiteral("practice_skill");
     }
     return QStringLiteral("theory");
 }
@@ -196,6 +202,9 @@ inline DomainTemplate domainTemplateFrom(const QString &text)
     if (text == QStringLiteral("programming")) return DomainTemplate::Programming;
     if (text == QStringLiteral("math")) return DomainTemplate::Math;
     if (text == QStringLiteral("engineering")) return DomainTemplate::Engineering;
+    if (text == QStringLiteral("natural_science") || text == QStringLiteral("science"))
+        return DomainTemplate::NaturalScience;
+    if (text == QStringLiteral("practice_skill")) return DomainTemplate::PracticeSkill;
     return DomainTemplate::Theory;
 }
 
@@ -203,12 +212,14 @@ inline QString domainTemplateLabel(DomainTemplate t)
 {
     switch (t)
     {
-    case DomainTemplate::Programming: return QStringLiteral("编程");
-    case DomainTemplate::Math: return QStringLiteral("数学");
-    case DomainTemplate::Theory: return QStringLiteral("理论");
-    case DomainTemplate::Engineering: return QStringLiteral("工程");
+    case DomainTemplate::Programming: return QStringLiteral("编程与软件工程");
+    case DomainTemplate::Math: return QStringLiteral("数学与计算");
+    case DomainTemplate::Theory: return QStringLiteral("理论与人文知识");
+    case DomainTemplate::Engineering: return QStringLiteral("工程技术");
+    case DomainTemplate::NaturalScience: return QStringLiteral("自然科学");
+    case DomainTemplate::PracticeSkill: return QStringLiteral("实践技能");
     }
-    return QStringLiteral("理论");
+    return QStringLiteral("理论与人文知识");
 }
 
 inline bool isMandatorySection(SectionType type)
@@ -232,7 +243,9 @@ struct LessonDraft
     QStringList goals;
     int estimatedMinutes = 15;
     int difficulty = 1;
+    /// 先修课时标题（展示用）与先修知识点键（落库 prerequisite_lesson_ids_json 用）。
     QStringList prerequisiteTitles;
+    QStringList prerequisiteKeys;
     QStringList knowledgeKeys;
     QList<SectionDraft> sections;
     ContentOrigin origin = ContentOrigin::SystemSummary;
@@ -270,6 +283,14 @@ struct GateResult
     QStringList reasons;
 };
 
+/// E12-R-C 教学质量验证结果（结构完整性 + 内容实质 + 领域约束）。
+struct TeachingQualityReport
+{
+    bool passed = false;
+    int score = 0; ///< 0-100：通过=100，否则随问题数递减
+    QStringList issues;
+};
+
 /**
  * @brief E12-C：知识体系→课程组织的构建选项与报告。
  *
@@ -285,7 +306,7 @@ struct CurriculumBuildOptions
     /// 每个模块的层级上限；<=0 表示不分组（所有课时一个模块）。
     int lessonsPerModule = 0;
     QString algorithm = QStringLiteral("e12c-curriculum-service");
-    QString algorithmVersion = QStringLiteral("e12c-curriculum-v1");
+    QString algorithmVersion = QStringLiteral("e12c-curriculum-v2");
 };
 
 struct CurriculumBuildReport
@@ -298,6 +319,7 @@ struct CurriculumBuildReport
     int isolatedCount = 0;      ///< 孤立知识点数（无前置无后续）
     int missingPrerequisiteCount = 0; ///< 引用了主题外前置的知识点数
     int skippedPendingCount = 0;      ///< 待确认关系数（不进入顺序）
+    int orderViolationCount = 0;      ///< 先修顺序未满足的课时数（环等情况如实报告，不静默）
     bool orderFromDag = true;   ///< order_index 是否全部由 DAG 派生（恒 true，供断言）
     QStringList cycleExplanations;
     QStringList notes;
@@ -338,6 +360,8 @@ struct ContentGenerationReport
     int lessonsDraft = 0;         ///< 资料不足/缺代码示例，保持 draft
     int llmUsed = 0;              ///< 实际走 LLM 增强的课时数
     QString domainTemplate;       ///< 命中的领域模板（programming/math/theory/engineering）
+    /// E12-R-G：主题未命中领域包/领域策略，使用通用策略与真实资料组织基础内容（专业覆盖不足）。
+    bool professionalCoverageLimited = false;
     QStringList notes;
 };
 

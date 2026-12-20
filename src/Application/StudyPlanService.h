@@ -4,6 +4,7 @@
 #include <QList>
 #include <QSet>
 
+#include "Application/ReviewService.h"
 #include "Domain/AppError.h"
 #include "Domain/StudyPlan.h"
 #include "Infrastructure/CurriculumRepository.h"
@@ -64,6 +65,9 @@ public:
     domain::AppError completeTask(qint64 taskId);
     domain::AppError cancelPlan(qint64 planId);
 
+    /// E12-R-D：按课时 id 取课程标题（今日/计划任务列表展示具体课程用，而非知识点标题）。
+    domain::AppError lessonTitleFor(qint64 lessonId, QString *outTitle) const;
+
     /// 物理删除单个计划（连带其未完成任务；已完成任务的学习记录保留）。
     /// 归档主题只读：由 requireWritablePlan 门禁判定。
     domain::AppError deletePlan(qint64 planId);
@@ -112,6 +116,8 @@ private:
 
     infra::PlanRepository m_repo;
     infra::CurriculumRepository m_curriculum;
+    /// E12-R-F：SM-2 到期复习队列（已确认知识点）并入每日计划的复习预算。
+    ReviewService m_reviews;
 };
 
 } // namespace application

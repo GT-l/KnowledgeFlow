@@ -978,6 +978,38 @@ const char *const kMigrationV27[] = {
         ON daily_summaries(subject_id, summary_date))",
 };
 
+// ---- v28 迁移（E12-R-B）：课程内容生产编排任务（主题级状态机/进度/重试/恢复） ----
+// 只新增表与索引，不修改任何已有表；编排状态与课时级 job 分离，避免重建带 CHECK 的旧表。
+// UNIQUE(subject_id, stage) 保证幂等：重复触发只更新同一行，不会重复生成。
+const char *const kMigrationV28[] = {
+    R"(CREATE TABLE IF NOT EXISTS content_generation_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+        stage TEXT NOT NULL DEFAULT 'all',
+        status TEXT NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending','generating','completed','failed','needs_retry')),
+        progress_pct INTEGER NOT NULL DEFAULT 0,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        max_retries INTEGER NOT NULL DEFAULT 2,
+        error_message TEXT NOT NULL DEFAULT '',
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL DEFAULT '',
+        UNIQUE(subject_id, stage)))",
+    R"(CREATE INDEX IF NOT EXISTS idx_gentasks_subject
+        ON content_generation_tasks(subject_id, stage))",
+    R"(CREATE INDEX IF NOT EXISTS idx_gentasks_status
+        ON content_generation_tasks(status, subject_id))",
+};
+
+/// v29（E12-R-E）：学习进度补齐「已完成教学模块」持久化。
+/// 只对已有表新增一列（ALTER ADD COLUMN，默认 '[]'），不改既有列语义、不动既有数据。
+/// 存章节类型键（objective/principle/...），内容重生成后仍可按类型恢复已完成进度。
+const char *const kMigrationV29[] = {
+    R"(ALTER TABLE lesson_progress ADD COLUMN completed_sections_json TEXT NOT NULL DEFAULT '[]')",
+};
+
 constexpr int kLatestSchemaVersion = Database::latestSchemaVersion();
 bool execAll(QSqlQuery &q, const char *const *statements, size_t count, QString *errMsg)
 {
@@ -1572,6 +1604,22 @@ AppError Database::applyMigrations()
         if (!err.isOk())
             return err;
         current = 27;
+    }
+    if (current < 28)
+    {
+        const AppError err = runMigration(db, 28, kMigrationV28,
+                                          sizeof(kMigrationV28) / sizeof(kMigrationV28[0]));
+        if (!err.isOk())
+            return err;
+        current = 28;
+    }
+    if (current < 29)
+    {
+        const AppError err = runMigration(db, 29, kMigrationV29,
+                                          sizeof(kMigrationV29) / sizeof(kMigrationV29[0]));
+        if (!err.isOk())
+            return err;
+        current = 29;
     }
     return AppError::ok();
 }

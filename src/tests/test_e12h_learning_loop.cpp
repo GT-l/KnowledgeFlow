@@ -123,7 +123,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12h-loop-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/loop.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 27);
+        QCOMPARE(m_db->schemaVersion(), 29);
     }
 
     void cleanupTestCase()
@@ -572,12 +572,12 @@ private slots:
 
     void schemaV27AndConstraints()
     {
-        QCOMPARE(m_db->schemaVersion(), 27);
-        QCOMPARE(Database::latestSchemaVersion(), 27);
+        QCOMPARE(m_db->schemaVersion(), 29);
+        QCOMPARE(Database::latestSchemaVersion(), 29);
         const QStringList core = BackupService::coreTables();
         QVERIFY(core.contains(QStringLiteral("exercise_attempts")));
         QVERIFY(core.contains(QStringLiteral("daily_summaries")));
-        QCOMPARE(core.size(), 30);
+        QCOMPARE(core.size(), 31);
 
         QSqlQuery info(m_db->acquireForCurrentThread());
         QVERIFY(info.exec(QStringLiteral("PRAGMA table_info(exercise_attempts)")));

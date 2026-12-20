@@ -9,6 +9,8 @@
 #include "Application/DependencyService.h"
 #include "Application/DiscoveryRuntime.h"
 #include "Application/ExamService.h"
+#include "Application/GenerationOrchestrator.h"
+#include "Application/GenerationOrchestratorJob.h"
 #include "Application/ImportService.h"
 #include "Application/KnowledgeService.h"
 #include "Application/LearningContentService.h"
@@ -30,6 +32,8 @@
 #include "Domain/AppError.h"
 #include "Domain/AppPaths.h"
 #include "Infrastructure/Database.h"
+#include "Infrastructure/LlmConfigStore.h"
+#include "Infrastructure/OpenAiCompatibleEnhancer.h"
 #include "Infrastructure/Logger.h"
 #include "Infrastructure/NetworkProxy.h"
 #include "Presentation/MainWindow.h"
@@ -116,6 +120,11 @@ int main(int argc, char *argv[])
     kf::application::LearningPathService learningPaths(db);
     kf::application::ExamService exams(db);
     kf::application::ReportService reports(db);
+    // E12-R-B：课程内容生产唯一编排层 + 后台 Job（LLM 从本机配置/环境变量读取，Key 不入库不入码）。
+    // enhancer 只在启用且配置完整时非空；无 Key 时编排层自动降级为规则+资料，不伪造 AI 完成。
+    const std::shared_ptr<kf::domain::ISemanticEnhancer> generationEnhancer =
+        kf::infra::LlmConfigStore::makeEnhancer();
+    static kf::application::GenerationOrchestrator generation(db, generationEnhancer);
 
     kf::presentation::AppServices services;
     services.subjects = &subjects;
@@ -141,6 +150,8 @@ int main(int argc, char *argv[])
     services.learningPath = &learningPaths;
     services.exam = &exams;
     services.report = &reports;
+    services.generation = &generation;
+    services.enhancer = generationEnhancer;
     // E11-J：知识发现装配——后台任务/树预览使用数据库，网络回调复用已注册来源与 HttpFetcher。
     services.database = db.isOpen() ? &db : nullptr;
     services.discoveryCallbacks = kf::application::makeDiscoverySourceCallbacks(providers);

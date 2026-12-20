@@ -69,6 +69,41 @@ domain::GateResult CurriculumValidator::checkLearnability(const QList<domain::Se
     return result;
 }
 
+domain::GateResult CurriculumValidator::checkDependencyOrder(
+    const QList<domain::ModuleDraft> &modules)
+{
+    domain::GateResult result;
+    QHash<QString, int> seenPos;
+    int pos = 0;
+    for (const domain::ModuleDraft &module : modules)
+    {
+        for (const domain::LessonDraft &lesson : module.lessons)
+        {
+            for (const QString &key : lesson.prerequisiteKeys)
+            {
+                const QString trimmed = key.trimmed();
+                if (trimmed.isEmpty())
+                    continue;
+                if (!seenPos.contains(trimmed))
+                {
+                    result.reasons << QStringLiteral("「%1」的先修知识点 %2 未排在前面（先修缺失或存在依赖环）")
+                                          .arg(lesson.title, trimmed);
+                    continue;
+                }
+                if (seenPos.value(trimmed) >= pos)
+                    result.reasons << QStringLiteral("「%1」的先修顺序错位：%2")
+                                          .arg(lesson.title, trimmed);
+            }
+            for (const QString &key : lesson.knowledgeKeys)
+                if (!key.trimmed().isEmpty())
+                    seenPos.insert(key.trimmed(), pos);
+            ++pos;
+        }
+    }
+    result.passed = result.reasons.isEmpty();
+    return result;
+}
+
 domain::ValidationReport CurriculumValidator::validateOutline(
     const QList<domain::ModuleDraft> &modules, const QStringList &coreSeedTitles,
     bool requireCodeExample)

@@ -1,5 +1,7 @@
 #include "Application/LessonProgressService.h"
 
+#include <QSqlQuery>
+
 #include "Application/SubjectGuard.h"
 
 namespace kf
@@ -133,6 +135,44 @@ AppError LessonProgressService::setPosition(qint64 lessonId, int position)
                    : findErr;
     record.lastPosition = position;
     return m_repo.upsert(record);
+}
+
+AppError LessonProgressService::completeSection(qint64 lessonId, const QString &sectionTypeKey,
+                                                bool completed, domain::LessonProgressRecord *out)
+{
+    const QString key = sectionTypeKey.trimmed();
+    if (key.isEmpty())
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("章节类型键不能为空"));
+    infra::CurriculumRepository::LessonRow lesson;
+    const AppError guardErr = resolveWritableLesson(lessonId, &lesson);
+    if (!guardErr.isOk())
+        return guardErr;
+
+    domain::LessonProgressRecord record;
+    const AppError findErr = m_repo.find(lessonId, &record);
+    if (!findErr.isOk())
+    {
+        if (findErr.code() != ErrorCode::NotFound)
+            return findErr;
+        // 尚未开始：建立 learning 记录后再记「已完成本节」。
+        record.lessonId = lessonId;
+        record.subjectId = lesson.subjectId;
+        record.status = domain::LessonProgressStatus::Learning;
+        record.startedAt = nowUtc();
+    }
+    if (completed)
+    {
+        if (!record.completedSections.contains(key))
+            record.completedSections.append(key);
+    }
+    else
+    {
+        record.completedSections.removeAll(key);
+    }
+    const AppError upErr = m_repo.upsert(record);
+    if (!upErr.isOk())
+        return upErr;
+    return progressFor(lessonId, out);
 }
 
 AppError LessonProgressService::pause(qint64 lessonId, int seconds,
@@ -331,6 +371,20 @@ AppError LessonProgressService::loadSession(qint64 lessonId,
     view.estimatedMinutes = lesson.estimatedMinutes;
     view.difficulty = lesson.difficulty;
     view.lessonStatus = lesson.status;
+
+    // E12-R-E：顶部栏需要展示所属课程模块（真实模块名，不显示占位）。
+    if (lesson.moduleId > 0)
+    {
+        const QSqlDatabase sqlDb = m_db.acquireForCurrentThread();
+        if (sqlDb.isValid())
+        {
+            QSqlQuery mq(sqlDb);
+            mq.prepare(QStringLiteral("SELECT title FROM curriculum_modules WHERE id=?"));
+            mq.addBindValue(lesson.moduleId);
+            if (mq.exec() && mq.next())
+                view.moduleTitle = mq.value(0).toString().trimmed();
+        }
+    }
 
     QList<infra::CurriculumRepository::SectionRow> rows;
     const AppError secErr = m_curriculum.listSections(lessonId, &rows);

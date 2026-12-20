@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.1.0 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +31,8 @@ add_library(kf_core STATIC
     src/Domain/AppPaths.cpp
     src/Domain/CancellationToken.h
     src/Domain/Curriculum.h
+    src/Domain/TeachingStrategy.h
+    src/Domain/TeachingStrategy.cpp
     src/Domain/LessonProgress.h
     src/Domain/Exercise.h
     src/Domain/LearningLoop.h
@@ -84,6 +86,8 @@ add_library(kf_core STATIC
     src/Application/CurriculumPlanner.cpp
     src/Application/CurriculumValidator.h
     src/Application/CurriculumValidator.cpp
+    src/Application/TeachingQualityValidator.h
+    src/Application/TeachingQualityValidator.cpp
     src/Application/CurriculumService.h
     src/Application/CurriculumService.cpp
     src/Application/CurriculumGenerationJob.h
@@ -92,6 +96,13 @@ add_library(kf_core STATIC
     src/Application/ContentGenerationService.cpp
     src/Application/ContentGenerationJob.h
     src/Application/ContentGenerationJob.cpp
+    src/Application/GenerationOrchestrator.h
+    src/Application/GenerationOrchestrator.cpp
+    src/Application/GenerationOrchestratorJob.h
+    src/Application/GenerationOrchestratorJob.cpp
+    src/Infrastructure/GenerationTaskRepository.h
+    src/Infrastructure/GenerationTaskRepository.cpp
+    src/Domain/GenerationTask.h
     src/Application/ProviderRegistry.h
     src/Application/ProviderRegistry.cpp
     src/Application/SearchFusion.h
@@ -1091,3 +1102,51 @@ add_executable(kf_e12j_acceptance_tests
 )
 target_link_libraries(kf_e12j_acceptance_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
 add_test(NAME kf_e12j_acceptance COMMAND kf_e12j_acceptance_tests)
+
+# ---------------------------------------------------------------
+# E12-R-B：生产课程内容生成链路（唯一编排层 / 状态机 / 幂等 / 重试 / 恢复 / 无 AI 降级）
+# ---------------------------------------------------------------
+add_executable(kf_e12rb_production_chain_tests
+    src/tests/test_e12r_b_production_chain.cpp
+)
+target_link_libraries(kf_e12rb_production_chain_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12rb_production_chain COMMAND kf_e12rb_production_chain_tests)
+
+add_executable(kf_e12rb_ui_e2e_tests
+    src/tests/test_e12r_b_ui_e2e.cpp
+)
+target_link_libraries(kf_e12rb_ui_e2e_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+add_test(NAME kf_e12rb_ui_e2e COMMAND kf_e12rb_ui_e2e_tests)
+
+# ---------------------------------------------------------------
+# E12-R-C：教学内容引擎（六类策略注册 / 动态模块 / 结构化 LLM 协议 / 质量验证 / 三主题质量）
+# ---------------------------------------------------------------
+add_executable(kf_e12rc_teaching_engine_tests
+    src/tests/test_e12r_c_teaching_engine.cpp
+)
+target_link_libraries(kf_e12rc_teaching_engine_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12rc_teaching_engine COMMAND kf_e12rc_teaching_engine_tests)
+
+add_executable(kf_e12rd_curriculum_plan_tests
+    src/tests/test_e12r_d_curriculum_plan.cpp
+)
+target_link_libraries(kf_e12rd_curriculum_plan_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12rd_curriculum_plan COMMAND kf_e12rd_curriculum_plan_tests)
+
+add_executable(kf_e12re_study_ui_tests
+    src/tests/test_e12r_e_study_ui.cpp
+)
+target_link_libraries(kf_e12re_study_ui_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+add_test(NAME kf_e12re_study_ui COMMAND kf_e12re_study_ui_tests)
+
+add_executable(kf_e12rf_mastery_review_tests
+    src/tests/test_e12r_f_mastery_review.cpp
+)
+target_link_libraries(kf_e12rf_mastery_review_tests PRIVATE kf_presentation Qt6::Test Qt6::Widgets Qt6::Sql)
+add_test(NAME kf_e12rf_mastery_review COMMAND kf_e12rf_mastery_review_tests)
+
+add_executable(kf_e12rg_final_acceptance_tests
+    src/tests/test_e12r_g_final_acceptance.cpp
+)
+target_link_libraries(kf_e12rg_final_acceptance_tests PRIVATE kf_core Qt6::Test Qt6::Sql)
+add_test(NAME kf_e12rg_final_acceptance COMMAND kf_e12rg_final_acceptance_tests)

@@ -68,6 +68,12 @@ public:
     void completeLesson();
     void showSection(int index);
 
+    /// E12-R-E：完成/取消当前教学模块（持久化，重启可恢复）与标记/取消本节重点。
+    void completeCurrentSection();
+    void toggleCurrentKeyPoint();
+    int completedSectionCount() const;
+    bool currentSectionIsKeyPoint() const;
+
     /// E12-G/J：练习与自测面板（打开即自动取题/按需生成；提交后判分并写入闭环）。
     void openPractice();
     void submitPractice();
@@ -99,6 +105,7 @@ private:
     void setPracticeFeedback(const QString &text, bool error);
     QString buildPracticeResponseJson(bool *ok);
     void saveNote();
+    void updateSectionStateUi();
 
     application::LessonProgressService *m_service = nullptr;
     application::ExerciseService *m_exercises = nullptr;
@@ -116,6 +123,7 @@ private:
 
     QLabel *m_titleLabel = nullptr;
     QLabel *m_metaLabel = nullptr;
+    QLabel *m_remainingLabel = nullptr;
     QLabel *m_timeLabel = nullptr;
     QLabel *m_messageLabel = nullptr;
     QLabel *m_emptyLabel = nullptr;
@@ -126,6 +134,8 @@ private:
     SectionCard *m_card = nullptr;
     QPushButton *m_prevButton = nullptr;
     QPushButton *m_nextButton = nullptr;
+    QPushButton *m_markKeyButton = nullptr;
+    QPushButton *m_completeSectionButton = nullptr;
     QPushButton *m_pauseButton = nullptr;
     QPushButton *m_completeButton = nullptr;
     QPushButton *m_exitButton = nullptr;

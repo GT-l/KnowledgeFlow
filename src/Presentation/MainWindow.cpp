@@ -10,6 +10,7 @@
 #include <QScrollArea>
 #include <QSizeGrip>
 #include <QStackedWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 #include <QWindow>
@@ -22,6 +23,8 @@
 #include <windowsx.h>
 #endif
 
+#include "Application/GenerationOrchestrator.h"
+#include "Application/GenerationOrchestratorJob.h"
 #include "Theme.h"
 #include "pages/AcquisitionPage.h"
 #include "pages/DependencyPage.h"
@@ -54,6 +57,7 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     , m_retry(std::move(retry))
     , m_dataReason(dataError)
     , m_dataAvailable(dataError.isEmpty() && services.subjects != nullptr)
+    , m_enhancer(services.enhancer)
 {
     setObjectName(QStringLiteral("mainWindow"));
     setWindowTitle(QStringLiteral("KnowledgeFlow"));
@@ -112,6 +116,8 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     buildPages();
     applyDataAvailability();
     navigateTo(PageHome);
+    // E12-R-B：事件循环启动后恢复未完成的课程内容生成任务（关闭软件重开可续跑）。
+    QTimer::singleShot(0, this, &MainWindow::recoverGenerationTasks);
 }
 
 MainWindow::MainWindow(application::SubjectService *subjectService,
@@ -247,6 +253,20 @@ void MainWindow::buildPages()
     });
     // 「开始今天的学习 →」：直达今日任务页，自动选中今天的第一个任务并展示学习内容。
     connect(m_homePage, &HomePage::requestStartToday, this, &MainWindow::startTodayLearning);
+    // E12-R-B：知识体系生成完成 → 启动课程内容生产唯一编排链（后台 Job，UI 零阻塞）。
+    connect(m_homePage, &HomePage::courseGenerationReady, this, [this](qint64 subjectId) {
+        startCourseGeneration(subjectId, false);
+    });
+    // E12-R-B：编排 Job 创建（ enhancer 从 main.cpp 装配的编排服务获取，无 Key 时为空自动降级）。
+    if (m_services.generation && m_services.database)
+    {
+        m_generationJob = new application::GenerationOrchestratorJob(*m_services.database,
+                                                                     m_enhancer, this);
+        connect(m_generationJob, &application::GenerationOrchestratorJob::progress,
+                this, &MainWindow::onGenerationProgress);
+        connect(m_generationJob, &application::GenerationOrchestratorJob::finished,
+                this, &MainWindow::onGenerationFinished);
+    }
 
     m_subjectsPage = new SubjectsPage(live.subjects, m_stack);
     connect(m_subjectsPage, &SubjectsPage::dataChanged, this, [this] {
@@ -541,6 +561,63 @@ bool MainWindow::openStudySession(qint64 lessonId)
         return false;
     navigateTo(PageStudySession);
     return true;
+}
+
+void MainWindow::startCourseGeneration(qint64 subjectId, bool resume)
+{
+    if (!m_generationJob || !m_services.database || subjectId <= 0)
+        return;
+    if (m_generationJob->isRunning())
+        return; // 防重复：同一时刻只允许一条编排链。
+
+    domain::GenerationOptions options;
+    options.dailyMinutes = 45;
+    options.days = 7;
+    options.allowLlm = true; // LlmConfigStore 无 Key/未启用时自动降级，不伪造 AI 完成。
+    options.force = false;
+    if (resume)
+        m_generationJob->resume(subjectId, options);
+    else
+        m_generationJob->start(subjectId, options);
+}
+
+void MainWindow::onGenerationProgress(int percent, const QString &stage)
+{
+    if (m_homePage)
+        m_homePage->showGenerationProgress(percent, stage);
+}
+
+void MainWindow::onGenerationFinished(qint64 subjectId, int errorCode, const QString &errorMessage,
+                                       int lessonsReady, int sectionsWritten, int planId)
+{
+    Q_UNUSED(sectionsWritten);
+    const bool ok = errorCode == 0 && lessonsReady > 0;
+    const QString message = ok
+        ? QStringLiteral("已生成 %1 节可学课时，计划 #%2 已就绪。").arg(lessonsReady).arg(planId)
+        : (errorMessage.isEmpty() ? QStringLiteral("课程内容生成失败，请重试。") : errorMessage);
+    if (m_homePage)
+        m_homePage->finishGeneration(ok, message);
+
+    // 课程/今日页在 showEvent 中从库重新取数，用户进入时即为最新内容，不会显示空白页。
+    // 首页 finishGeneration 已触发 refresh()（继续学习卡片来自真实 lesson_progress）。
+
+    // 重试入口：失败时在首页进度卡显示原因（finishGeneration 已处理）。
+    if (!ok)
+        qWarning("course generation failed subject=%lld code=%d: %s",
+                 static_cast<long long>(subjectId), errorCode, qPrintable(errorMessage));
+}
+
+void MainWindow::recoverGenerationTasks()
+{
+    if (!m_services.generation)
+        return;
+    QList<qint64> subjects;
+    const domain::AppError err = m_services.generation->recoverableSubjects(&subjects);
+    if (!err.isOk())
+        return;
+    // 恢复单个主题（多条时逐个串行，Job 自带 isRunning 防重入）。
+    if (!subjects.isEmpty())
+        startCourseGeneration(subjects.first(), true);
 }
 
 bool MainWindow::isSidebarVisible() const

@@ -60,7 +60,7 @@ void TestDatabase::migrationCreatesAllTables()
     infra::Database db;
     const domain::AppError err = db.open(dbPath());
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(db.schemaVersion(), 27);
+    QCOMPARE(db.schemaVersion(), 29);
 
     static const char *const tables[] = {
         "subjects", "resources", "resource_segments", "knowledge_points",
@@ -433,6 +433,8 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
                  QStringLiteral("DROP TABLE curriculum_generation_jobs"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN curriculum_version"),
                  QStringLiteral("ALTER TABLE daily_tasks DROP COLUMN lesson_id"),
+                 // v29（E12-R-E）：降级时需移除新增列，否则重跑迁移会 duplicate column。
+                 QStringLiteral("ALTER TABLE lesson_progress DROP COLUMN completed_sections_json"),
                  QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN normalized_query"),
                  QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN plan_reason"),
                  QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN source_type"),
@@ -447,7 +449,7 @@ void TestDatabase::v1DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 27);
+    QCOMPARE(upgraded.schemaVersion(), 29);
 
     // 升级后新列必须可用（外键约束仍然生效，subject 必须真实存在）
     infra::SubjectRepository repo(upgraded);
@@ -616,6 +618,8 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
                  QStringLiteral("DROP TABLE curriculum_generation_jobs"),
                  QStringLiteral("ALTER TABLE knowledge_points DROP COLUMN curriculum_version"),
                  QStringLiteral("ALTER TABLE daily_tasks DROP COLUMN lesson_id"),
+                 // v29（E12-R-E）：降级时需移除新增列，否则重跑迁移会 duplicate column。
+                 QStringLiteral("ALTER TABLE lesson_progress DROP COLUMN completed_sections_json"),
                  QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN normalized_query"),
                  QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN plan_reason"),
                  QStringLiteral("ALTER TABLE discovery_queries DROP COLUMN source_type"),
@@ -630,7 +634,7 @@ void TestDatabase::v4DatabaseIsUpgradedToV5()
     infra::Database upgraded;
     const domain::AppError err = upgraded.open(path);
     QVERIFY2(err.isOk(), qPrintable(err.message()));
-    QCOMPARE(upgraded.schemaVersion(), 27);
+    QCOMPARE(upgraded.schemaVersion(), 29);
 
     QSqlQuery q(upgraded.connection());
     // 旧数据必须完整保留

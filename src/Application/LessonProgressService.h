@@ -43,6 +43,12 @@ public:
     /// 记录最后停留的章节序号（断点续学）。
     domain::AppError setPosition(qint64 lessonId, int position);
 
+    /// E12-R-E（v29）：标记/取消「已完成本节教学模块」（按章节类型键持久化，重启可恢复）。
+    /// 尚未开始学习时先建立 learning 记录；completed=false 表示取消完成标记。
+    domain::AppError completeSection(qint64 lessonId, const QString &sectionTypeKey,
+                                     bool completed = true,
+                                     domain::LessonProgressRecord *out = nullptr);
+
     /// 暂停：先累计秒数再返回记录（状态仍为 learning，下次可继续）。
     domain::AppError pause(qint64 lessonId, int seconds,
                            domain::LessonProgressRecord *out = nullptr);

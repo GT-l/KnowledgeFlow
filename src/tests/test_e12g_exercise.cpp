@@ -71,7 +71,7 @@ private slots:
         m_db = new Database(QStringLiteral("e12g-exercise-test"));
         const AppError err = m_db->open(m_dir.path() + QStringLiteral("/exercise.db"));
         QVERIFY2(err.isOk(), qPrintable(err.message()));
-        QCOMPARE(m_db->schemaVersion(), 27);
+        QCOMPARE(m_db->schemaVersion(), 29);
     }
 
     void cleanupTestCase()
@@ -406,7 +406,7 @@ private slots:
                     .isOk());
         QVERIFY(!r.correct);
         QVERIFY(r.partial);
-        QVERIFY(r.score >= 25 && r.score < 60 || (r.score >= 25 && !r.correct));
+        QVERIFY((r.score >= 25 && r.score < 60) || (r.score >= 25 && !r.correct));
         QCOMPARE(r.wrongReason, QStringLiteral("要点不全"));
         QVERIFY(r.feedback.contains(QStringLiteral("还缺少这些要点")));
         QVERIFY(r.recommendedSections.contains(QStringLiteral("自测")));
@@ -633,11 +633,11 @@ private slots:
 
     void schemaV26AndConstraints()
     {
-        QCOMPARE(m_db->schemaVersion(), 27);
-        QCOMPARE(Database::latestSchemaVersion(), 27);
+        QCOMPARE(m_db->schemaVersion(), 29);
+        QCOMPARE(Database::latestSchemaVersion(), 29);
         const QStringList core = BackupService::coreTables();
         QVERIFY(core.contains(QStringLiteral("lesson_exercises")));
-        QCOMPARE(core.size(), 30);
+        QCOMPARE(core.size(), 31);
 
         QSqlQuery info(m_db->acquireForCurrentThread());
         QVERIFY(info.exec(QStringLiteral("PRAGMA table_info(lesson_exercises)")));

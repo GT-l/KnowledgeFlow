@@ -5,8 +5,10 @@
 #include <QString>
 
 #include <functional>
+#include <memory>
 
 #include "Application/KnowledgeDiscoveryEngine.h"
+#include "Domain/Llm.h"
 
 class QLabel;
 class QPushButton;
@@ -28,6 +30,8 @@ class BackupService;
 class DependencyService;
 class ExamService;
 class ExerciseService;
+class GenerationOrchestrator;
+class GenerationOrchestratorJob;
 class ImportService;
 class KnowledgeService;
 class LearningContentService;
@@ -104,6 +108,12 @@ struct AppServices
     application::ExerciseService *exercise = nullptr;
     /// E12-H/J：掌握度、复习与自适应闭环（作答→掌握度→复习→每日总结）。
     application::LearningLoopService *learningLoop = nullptr;
+    /// E12-R-B：课程内容生产唯一编排层（课程组织→内容→质量验证→计划）。
+    application::GenerationOrchestrator *generation = nullptr;
+    /// E12-R-B：编排层后台 Job（工作线程，UI 零阻塞）。
+    application::GenerationOrchestratorJob *generationJob = nullptr;
+    /// E12-R-B：本机 LLM 增强器（无 Key/未启用为空，编排层自动降级）。
+    std::shared_ptr<domain::ISemanticEnhancer> enhancer;
     /// E11-J：知识发现后台任务/树预览/覆盖度评估使用（空则采集页显示知识发现不可用）。
     infra::Database *database = nullptr;
     application::DiscoverySourceCallbacks discoveryCallbacks;
@@ -209,6 +219,14 @@ private:
     void toggleMaximized();
     void updateWindowButtons();
     void startTodayLearning();
+    /// E12-R-B：课程生产链完成 → 刷新首页/计划/今日页，必要时直达学习页。
+    void onGenerationFinished(qint64 subjectId, int errorCode, const QString &errorMessage,
+                              int lessonsReady, int sectionsWritten, int planId);
+    void onGenerationProgress(int percent, const QString &stage);
+    /// E12-R-B：重启后恢复未完成的生成任务。
+    void recoverGenerationTasks();
+    /// E12-R-B：启动课程生产链（resume=true 表示重试/恢复，保留重试计数）。
+    void startCourseGeneration(qint64 subjectId, bool resume);
 
     AppServices m_services;
     std::function<bool(QString *)> m_retry;
@@ -229,6 +247,8 @@ private:
     QPoint m_dragOffset;
     bool m_dragging = false;
     HomePage *m_homePage = nullptr;
+    application::GenerationOrchestratorJob *m_generationJob = nullptr;
+    std::shared_ptr<domain::ISemanticEnhancer> m_enhancer;
     SubjectsPage *m_subjectsPage = nullptr;
     ImportPage *m_importPage = nullptr;
     AcquisitionPage *m_acquisitionPage = nullptr;

@@ -349,7 +349,11 @@ void TestE12RgFinalAcceptance::realAiIntegrationSkippedWithoutKey()
     if (!enhancer)
     {
         // 用户决策 #4：没有真实 Key 时真实 AI 集成测试必须标记未实测，不得冒充通过。
-        QSKIP("未配置 KF_LLM_API_KEY：真实 AI 集成测试未实测（不得冒充通过）");
+        // 不用 QSKIP：它是变参宏，C++17 下省略变参会被 Apple clang 判为 C++20 扩展告警
+        // （-Wvariadic-macro-arguments-omitted），触发 0-warning 门禁；直接 qSkip + return 语义一致。
+        QTest::qSkip("未配置 KF_LLM_API_KEY：真实 AI 集成测试未实测（不得冒充通过）",
+                     __FILE__, __LINE__);
+        return;
     }
     QVERIFY(enhancer->available());
 

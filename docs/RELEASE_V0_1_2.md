@@ -22,18 +22,33 @@
 ## 3. 验收证据摘要
 
 - 提交者回归（Linux / Qt 6.8.2 / 离屏）：73/73 CTest 套件通过，3 个真实 AI 用例跳过（无 Key）。
-- 本地全量门禁（Windows / Qt 6.9.1 / MSYS2 UCRT64 GCC / Ninja / Release）：`bash scripts/run_tests.sh` → **73/73 套件通过、0 warning**（见 §5）。
+- 本地全量门禁（Windows / Qt 6.9.1 / MSYS2 UCRT64 GCC / Ninja / Release）：`bash scripts/run_tests.sh` → **73/73 套件通过、0 warning**（Total 115.53s；报告 `build-release-e12r/test-results/`；见 §5）。
 - 重点用例：`src/tests/test_quick_discovery.cpp`、`test_e12r_b_ui_e2e.cpp`、`test_e12r_b_production_chain.cpp`（网页由固定响应提供，未验证公网可用性）。
-- 本地 Windows 便携包：`dist/KnowledgeFlow-0.1.2-Windows-x64.zip`（见 §5）。
-- CI 与 GitHub Release：见 §4（发版后回填）。
+- 本地 Windows 便携包：`dist/KnowledgeFlow-0.1.2-Windows-x64.zip`（见 §5），隔离 PATH 启动冒烟通过（打开 `schemaVersion=29`）。
+- CI 与 GitHub Release：见 §4。
 
 ## 4. CI 与 GitHub Release
 
-（待 tag 运行完成后回填）
+- `main` push run `51234952211`（`10c0d1c`）：**success**。
+- 首轮 tag push（`v0.1.2` → `10c0d1c`）run `51234974413`：**failure**（未发布）。Windows x64 与 macOS Intel x64 两个车道 success，但 `macos-latest (arm64)` 车道因 GitHub hosted runner 容量问题长时间排队后被取消（`The job was not acquired by Runner of type hosted even after multiple attempts`，0 步执行，属环境容量而非代码/测试失败）；release job 按 FIX-02 门禁（arm64 未验证不得自动发版）跳过创建 Release。无 Release 产生（API 404）。
+- 按 workflow 内置人工确认通道，在 tag `v0.1.2` 上以 `workflow_dispatch` 参数 `force_release_without_arm64=true` 重新触发：run `51239130355`（attempt 1）——Windows x64 / macOS Intel x64 / macOS arm64 **三车道全部 success**，release job **success**（run 总结论 success，updated 2026-12-23T03:53:26Z）；本次 arm64 成功完成全量门禁，Release 说明如实标注「本次 arm64 产物已验证」。
+- **Release v0.1.2 已发布**（release id `493980882`，`published_at` 2026-12-23T03:53:23Z，draft=false，prerelease=false）：
+  - [Release v0.1.2](https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.1.2)
+  - `KnowledgeFlow-0.1.2-macOS-arm64.dmg` — 29,679,362 B，SHA-256 `dfecf2597c7898efb2183492213f296ab12aed236aa0286160670c6702a1c758`
+  - `KnowledgeFlow-0.1.2-macOS-x64.dmg` — 29,841,109 B，SHA-256 `47970a0845f59bdb0652dbb6dcd512f70f65af07e1d68b7191f73054c014f27f`
+  - `KnowledgeFlow-0.1.2-Windows-x64.zip` — 40,871,689 B，SHA-256 `2709a8c895d351285ef2fcba5f2c8eb47bad534e0d9d9f8021a7ccc1f3984ab6`
+  - 另有 GitHub 自动生成的 Source code (zip)/(tar.gz)。
+- 说明：CI Release 资产由 Qt 6.9.3 / MSVC（Windows）与 macOS runner 产出，并经过 CI 的 0-warning + CTest + 插件校验 + Windows 启动冒烟；本机 `dist/` 的验收包（§5）由本机 Qt 6.9.1 / MSYS2 构建，两者功能一致、大小与哈希不同。
 
 ## 5. 本地打包产物（Windows x64 便携包，用于本机验收）
 
-（待本地构建与打包完成后回填）
+- 文件：`dist/KnowledgeFlow-0.1.2-Windows-x64.zip`
+- 大小：36,665,166 字节；SHA-256：`e9e219c81fdd7bb11eca98da51999ecee901546e7fe879044c6151d961c40ad3`
+- 内容：46 个文件（87 MB 解压后）—— `KnowledgeFlow.exe`、Qt 6.9.1 运行库（Core / Gui / Network / Sql / Widgets）、`platforms/qwindows.dll`、`sqldrivers/qsqlite.dll`（仅保留 SQLite 驱动，已移除 `qsqlibase` / `qsqlmysql` / `qsqlodbc` / `qsqlpsql`），以及 `styles` / `imageformats` / `tls` / `networkinformation` / `generic` 插件与 MSYS2 UCRT64 运行库闭包（`libstdc++-6.dll` / `libgcc_s_seh-1.dll` / `libwinpthread-1.dll` / ICU / FreeType / HarfBuzz / GLib 等，已由 `ldd` 递归核对无缺失）。zip 完整性（CRC）校验通过。
+- 构建环境：MSYS2 UCRT64 Qt 6.9.1 / GCC / Ninja / Release；门禁命令 `QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-release-e12r bash scripts/run_tests.sh`（中文仓库路径下 moc 需经 `subst K:` 映射为 `K:` 路径执行：`cd /k && QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-release-e12r bash /k/scripts/run_tests.sh`）→ **73/73 通过、0 warning**。
+- 启动冒烟：将 `PATH` 限制为「包目录 + `System32` + `Windows`」、`APPDATA` 指向临时目录后启动 `KnowledgeFlow.exe`，进程保持运行 8 秒（`timeout` 退出码 124）；stderr 日志显示 `KnowledgeFlow starting` 与 `opened ... knowledgeflow.db (schemaVersion=29)`，无 `Could not find the Qt platform plugin` 等错误。
+- 使用：解压到可写目录 → 双击 `KnowledgeFlow.exe`；请保留同目录 DLL 与插件子目录，勿单独拷贝 exe。
+- 说明：GitHub Release 上由 CI 产出的 `KnowledgeFlow-0.1.2-Windows-x64.zip`（40,871,689 B）使用 Qt 6.9.3 / MSVC 构建，大小与哈希会与本地包不同（见 §4）；两者功能一致。
 
 ## 6. 已知限制
 

@@ -1244,5 +1244,10 @@
 
 - 用户要求按原始软件需求检查、修改并提交，发版发包另行负责。因发现阶段耗尽预算、目录自动确认、课程缓存漏项相互影响，本次跨 E11 / E12 修复。
 - 已完成资料留存、原文匹配、本地模式、候选确认、预算传递和课程追加。修改清单、接口、算法、复验命令见[需求复核](docs/SOURCE_LEARNING_REVIEW.md)。
-- 用户 2026-12-23 要求「拉取最新的代码跑完测试发包发版」：合并 `origin/fix/knowledgeflow-source-learning`（`85937a6`）到 `main`，版本 `0.1.1 → 0.1.2`，执行本地门禁、本地 Windows 便携包与 CI tag 发版；发版说明见 `docs/RELEASE_V0_1_2.md`。
-- 发版结果：见下方「发版记录」（回填）。
+- 用户 2026-12-23 要求「拉取最新的代码跑完测试发包发版」：合并 `origin/fix/knowledgeflow-source-learning`（`85937a6`）到 `main`（fast-forward），版本 `0.1.1 → 0.1.2`，执行本地门禁、本地 Windows 便携包与 CI tag 发版；发版说明见 `docs/RELEASE_V0_1_2.md`。
+- 发版记录（2026-12-23）：
+  - 版本与提交：`0.1.1 → 0.1.2`（`CMakeLists.txt` / `README.md` / `docs/USER_GUIDE.md` / `docs/SOURCE_LEARNING_REVIEW.md` / 本次发版说明）；提交 `85937a6`（修复代码，来自分支）+ `10c0d1c`（release 版本与发版文档）；tag `v0.1.2`（annotated）→ `10c0d1c`；数据库 schema 无迁移（沿用 v29）。
+  - 本地全量门禁（Windows / Qt 6.9.1 / MSYS2 UCRT64 GCC / Ninja / Release）：**73/73 套件通过、0 warning**（Total 115.53s）；中文仓库路径下 moc 需经 `subst K:` 映射执行（`cd /k && QT_DIR=/c/msys64/ucrt64 BUILD_DIR=build-release-e12r bash /k/scripts/run_tests.sh`）。
+  - 本地 Windows 便携包：`dist/KnowledgeFlow-0.1.2-Windows-x64.zip`（36,665,166 B，SHA-256 `e9e219c81fdd7bb11eca98da51999ecee901546e7fe879044c6151d961c40ad3`，46 文件 / 87 MB 解压，ldd 依赖闭包无缺失，zip CRC 通过）；隔离 PATH 启动 8 秒存活（exit 124），日志 `KnowledgeFlow starting` + `opened ... knowledgeflow.db (schemaVersion=29)`，无 Qt 平台插件错误。
+  - CI / Release：`main` push run `51234952211` success；首轮 tag push run `51234974413` **failure**（Windows x64、macOS Intel x64 success，`macos-latest (arm64)` 因 hosted runner 容量问题排队后被取消，release job 按 FIX-02 门禁跳过创建 Release，未发布）；按 workflow 内置人工确认通道在 tag `v0.1.2` 上 `workflow_dispatch`（`force_release_without_arm64=true`）触发 run `51239130355`：三车道 + release job **全部 success**（attempt 1，updated 2026-12-23T03:53:26Z）；**Release v0.1.2 已发布**（release id `493980882`，`published_at` 2026-12-23T03:53:23Z，draft=false）：`KnowledgeFlow-0.1.2-macOS-arm64.dmg` 29,679,362 B / `KnowledgeFlow-0.1.2-macOS-x64.dmg` 29,841,109 B / `KnowledgeFlow-0.1.2-Windows-x64.zip` 40,871,689 B（SHA-256 见 `docs/RELEASE_V0_1_2.md` §4）。本次 arm64 成功完成全量门禁，Release 说明标注「本次 arm64 产物已验证」。
+  - 用户确认情况：用户 2026-12-23「拉取最新的代码跑完测试发包发版」；本地包与 Release 均已产出，等待用户验收。

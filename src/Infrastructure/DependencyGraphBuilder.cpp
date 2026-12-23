@@ -90,6 +90,13 @@ domain::DependencyGraph DependencyGraphBuilder::build(
             ++graph.archivedNodeCount;
             continue;
         }
+        if (m_options.confirmedOnly && node.reviewStatus != domain::KnowledgeReviewStatus::Confirmed)
+            continue;
+        // 旧首页曾把纯目录自动签成用户确认；保留原记录，但不作为教材。
+        if (m_options.confirmedOnly && node.content.trimmed().isEmpty()
+            && (node.description.startsWith(QStringLiteral("知识发现候选"))
+                || node.description.startsWith(QStringLiteral("来自知识发现任务"))))
+            continue;
         if (nameById.contains(node.id))
             continue;
         nameById.insert(node.id, node.name);

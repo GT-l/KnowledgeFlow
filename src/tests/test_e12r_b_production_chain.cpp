@@ -25,6 +25,7 @@
 #include "Infrastructure/Database.h"
 #include "Infrastructure/GenerationTaskRepository.h"
 #include "Infrastructure/KnowledgeRepository.h"
+#include "Application/LessonProgressService.h"
 
 using namespace kf;
 using namespace kf::domain;
@@ -185,6 +186,7 @@ private slots:
     void migrationCreatesTaskTableAndPreservesData();
     void orchestratorBuildsCurriculumContentAndPlan();
     void orchestratorIsIdempotent();
+    void addKnowledgePreservesLessonNotesAndPlan();
     void taskStateMachineAndRetry();
     void recoverableSubjectsScan();
     void noLlmDegradeStillProducesRealContent();
@@ -299,6 +301,56 @@ void TestE12RbProductionChain::orchestratorIsIdempotent()
                        .arg(sid)));
     QVERIFY(q.next());
     QCOMPARE(q.value(0).toInt(), 1); // UNIQUE(subject_id, stage) 幂等
+}
+
+void TestE12RbProductionChain::addKnowledgePreservesLessonNotesAndPlan()
+{
+    Fx fx;
+    QVERIFY(fx.open(QStringLiteral("append")));
+    const qint64 sid = fx.newSubject(QStringLiteral("C++"));
+    const auto first = fx.addNode(sid, QStringLiteral("RAII"), richContent(QStringLiteral("RAII")));
+    QVERIFY(first > 0);
+    GenerationOrchestrator orch(*fx.db);
+    GenerationOptions options;
+    options.allowLlm = false;
+    GenerationReport report;
+    QVERIFY(orch.generate(sid, options, &report).isOk());
+    const auto planId = report.planId;
+    CurriculumRepository repo(*fx.db);
+    QList<CurriculumRepository::LessonRow> lessons;
+    QVERIFY(repo.listLessons(sid, &lessons).isOk());
+    QCOMPARE(lessons.size(), 1);
+    const qint64 original = lessons.first().id;
+    LessonProgressService progress(*fx.db);
+    QVERIFY(progress.start(original).isOk());
+    QVERIFY(progress.setPosition(original, 2).isOk());
+    QVERIFY(progress.addNote(original, QStringLiteral("复习资源生命周期"), true, 0, first).isOk());
+    QVERIFY(fx.addNode(sid, QStringLiteral("智能指针"), richContent(QStringLiteral("智能指针"))) > 0);
+    options.days = 21;
+    options.dailyMinutes = 55;
+    QVERIFY(orch.generate(sid, options, &report).isOk());
+    QCOMPARE(report.planId, planId);
+    QVERIFY(repo.listLessons(sid, &lessons).isOk());
+    QCOMPARE(lessons.size(), 2);
+    QCOMPARE(lessons.first().id, original);
+    QList<LessonNote> notes;
+    QVERIFY(progress.listNotes(original, &notes).isOk());
+    QCOMPARE(notes.size(), 1);
+    LessonSessionView session;
+    QVERIFY(progress.loadSession(original, &session).isOk());
+    QCOMPARE(session.progress.lastPosition, 2);
+    StudyPlanService plans(*fx.db);
+    StudyPlan plan;
+    QVERIFY(plans.find(planId, &plan).isOk());
+    QCOMPARE(plan.dailyMinutes, 55);
+    QCOMPARE(plan.startDate.daysTo(plan.endDate), 20);
+    QList<DailyTask> tasks;
+    QVERIFY(plans.listTasks(planId, &tasks).isOk());
+    bool scheduled = false;
+    for (const auto &task : tasks)
+        if (task.lessonId == lessons.last().id)
+            scheduled = true;
+    QVERIFY(scheduled);
 }
 
 void TestE12RbProductionChain::taskStateMachineAndRetry()

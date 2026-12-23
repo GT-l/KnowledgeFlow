@@ -238,6 +238,7 @@ void MainWindow::buildPages()
     });
     connect(m_homePage, &HomePage::requestRetry, this, &MainWindow::onRetryClicked);
     // 高级工具入口：手动选择来源与关键词（一步式发现不够用时）。
+    connect(m_homePage, &HomePage::requestImport, this, [this] { navigateTo(PageImport); });
     connect(m_homePage, &HomePage::requestOpenDiscovery, this,
             [this] { navigateTo(PageAcquisition); });
     connect(m_homePage, &HomePage::requestOpenKnowledge, this, [this](qint64 subjectId) {
@@ -245,11 +246,11 @@ void MainWindow::buildPages()
         if (m_knowledgePage)
             m_knowledgePage->focusSubject(subjectId);
     });
-    // 一步式发现「生成学习计划 →」：跳到计划页并立即为刚生成的主题生成计划。
+    // 课程编排已生成计划，此处只打开，不重复写入。
     connect(m_homePage, &HomePage::requestGeneratePlan, this, [this](qint64 subjectId) {
         navigateTo(PagePlan);
         if (m_planPage)
-            m_planPage->generateForSubject(subjectId);
+            m_planPage->generateForSubject(subjectId, false);
     });
     // 「开始今天的学习 →」：直达今日任务页，自动选中今天的第一个任务并展示学习内容。
     connect(m_homePage, &HomePage::requestStartToday, this, &MainWindow::startTodayLearning);
@@ -565,15 +566,20 @@ bool MainWindow::openStudySession(qint64 lessonId)
 
 void MainWindow::startCourseGeneration(qint64 subjectId, bool resume)
 {
-    if (!m_generationJob || !m_services.database || subjectId <= 0)
+    if (!m_generationJob || !m_services.database || subjectId <= 0 || m_generationJob->isRunning())
+    {
+        if (m_homePage && !resume)
+            m_homePage->finishGeneration(false, QStringLiteral("课程服务暂不可用或正在处理其他主题。已保留确认结果，请稍后重试。"));
         return;
-    if (m_generationJob->isRunning())
-        return; // 防重复：同一时刻只允许一条编排链。
+    }
 
     domain::GenerationOptions options;
-    options.dailyMinutes = 45;
-    options.days = 7;
-    options.allowLlm = true; // LlmConfigStore 无 Key/未启用时自动降级，不伪造 AI 完成。
+    if (!resume && m_homePage)
+    {
+        options.dailyMinutes = m_homePage->dailyMinutes();
+        options.days = m_homePage->studyDays();
+    }
+    options.allowLlm = !m_homePage || !m_homePage->usingLocalSourcesOnly(); // LlmConfigStore 无 Key/未启用时自动降级，不伪造 AI 完成。
     options.force = false;
     if (resume)
         m_generationJob->resume(subjectId, options);
@@ -593,10 +599,12 @@ void MainWindow::onGenerationFinished(qint64 subjectId, int errorCode, const QSt
     Q_UNUSED(sectionsWritten);
     const bool ok = errorCode == 0 && lessonsReady > 0;
     const QString message = ok
-        ? QStringLiteral("已生成 %1 节可学课时，计划 #%2 已就绪。").arg(lessonsReady).arg(planId)
+        ? errorMessage + QStringLiteral(" 计划 #%1").arg(planId)
         : (errorMessage.isEmpty() ? QStringLiteral("课程内容生成失败，请重试。") : errorMessage);
-    if (m_homePage)
+    if (m_homePage && m_homePage->currentSubjectId() == subjectId)
         m_homePage->finishGeneration(ok, message);
+    else if (m_homePage)
+        m_homePage->refresh();
 
     // 课程/今日页在 showEvent 中从库重新取数，用户进入时即为最新内容，不会显示空白页。
     // 首页 finishGeneration 已触发 refresh()（继续学习卡片来自真实 lesson_progress）。

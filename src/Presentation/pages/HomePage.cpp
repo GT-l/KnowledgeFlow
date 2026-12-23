@@ -23,7 +23,9 @@
 #include "../Theme.h"
 #include "../UiKit.h"
 
+#include <QCheckBox>
 #include <QCoreApplication>
+#include "Infrastructure/NullSemanticEnhancer.h"
 #include <QFrame>
 
 #include <algorithm>
@@ -41,6 +43,8 @@
 #include <QSet>
 #include <QShowEvent>
 #include <QStyle>
+#include <QSpinBox>
+#include <QTreeWidgetItemIterator>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -90,6 +94,11 @@ HomePage::HomePage(application::SubjectService *subjectService, QWidget *parent)
 {
 }
 
+bool HomePage::usingLocalSourcesOnly() const
+{
+    return m_localRun || m_localOnly->isChecked();
+}
+
 void HomePage::buildUi()
 {
     // 首页内容放进滚动区：960×600 最小窗口下若直接塞进 QVBoxLayout，
@@ -130,7 +139,7 @@ void HomePage::buildUi()
     heroLay->addWidget(title);
 
     auto *subtitle = new QLabel(
-        QStringLiteral("输入一个主题，自动生成知识体系。来源、关键词和整理步骤都由软件完成。"), hero);
+        QStringLiteral("输入主题检索资料，核对原文并勾选知识点，再按你的时间生成学习计划。"), hero);
     subtitle->setObjectName(QStringLiteral("pageSubtitle"));
     subtitle->setWordWrap(true);
     heroLay->addWidget(subtitle);
@@ -183,6 +192,13 @@ void HomePage::buildUi()
     advancedButton->setObjectName(QStringLiteral("ghost"));
     advancedButton->setCursor(Qt::PointingHandCursor);
     m_advancedButton = advancedButton;
+    m_localOnly = new QCheckBox(QStringLiteral("仅用本地资料（不联网）"), hero);
+    m_localOnly->setObjectName(QStringLiteral("homeLocalOnly"));
+    m_localOnly->setToolTip(QStringLiteral("先将文件导入同名主题，再从该主题已解析的资料中提取原文。本次禁用 AI。"));
+    advancedRow->addWidget(m_localOnly);
+    auto *importButton = new QPushButton(QStringLiteral("导入资料"), hero);
+    connect(importButton, &QPushButton::clicked, this, &HomePage::requestImport);
+    advancedRow->addWidget(importButton);
     advancedRow->addWidget(advancedHint);
     advancedRow->addWidget(advancedButton);
     advancedRow->addStretch(1);
@@ -287,9 +303,51 @@ void HomePage::buildUi()
     resultLay->addWidget(m_resultTitle);
     resultLay->addWidget(m_resultSummary);
     resultLay->addWidget(m_resultTree);
+    m_preview = new QLabel(m_resultCard);
+    m_preview->setObjectName(QStringLiteral("homeEvidencePreview"));
+    m_preview->setTextFormat(Qt::PlainText);
+    m_preview->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_preview->setWordWrap(true);
+    resultLay->addWidget(m_preview);
+    connect(m_resultTree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
+        if (!item || !m_services.knowledge)
+        {
+            m_preview->clear();
+            return;
+        }
+        QString text = item->data(0, Qt::UserRole + 1).toString();
+        QList<domain::KnowledgeEvidence> sources;
+        const auto err = m_services.knowledge->evidence(item->data(0, Qt::UserRole).toLongLong(), &sources);
+        if (!err.isOk())
+            text += QStringLiteral("\n读取依据失败：") + err.userMessage();
+        for (const auto &source : sources)
+        {
+            if (source.resourceId > 0)
+                text += QStringLiteral("\n%1 · 段落 #%2  %3")
+                            .arg(source.resourceTitle).arg(source.segmentId).arg(source.resourceUrl);
+        }
+        m_preview->setText(text);
+    });
+    auto *budget = new QHBoxLayout();
+    m_days = new QSpinBox(m_resultCard);
+    m_days->setObjectName(QStringLiteral("homeStudyDays"));
+    m_days->setRange(1, 30);
+    m_days->setValue(30);
+    m_days->setSuffix(QStringLiteral(" 天"));
+    m_minutes = new QSpinBox(m_resultCard);
+    m_minutes->setObjectName(QStringLiteral("homeDailyMinutes"));
+    m_minutes->setRange(5, 480);
+    m_minutes->setValue(45);
+    m_minutes->setSuffix(QStringLiteral(" 分钟"));
+    budget->addWidget(new QLabel(QStringLiteral("学习周期"), m_resultCard));
+    budget->addWidget(m_days);
+    budget->addWidget(new QLabel(QStringLiteral("每天"), m_resultCard));
+    budget->addWidget(m_minutes);
+    budget->addStretch();
+    resultLay->addLayout(budget);
     auto *resultBtnRow = new QHBoxLayout();
     // 下一步主入口：直接把刚生成的知识体系排成学习计划，避免用户自己翻页找按钮。
-    m_goPlanButton = new QPushButton(QStringLiteral("生成学习计划 →"), m_resultCard);
+    m_goPlanButton = new QPushButton(QStringLiteral("确认所选并生成课程 →"), m_resultCard);
     m_goPlanButton->setObjectName(QStringLiteral("homeGoPlanButton"));
     m_goPlanButton->setCursor(Qt::PointingHandCursor);
     resultBtnRow->addWidget(m_goPlanButton);
@@ -298,7 +356,8 @@ void HomePage::buildUi()
     m_openKnowledgeButton->setCursor(Qt::PointingHandCursor);
     resultBtnRow->addWidget(m_openKnowledgeButton);
     auto *resultHint = new QLabel(
-        QStringLiteral("知识点已自动收录；可继续编辑，或直接排成每天的学习计划。"), m_resultCard);
+        QStringLiteral("点击条目查看依据。已确认项会保留，只有标题的条目请先补充正文。"), m_resultCard);
+    resultHint->setWordWrap(true);
     resultHint->setObjectName(QStringLiteral("hint"));
     resultBtnRow->addWidget(resultHint, 1);
     resultLay->addLayout(resultBtnRow);
@@ -335,10 +394,7 @@ void HomePage::buildUi()
         if (m_subjectId > 0)
             emit requestOpenKnowledge(m_subjectId);
     });
-    connect(m_goPlanButton, &QPushButton::clicked, this, [this]() {
-        if (m_subjectId > 0)
-            emit requestGeneratePlan(m_subjectId);
-    });
+    connect(m_goPlanButton, &QPushButton::clicked, this, &HomePage::confirmAndGenerate);
     connect(advancedButton, &QPushButton::clicked, this, &HomePage::requestOpenDiscovery);
 
     rebuildSubjects();
@@ -354,6 +410,8 @@ void HomePage::refresh()
 void HomePage::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    if (!m_busy && !m_resultCard->isHidden())
+        refreshResultTree();
     // 从学习会话返回首页时刷新「继续学习」：不刷新会停留上次的课时。
     refresh();
 }
@@ -736,6 +794,7 @@ void HomePage::onChipClicked()
 void HomePage::setBusy(bool busy)
 {
     m_busy = busy;
+    m_localOnly->setEnabled(!busy);
     if (m_generateButton)
         m_generateButton->setEnabled(!busy && m_services.database && m_services.subjects);
     if (m_topicInput)
@@ -766,8 +825,17 @@ void HomePage::finishGeneration(bool ok, const QString &message)
                        : QStringLiteral("课程内容生成失败，请查看原因或重试。"))
                  : message,
              ok ? 100 : 0);
-    if (m_progressCard)
-        m_progressCard->hide();
+    setBusy(false);
+    m_courseReady = ok;
+    m_resultTree->setEnabled(true);
+    if (!m_resultCard->isHidden())
+        refreshResultTree();
+    m_days->setEnabled(!ok);
+    m_minutes->setEnabled(!ok);
+    m_goPlanButton->setEnabled(true);
+    m_goPlanButton->setText(ok ? QStringLiteral("查看学习计划 →") : QStringLiteral("重试生成课程"));
+    m_resultSummary->setText(message);
+    m_progressCard->setVisible(!ok);
     refresh();
 }
 
@@ -806,13 +874,20 @@ bool HomePage::generateKnowledgeSystem(const QString &topicText)
 
     setBusy(true);
     m_resultCard->hide();
+    m_courseReady = false;
+    m_localRun = m_localOnly->isChecked();
+    m_goPlanButton->setText(QStringLiteral("确认所选并生成课程 →"));
+    m_days->setEnabled(true);
+    m_minutes->setEnabled(true);
     m_taskId = 0;
     m_subjectId = 0;
     setStage(QStringLiteral("理解主题"), QStringLiteral("正在识别「%1」的领域与知识点结构…").arg(topic), 8);
 
     // 1. 主题理解 + QueryPlanner 查询计划（规则/领域包 + 可选 AI 丰富；无用户操作）
     std::shared_ptr<domain::ISemanticEnhancer> enhancer = m_services.enhancer;
-    if (!enhancer)
+    if (m_localRun)
+        enhancer = std::make_shared<infra::NullSemanticEnhancer>();
+    else if (!enhancer)
         enhancer = infra::LlmConfigStore::makeEnhancer();
     const bool llmActive = enhancer && enhancer->available();
     if (llmActive)
@@ -896,7 +971,13 @@ bool HomePage::generateKnowledgeSystem(const QString &topicText)
     {
         infra::KnowledgeRepository knowledgeRepo(*m_services.database);
         int removed = 0;
-        (void)knowledgeRepo.removeEmptyDiscoveryNodes(m_subjectId, &removed);
+        const auto cleanup = knowledgeRepo.removeEmptyDiscoveryNodes(m_subjectId, &removed);
+        if (!cleanup.isOk())
+        {
+            setStage(QStringLiteral("清理失败"), cleanup.userMessage(), 0);
+            setBusy(false);
+            return false;
+        }
     }
     QJsonObject config;
     config.insert(QStringLiteral("language"), QStringLiteral("zh"));
@@ -944,7 +1025,9 @@ bool HomePage::generateKnowledgeSystem(const QString &topicText)
 
     // 5. 后台执行（回调来自真实来源装配或测试注入）
     application::DiscoverySourceCallbacks callbacks = m_services.discoveryCallbacks;
-    if (!callbacks.search && !callbacks.fetch && m_services.acquisition)
+    if (m_localRun)
+        callbacks = application::DiscoverySourceCallbacks();
+    else if (!callbacks.search && !callbacks.fetch && m_services.acquisition)
         callbacks = application::makeDiscoverySourceCallbacks(m_services.acquisition->providerRegistry());
     if (llmActive)
         callbacks.enhancer = enhancer;
@@ -963,7 +1046,8 @@ bool HomePage::generateKnowledgeSystem(const QString &topicText)
     connect(m_job, &application::KnowledgeDiscoveryJob::finished, this,
             &HomePage::onDiscoveryFinished);
     setStage(QStringLiteral("检索资料"),
-             llmActive ? QStringLiteral("正在检索公开资料并用 AI 校对知识点…")
+             m_localRun ? QStringLiteral("正在整理同一主题下已解析的本地资料…")
+             : llmActive ? QStringLiteral("正在检索公开资料并用 AI 校对知识点…")
                        : QStringLiteral("正在检索并阅读公开资料…"),
              20);
     m_job->start(m_taskId);
@@ -994,79 +1078,87 @@ void HomePage::onDiscoveryFinished(int errorCode, const QString &errorMessage,
 
     setStage(QStringLiteral("整理知识点"), QStringLiteral("正在把发现结果整理成知识体系…"), 96);
 
-    // 构建树并自动采纳候选：用户无需逐条确认。
     application::KnowledgeTreeBuilder builder(*m_services.database);
     application::TreeBuildStats stats;
-    const domain::AppError buildErr = builder.build(m_subjectId, m_taskId,
-                                                    application::TreeBuildOptions(), &stats);
-    if (!buildErr.isOk())
-        setStage(QStringLiteral("整理提示"), buildErr.userMessage(), 96);
-    int confirmed = 0;
-    if (m_services.knowledge)
+    auto err = builder.build(m_subjectId, m_taskId, application::TreeBuildOptions(), &stats);
+    if (!err.isOk() || !m_services.knowledge)
     {
-        QList<domain::KnowledgeNode> nodes;
-        if (m_services.knowledge->list(m_subjectId, &nodes).isOk())
-        {
-            for (const domain::KnowledgeNode &node : nodes)
-            {
-                if (node.reviewStatus == domain::KnowledgeReviewStatus::Candidate)
-                {
-                    if (m_services.knowledge->confirm(node.id).isOk())
-                        ++confirmed;
-                }
-            }
-        }
+        setStage(QStringLiteral("整理失败"), err.isOk() ? QStringLiteral("知识服务不可用") : err.userMessage(), 0);
+        return;
     }
-
     infra::DiscoveryRepository repo(*m_services.database);
     QList<domain::DiscoveryResultRecord> results;
-    repo.listResults(m_taskId, &results);
+    err = repo.listResults(m_taskId, &results);
+    if (!err.isOk())
+    {
+        setStage(QStringLiteral("来源读取失败"), err.userMessage(), 0);
+        return;
+    }
     QSet<QString> providers;
-    for (const domain::DiscoveryResultRecord &r : results)
-        if (!r.provider.isEmpty())
+    for (const auto &r : results)
+        if (r.resourceId > 0 && !r.provider.isEmpty())
             providers.insert(r.provider);
 
-    QList<domain::KnowledgeNode> nodes;
-    if (m_services.knowledge)
-        m_services.knowledge->list(m_subjectId, &nodes);
-    showResult(m_topicInput ? m_topicInput->text().trimmed() : QStringLiteral("该主题"),
-               nodes.size(), providers.size(), confirmed, stopReason);
+    m_progressCard->hide();
     refreshResultTree();
-
-    // E12-R-B：知识体系一旦生成，立即通知 MainWindow 启动课程内容生产唯一编排链
-    // （课程组织 → 内容生成 → 质量验证 → 每日计划）。这是普通用户获得可学内容的唯一入口。
-    // 仅在有可用知识点时触发；生成失败/取消由 onDiscoveryFinished 前述分支处理。
-    if (m_subjectId > 0 && nodes.size() > 0)
-    {
-        setStage(QStringLiteral("生成课程"),
-                 QStringLiteral("知识体系已生成，正在组织课程并生成教学内容…"), 97);
-        emit courseGenerationReady(m_subjectId);
-    }
-    else
-    {
-        setStage(QStringLiteral("完成"), QStringLiteral("知识体系已生成，结果见下方卡片。"), 100);
-    }
-    // 触发编排链时保留进度卡（显示"正在生成课程"），由 MainWindow 完成回调统一收起。
-    if (!(m_subjectId > 0 && nodes.size() > 0) && m_progressCard)
-        m_progressCard->hide();
+    if (m_resultTree->topLevelItemCount() == 0)
+        return;
+    showResult(m_topicInput->text().trimmed(), providers.size(), stopReason);
 }
 
-void HomePage::showResult(const QString &topic, int nodeCount, int uniqueSources, int confirmed,
-                          const QString &stopReason)
+int HomePage::studyDays() const { return m_days->value(); }
+int HomePage::dailyMinutes() const { return m_minutes->value(); }
+
+void HomePage::confirmAndGenerate()
 {
-    if (m_resultTitle)
-        m_resultTitle->setText(QStringLiteral("已生成「%1」知识体系").arg(topic));
-    if (m_resultSummary)
+    if (m_busy || !m_services.knowledge || m_subjectId <= 0)
+        return;
+    if (m_courseReady)
     {
-        m_resultSummary->setText(
-            QStringLiteral("共 %1 个知识点 · 来自 %2 类公开来源 · 自动收录 %3 条 · %4。可直接学习或继续调整。")
-                .arg(nodeCount)
-                .arg(qMax(uniqueSources, 0))
-                .arg(qMax(confirmed, 0))
-                .arg(stopReason.isEmpty() ? QStringLiteral("已完成")
-                                          : domain::discoveryStopReasonLabel(
-                                                domain::discoveryStopReasonFromString(stopReason))));
+        emit requestGeneratePlan(m_subjectId);
+        return;
     }
+    QList<qint64> selected;
+    bool confirmed = false;
+    for (QTreeWidgetItemIterator it(m_resultTree); *it; ++it)
+    {
+        if ((*it)->data(0, Qt::UserRole + 2).toBool())
+            confirmed = true;
+        else if ((*it)->checkState(0) == Qt::Checked)
+            selected.append((*it)->data(0, Qt::UserRole).toLongLong());
+    }
+    if (selected.isEmpty() && !confirmed)
+    {
+        m_resultSummary->setText(QStringLiteral("请勾选有正文的候选。若只有目录，请先导入资料或编辑知识点补充正文。"));
+        return;
+    }
+    const auto err = m_services.knowledge->confirmSelection(m_subjectId, selected);
+    if (!err.isOk())
+    {
+        m_resultSummary->setText(err.userMessage());
+        return;
+    }
+    refreshResultTree();
+    setBusy(true);
+    m_cancelButton->hide();
+    m_resultTree->setEnabled(false);
+    m_days->setEnabled(false);
+    m_minutes->setEnabled(false);
+    m_goPlanButton->setEnabled(false);
+    setStage(QStringLiteral("生成课程"), QStringLiteral("正在整理已确认的知识点…"), 5);
+    emit courseGenerationReady(m_subjectId);
+}
+
+void HomePage::showResult(const QString &topic, int uniqueSources, const QString &stopReason)
+{
+    m_resultTitle->setText(QStringLiteral("核对「%1」的知识体系").arg(topic));
+    m_resultSummary->setText(m_localRun
+        ? QStringLiteral("仅使用本地资料。核对原文后勾选需要学习的内容。")
+        : QStringLiteral("本轮采集到 %1 类公开来源 · %2。勾选有正文的条目后确认，未选项保留为候选。")
+            .arg(uniqueSources)
+            .arg(stopReason.isEmpty() ? QStringLiteral("检索完成")
+                                      : domain::discoveryStopReasonLabel(
+                                            domain::discoveryStopReasonFromString(stopReason))));
     if (m_resultCard)
         m_resultCard->show();
     // 结果卡的两个按钮在还没有主题 id 时点了不会有任何反应：直接置灰。
@@ -1098,8 +1190,38 @@ void HomePage::refreshResultTree()
         return;
     m_resultTree->clear();
     QList<domain::KnowledgeNode> nodes;
-    if (!m_services.knowledge->list(m_subjectId, &nodes).isOk())
+    const auto err = m_services.knowledge->list(m_subjectId, &nodes);
+    if (!err.isOk())
+    {
+        setStage(QStringLiteral("读取失败"), err.userMessage(), 0);
         return;
+    }
+    nodes.removeIf([](const auto &n) { return n.reviewStatus == domain::KnowledgeReviewStatus::Archived; });
+    if (nodes.isEmpty())
+    {
+        setStage(QStringLiteral("未找到可用资料"), QStringLiteral("请换一个关键词或导入本地资料。"), 0);
+        return;
+    }
+    QTreeWidgetItem *firstReadable = nullptr;
+    auto populate = [&](QTreeWidgetItem *item, const domain::KnowledgeNode &n) {
+        const bool confirmed = n.reviewStatus == domain::KnowledgeReviewStatus::Confirmed;
+        const bool readable = !n.content.trimmed().isEmpty()
+            || (!n.description.trimmed().isEmpty()
+                && !n.description.startsWith(QStringLiteral("知识发现候选"))
+                && !n.description.startsWith(QStringLiteral("来自知识发现任务")));
+        item->setData(0, Qt::UserRole, n.id);
+        item->setData(0, Qt::UserRole + 1, readable
+            ? (n.content.isEmpty() ? n.description : n.content).left(400)
+            : QStringLiteral("只有目录，暂缺可核对的正文。"));
+        item->setData(0, Qt::UserRole + 2, confirmed && readable);
+        item->setText(0, n.name);
+        item->setText(1, !readable ? QStringLiteral("缺正文")
+                         : confirmed ? QStringLiteral("已确认") : QStringLiteral("待确认"));
+        if (!confirmed && readable && !m_courseReady)
+            item->setCheckState(0, Qt::Unchecked);
+        if (readable && !firstReadable)
+            firstReadable = item;
+    };
     QSet<qint64> added;
     std::sort(nodes.begin(), nodes.end(), [](const domain::KnowledgeNode &a,
                                              const domain::KnowledgeNode &b) {
@@ -1115,10 +1237,7 @@ void HomePage::refreshResultTree()
                 continue;
             added.insert(n.id);
             auto *item = new QTreeWidgetItem(parentItem ? parentItem : m_resultTree->invisibleRootItem());
-            item->setText(0, n.name);
-            item->setText(1, n.reviewStatus == domain::KnowledgeReviewStatus::Confirmed
-                                 ? QStringLiteral("已收录")
-                                 : QStringLiteral("候选"));
+            populate(item, n);
             self(self, n.id, item, depth + 1);
         }
     };
@@ -1129,12 +1248,14 @@ void HomePage::refreshResultTree()
         if (added.contains(n.id))
             continue;
         auto *item = new QTreeWidgetItem(m_resultTree);
-        item->setText(0, n.name);
-        item->setText(1, n.reviewStatus == domain::KnowledgeReviewStatus::Confirmed
-                             ? QStringLiteral("已收录")
-                             : QStringLiteral("候选"));
+        populate(item, n);
     }
     m_resultTree->expandToDepth(1);
+    m_resultTree->setCurrentItem(firstReadable ? firstReadable : m_resultTree->topLevelItem(0));
+    if (firstReadable)
+        m_resultTree->scrollToItem(firstReadable);
+    if (!firstReadable)
+        m_preview->setText(QStringLiteral("本次只有目录，没有足够的正文。请导入本地资料或编辑知识点，再生成课程。"));
 }
 
 } // namespace presentation

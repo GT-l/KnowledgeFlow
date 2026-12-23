@@ -1,5 +1,7 @@
 #include "Application/KnowledgeDiscoveryEngine.h"
 
+#include <algorithm>
+#include <functional>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QJsonArray>
@@ -10,6 +12,7 @@
 
 #include "Application/KnowledgeCandidateExtractor.h"
 #include "Infrastructure/HtmlContentParser.h"
+#include "Infrastructure/ResourceRepository.h"
 #include "Application/SearchFusion.h"
 #include "Application/SubjectGuard.h"
 #include "Infrastructure/DiscoveryRepository.h"
@@ -133,6 +136,133 @@ KnowledgeCandidate makeNodeCandidate(const DiscoveryNodeRecord &node, const Disc
         kc.evidence.append(ev);
     }
     return kc;
+}
+
+// 复用资料库和段落主键。重复采集不能删除已被引用的旧段落。
+AppError storePage(infra::Database &db, qint64 subjectId, const QString &url,
+                   const QString &title, const QString &html,
+                   const domain::CleanDocument &clean, qint64 *id)
+{
+    infra::ResourceRepository resources(db);
+    domain::ResourceRecord record;
+    record.subjectId = subjectId;
+    record.url = url;
+    record.sourceName = QUrl(url).host();
+    record.title = clean.title.isEmpty() ? title : clean.title;
+    record.fetchedAt = infra::Database::nowIsoUtc();
+    record.content = html;
+    record.contentHash = clean.contentHash;
+    AppError err = resources.save(record, id);
+    if (err.code() == ErrorCode::AlreadyExists)
+    {
+        domain::ResourceRecord existing;
+        err = resources.findByUrl(subjectId, url, &existing);
+        if (!err.isOk())
+            return err;
+        // 同 URL 新版本或其他 URL 的相同内容不能冒充本次来源。
+        if (existing.id <= 0 || existing.contentHash != clean.contentHash)
+            return AppError::ok();
+        *id = existing.id;
+        if (existing.status == QStringLiteral("cleaned"))
+            return AppError::ok();
+    }
+    if (!err.isOk())
+        return err;
+    return resources.applyCleaned(*id, record.title, clean.language, clean.contentHash, clean.segments);
+}
+
+// 在完成扩展后统一匹配，先抓到的页面也能为后发现的子节点提供正文。
+// 只摘录能在资料库按段落核对的文本。未命中时保留目录候选，不补写模板。
+AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
+                        const std::shared_ptr<DiscoveryControl> &control)
+{
+    QList<DiscoveryNodeRecord> nodes;
+    infra::DiscoveryRepository discovery(db);
+    AppError err = discovery.listNodes(task.id, -1, 1000, &nodes);
+    if (!err.isOk())
+        return err;
+    QHash<qint64, QList<domain::StoredSegment>> documents;
+    err = infra::ResourceRepository(db).listCleanedSegmentsBySubject(task.subjectId, &documents);
+    if (!err.isOk() || documents.isEmpty())
+        return err;
+    auto ids = documents.keys();
+    std::sort(ids.begin(), ids.end(), std::greater<qint64>());
+    infra::KnowledgeRepository knowledge(db);
+    for (const auto &node : nodes)
+    {
+        if (!control->waitWhilePaused() || control->isCancelled())
+            return AppError::ok();
+        const QString term = node.keyword.trimmed();
+        if (term.size() < 2)
+            continue;
+        if (node.knowledgeId > 0)
+        {
+            domain::KnowledgeNode existing;
+            err = knowledge.findNode(node.knowledgeId, &existing);
+            if (!err.isOk())
+                return err;
+            if (existing.reviewStatus != domain::KnowledgeReviewStatus::Candidate
+                || !existing.content.trimmed().isEmpty())
+                continue;
+        }
+        KnowledgeCandidate candidate = makeNodeCandidate(node, task, node.parentKnowledgeId,
+                                                          QString(), node.priority);
+        QStringList excerpts;
+        for (qint64 id : ids)
+        {
+            const auto doc = documents.constFind(id);
+            int nextExample = -1;
+            for (const auto &segment : doc.value())
+            {
+                if (!segment.heading.isEmpty() || segment.text.size() < 12)
+                    continue;
+                const int hit = segment.text.indexOf(term, 0, Qt::CaseInsensitive);
+                const bool adjacentExample = segment.index == nextExample
+                    && (segment.text.startsWith(QStringLiteral("#include"))
+                        || segment.text.startsWith(QStringLiteral("def "))
+                        || segment.text.startsWith(QStringLiteral("print("))
+                        || segment.text.endsWith(QLatin1Char(';'))
+                        || segment.text.contains(QStringLiteral("int main(")));
+                if (!adjacentExample && hit < 0 && segment.sectionPath.section(QStringLiteral(" > "), -1)
+                                   .compare(term, Qt::CaseInsensitive) != 0)
+                    continue;
+                domain::CandidateEvidence ev;
+                ev.resourceId = id;
+                ev.segmentId = segment.id;
+                ev.evidenceStart = qMax(0, hit - 120);
+                ev.evidenceText = segment.text.mid(ev.evidenceStart, 600);
+                if (excerpts.contains(ev.evidenceText))
+                    continue;
+                ev.evidenceEnd = ev.evidenceStart + ev.evidenceText.size();
+                ev.weight = hit >= 0 ? 1.0 : 0.8;
+                nextExample = adjacentExample ? -1 : segment.index + 1;
+                excerpts.append(ev.evidenceText);
+                candidate.evidence.append(ev);
+                if (excerpts.size() == 3)
+                    break;
+            }
+            if (excerpts.size() == 3)
+                break;
+        }
+        if (excerpts.isEmpty())
+            continue;
+        candidate.summary = excerpts.first().left(140);
+        candidate.content = excerpts.join(QStringLiteral("\n\n"));
+        candidate.contentOrigin = QStringLiteral("source_quote");
+        candidate.algorithmVersion = QStringLiteral("passages-v1");
+        qint64 kid = 0;
+        infra::KnowledgeRepository::UpsertOutcome outcome;
+        err = knowledge.upsertCandidate(task.subjectId, candidate, &outcome, &kid);
+        if (!err.isOk())
+            return err;
+        if (kid != node.knowledgeId)
+        {
+            err = discovery.setNodeKnowledgeId(node.id, kid);
+            if (!err.isOk())
+                return err;
+        }
+    }
+    return AppError::ok();
 }
 
 KnowledgeCandidate makeLlmCandidate(const DiscoveryNodeRecord &node, qint64 parentKnowledgeId,
@@ -443,7 +573,7 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
             refreshCounters();
             continue;
         }
-        if (totalNodes >= config.maxNodes)
+        if (totalNodes >= config.maxNodes && node.depth != 0)
         {
             stop = DiscoveryStopReason::MaxNodes;
             break;
@@ -520,7 +650,7 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
                 queryId = pq.id;
                 effectiveQuery = pq.queryText;
                 effectiveLanguage = pq.language;
-                if (!pq.provider.isEmpty())
+                if (!pq.provider.isEmpty() && pq.provider != QStringLiteral("multi"))
                     effectiveProviders = QStringList{pq.provider};
                 // 其余计划查询保留在库中，作为可审计的计划快照；本轮按查询预算逐条消费。
                 for (int i = 1; i < planned.size(); ++i)
@@ -623,12 +753,9 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
                                 break;
                             }
                         }
-                        if (recordId > 0)
-                        {
-                            if (seenRecordIds.contains(recordId))
-                                continue;
-                            seenRecordIds.insert(recordId);
-                        }
+                        if (recordId <= 0 || seenRecordIds.contains(recordId))
+                            continue;
+                        seenRecordIds.insert(recordId);
                         pagesToFetch.append(PageRef{group.url, recordId});
                     }
                     // 续跑：本节点此前已落库但尚未采集的 new 结果（中断/取消前已入队）继续处理。
@@ -682,24 +809,23 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
                         }
                         ++pagesFetched;
                         const QString hash = SearchFusion::contentHash(content);
-                        if (recordId > 0)
+                        const QString pageUrl = effectiveUrl.trimmed().isEmpty() ? page.url : effectiveUrl;
+                        domain::CleanDocument clean;
+                        const bool readable = infra::HtmlContentParser().parse(content, &clean).isOk();
+                        const QString plainText = clean.fullText;
+                        qint64 resourceId = 0;
+                        err = AppError::ok();
+                        if (readable)
+                            err = storePage(m_db, task.subjectId, pageUrl, title, content, clean, &resourceId);
+                        if (err.isOk() && recordId > 0)
+                            err = repo.markResultCollection(recordId, DiscoveryResultStatus::Fetched,
+                                                            resourceId, hash, QString());
+                        if (!err.isOk())
                         {
-                            (void)repo.markResultCollection(recordId, DiscoveryResultStatus::Fetched,
-                                                            0, hash, QString());
-                        }
-
-                        const QString pageUrl = effectiveUrl.trimmed().isEmpty() ? page.url
-                                                                                  : effectiveUrl;
-                        // 先用 HTML 解析器清洗成正文（去脚本/样式/导航/页脚），供 LLM 校对。
-                        QString plainText;
-                        {
-                            infra::HtmlContentParser parser;
-                            domain::CleanDocument clean;
-                            if (parser.parse(content, &clean).isOk()
-                                && !clean.fullText.trimmed().isEmpty())
-                                plainText = clean.fullText;
-                            else
-                                plainText = content;
+                            fatalError = err;
+                            errorText = err.message();
+                            stop = DiscoveryStopReason::Failed;
+                            break;
                         }
                         QList<domain::ResourceKnowledgePoint> llmPoints;
                         bool usedLlm = false;
@@ -957,10 +1083,23 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
         errorText = fatalError.isOk() ? QStringLiteral("discovery run failed")
                                       : fatalError.message();
 
+    if (onlyNodeId == 0 && stop != DiscoveryStopReason::Failed
+        && stop != DiscoveryStopReason::Cancelled)
+    {
+        fatalError = attachPassages(m_db, task, ctl);
+        if (ctl->isCancelled())
+            stop = DiscoveryStopReason::Cancelled;
+        if (!fatalError.isOk())
+        {
+            stop = DiscoveryStopReason::Failed;
+            errorText = fatalError.message();
+        }
+    }
+
     // LLM 模式：用本次校对出的知识点摘要为根主题生成总览（简介/内容/示例），
     // 让「今日任务」里的第一个任务（主题总览）也有可学习内容，而不是占位句。
     if (enhancer && onlyNodeId == 0 && stop != DiscoveryStopReason::Failed
-        && !learnedDigestLines.isEmpty())
+        && stop != DiscoveryStopReason::Cancelled && !learnedDigestLines.isEmpty())
     {
         QList<DiscoveryNodeRecord> allNodes;
         DiscoveryNodeRecord rootNode;

@@ -39,6 +39,7 @@ public:
                           const QString &content, int difficulty, int estimatedMinutes,
                           int importance);
     domain::AppError confirm(qint64 id);
+    domain::AppError confirmSelection(qint64 subjectId, const QList<qint64> &ids);
     domain::AppError archive(qint64 id);
     domain::AppError merge(qint64 sourceId, qint64 targetId);
     /// FIX-03 F-13：在调用方事务连接上执行「校验 + 合并」，不自带事务。

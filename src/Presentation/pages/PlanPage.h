@@ -55,7 +55,7 @@ public:
 
     /// 一步式发现完成后直达：选中指定主题并立即生成计划（无需用户再找主题/点按钮）。
     /// 返回是否成功启动生成。
-    bool generateForSubject(qint64 subjectId);
+    bool generateForSubject(qint64 subjectId, bool createPlan = true);
 
 signals:
     /// 生成计划后直达「今日任务」页开始学习：携带主题与计划 id，

@@ -4,6 +4,8 @@
 
 **v0.1.1** · C++17 / Qt 6 Widgets / CMake / SQLite · macOS（arm64 / x64）+ Windows x64
 
+**未发布更新** · 首页可从同名主题的本地资料整理知识，预览原文，勾选确认后按天数和每日时间生成课程。详见[需求复核与复验步骤](docs/SOURCE_LEARNING_REVIEW.md)。
+
 ## 主要能力
 
 - **本地资料导入**：TXT / Markdown / HTML / PDF / DOCX / EPUB；章节与页码定位、来源追溯、失败原因落库。

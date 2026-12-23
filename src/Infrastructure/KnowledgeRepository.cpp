@@ -415,6 +415,7 @@ AppError KnowledgeRepository::removeEmptyDiscoveryNodes(qint64 subjectId, int *r
     QSqlQuery q(db);
     if (!q.prepare(QStringLiteral(
             "DELETE FROM knowledge_points WHERE subject_id=:s AND content='' "
+            "AND review_status='candidate' AND source_type='auto' "
             "AND (description LIKE '知识发现候选%' OR description LIKE '来自知识发现任务%') "
             "AND (algorithm LIKE 'e11-%' OR algorithm LIKE 'e10-%')")))
     {

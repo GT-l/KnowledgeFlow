@@ -152,6 +152,7 @@ struct DependencyOptions
     int maxIsolatedIds = 50;
     QString algorithm = QStringLiteral("b04-dependency-dag");
     QString algorithmVersion = QStringLiteral("b04-dependency-v1");
+    bool confirmedOnly = false; ///< 课程仅使用已确认知识；探索视图仍可预览候选。
 };
 
 /**

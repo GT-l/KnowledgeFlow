@@ -6,7 +6,9 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalSpy>
-#include <QSqlQuery>
+#include <QTreeWidget>
+#include <QSpinBox>
+#include <QLabel>
 #include <QTemporaryDir>
 
 #include <memory>
@@ -59,11 +61,13 @@ DiscoverySourceCallbacks makeRichOfflineCallbacks()
         "<pre><code>std::unique_ptr&lt;int&gt; p = std::make_unique&lt;int&gt;(42);</code></pre>"
         "</body></html>");
     DiscoverySourceCallbacks cb;
-    cb.search = [](const QString &, const QString &, int, const QStringList &, CancellationToken,
+    cb.search = [](const QString &, const QString &, int, const QStringList &providers, CancellationToken,
                    QList<SearchResultItem> *out) -> AppError {
         if (!out)
             return AppError(ErrorCode::InvalidArgument, QStringLiteral("null out"));
         out->clear();
+        if (!providers.isEmpty() && !providers.contains(QStringLiteral("fixture")))
+            return AppError::ok();
         SearchResultItem item;
         item.providerId = QStringLiteral("fixture");
         item.sourceName = QStringLiteral("Fixture Docs");
@@ -96,7 +100,7 @@ class TestE12RbUiE2e : public QObject
 
 private slots:
     void initTestCase() { qRegisterMetaType<qint64>("qint64"); }
-    /// 场景 A（真实 UI）：用户输入主题 → 发现 → 自动编排课程内容 → 进入学习页看到真实章节。
+    /// 场景 A（真实 UI）：用户输入主题 → 发现 → 人工确认 → 编排课程内容 → 进入学习页看到真实章节。
     void createCourseFromUiAndStudy();
     /// 生成失败时 UI 显示真实原因，不显示空白页。
     void failureShowsHonestState();
@@ -144,39 +148,45 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
     auto *home = win.findChild<HomePage *>();
     QVERIFY(home != nullptr);
 
-    // 测试数据准备（非生产逻辑）：造一个带真实资料的已确认知识树，使无 AI 降级也能通过质量门槛。
-    // 生产触发链本身仍走真实 UI：HomePage::courseGenerationReady → MainWindow → 编排 Job → 学习页。
-    qint64 subjectId = 0;
-    QVERIFY(subjects.create(QStringLiteral("C++"), QString(), QString(), &subjectId).isOk());
-    QVERIFY(subjectId > 0);
-    const QString rich = QStringLiteral(
-        "%1 是 C++ 核心概念，用于自动管理资源并避免内存泄漏。核心原理："
-        "%1 通过 RAII 把资源生命周期绑定到对象上，析构时自动释放，避免泄漏。"
-        "```cpp\n#include <memory>\nint main(){ std::unique_ptr<int> p(new int(42)); return *p; }\n```"
-        "注意事项：不要重复释放；传入函数时留意所有权转移；多线程共享时保证访问安全。");
-    for (const QString &name : { QStringLiteral("RAII 资源管理"), QStringLiteral("智能指针"),
-                                 QStringLiteral("移动语义") })
-    {
-        KnowledgeCandidate c;
-        c.name = name;
-        c.summary = name + QStringLiteral(" 简介");
-        c.score = 0.5;
-        c.confidence = 0.5;
-        c.algorithm = QStringLiteral("fixture");
-        c.algorithmVersion = QStringLiteral("v1");
-        qint64 kid = 0;
-        QVERIFY(KnowledgeRepository(db).upsertCandidate(subjectId, c, nullptr, &kid).isOk());
-        QSqlQuery q(db.acquireForCurrentThread());
-        QVERIFY(q.prepare(QStringLiteral("UPDATE knowledge_points SET description=?,content=? WHERE id=?")));
-        q.addBindValue(name + QStringLiteral(" 简介"));
-        q.addBindValue(rich.arg(name));
-        q.addBindValue(kid);
-        QVERIFY(q.exec());
-        QVERIFY(knowledge.confirm(kid).isOk());
-    }
-
-    // 通过真实 UI 信号触发生产编排链（与一步式发现完成后的触发完全一致）。
-    QMetaObject::invokeMethod(home, "courseGenerationReady", Q_ARG(qint64, subjectId));
+    // 只替换网络，不造知识点或模拟完成信号。
+    auto *topic = home->findChild<QLineEdit *>(QStringLiteral("topicInput"));
+    auto *discover = home->findChild<QPushButton *>(QStringLiteral("homeGenerateButton"));
+    auto *tree = home->findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));
+    auto *confirm = home->findChild<QPushButton *>(QStringLiteral("homeGoPlanButton"));
+    auto *days = home->findChild<QSpinBox *>(QStringLiteral("homeStudyDays"));
+    auto *minutes = home->findChild<QSpinBox *>(QStringLiteral("homeDailyMinutes"));
+    auto *preview = home->findChild<QLabel *>(QStringLiteral("homeEvidencePreview"));
+    QVERIFY(topic && discover && tree && confirm && days && minutes && preview);
+    topic->setText(QStringLiteral("C++"));
+    QSignalSpy requests(home, &HomePage::courseGenerationReady);
+    discover->click();
+    QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 20000);
+    QCOMPARE(requests.count(), 0);
+    const auto roots = tree->findItems(QStringLiteral("C++"), Qt::MatchExactly | Qt::MatchRecursive);
+    QVERIFY(!roots.isEmpty());
+    auto *root = roots.first();
+    tree->setCurrentItem(root);
+    QVERIFY2(preview->text().contains(QStringLiteral("https://docs.test/raii")), qPrintable(preview->text()));
+    QVERIFY(preview->text().contains(QStringLiteral("生命周期")));
+    QVERIFY(preview->text().contains(QStringLiteral("#include <memory>\nint main()")));
+    KnowledgeNode node;
+    QVERIFY(knowledge.find(root->data(0, Qt::UserRole).toLongLong(), &node).isOk());
+    const qint64 subjectId = node.subjectId;
+    QCOMPARE(node.reviewStatus, KnowledgeReviewStatus::Candidate);
+    QList<KnowledgeEvidence> evidence;
+    QVERIFY(knowledge.evidence(node.id, &evidence).isOk());
+    QVERIFY(!evidence.isEmpty());
+    QVERIFY(evidence.first().segmentId > 0);
+    QVERIFY(evidence.first().resourceId > 0);
+    QVERIFY(!knowledge.confirmSelection(subjectId, {node.id, -1}).isOk());
+    QVERIFY(knowledge.find(node.id, &node).isOk());
+    QCOMPARE(node.reviewStatus, KnowledgeReviewStatus::Candidate);
+    root->setCheckState(0, Qt::Checked);
+    days->setValue(18);
+    minutes->setValue(35);
+    confirm->click();
+    QCOMPARE(requests.count(), 1);
+    QVERIFY(!confirm->isEnabled());
 
     // 等编排任务进入 completed（真实后台 Job）。
     QTRY_VERIFY_WITH_TIMEOUT([&]() {
@@ -189,6 +199,13 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
     // 校验真实业务数据：课时 + 章节 + 计划任务都已落库。
     QList<CurriculumRepository::LessonRow> lessons;
     QVERIFY(CurriculumRepository(db).listLessons(subjectId, &lessons).isOk());
+    QCOMPARE(lessons.size(), 1);
+    QCOMPARE(lessons.first().title, QStringLiteral("C++"));
+    QList<StudyPlan> saved;
+    QVERIFY(plans.listBySubject(subjectId, &saved).isOk());
+    QCOMPARE(saved.size(), 1);
+    QCOMPARE(saved.first().dailyMinutes, 35);
+    QCOMPARE(saved.first().startDate.daysTo(saved.first().endDate), 17);
     int readyLessons = 0;
     for (const auto &l : lessons)
     {
@@ -197,11 +214,22 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
         ++readyLessons;
         QList<CurriculumRepository::SectionRow> sections;
         QVERIFY(CurriculumRepository(db).listSections(l.id, &sections).isOk());
+        bool sourced = false;
+        for (const auto &section : sections)
+            if (section.type == SectionType::Source && section.content.contains(QStringLiteral("docs.test/raii")))
+                sourced = true;
+        QVERIFY(sourced);
         QVERIFY(sections.size()
                 >= ContentGenerationService::moduleCount(DomainTemplate::Programming));
     }
     QVERIFY(readyLessons >= 1);
 
+    QTRY_VERIFY_WITH_TIMEOUT(confirm->isEnabled(), 5000);
+    confirm->click();
+    QCOMPARE(win.currentPageIndex(), static_cast<int>(MainWindow::PagePlan));
+    QVERIFY(plans.listBySubject(subjectId, &saved).isOk());
+    QCOMPARE(saved.size(), 1);
+    win.navigateTo(MainWindow::PageHome);
     // 真实 UI：点击「开始今天的学习」→ 直达独立学习会话页并看到真实教学内容。
     auto *startToday = home->findChild<QPushButton *>(QStringLiteral("homeStartTodayButton"));
     if (!startToday)

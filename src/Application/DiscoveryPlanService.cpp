@@ -1,5 +1,7 @@
 #include "Application/DiscoveryPlanService.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -120,10 +122,21 @@ AppError DiscoveryPlanService::persist(qint64 taskId, qint64 subjectId,
     if (!err.isOk())
         return err;
 
+    // 规划关键词也占用节点预算。预留一半给检索后从正文中发现的知识点，
+    // 否则大领域包会在第一条查询前就触发 MaxNodes。
+    domain::DiscoveryTaskRecord task;
+    err = repo.findTask(taskId, &task);
+    if (!err.isOk())
+        return err;
+    const auto config = QJsonDocument::fromJson(task.configJson.toUtf8()).object();
+    const int maxNodes = config.value(QStringLiteral("maxNodes")).toInt(domain::DiscoveryConfig().maxNodes);
+    const int seedLimit = qMax(1, maxNodes / 2);
     QSet<QString> seen;
     seen.insert(KnowledgeCandidateExtractor::normalizeKeyword(root.keyword));
     for (const domain::PlannedQuery &pq : queries)
     {
+        if (seen.size() >= seedLimit)
+            break;
         const QString key = pq.normalizedKeyword.isEmpty()
                                 ? KnowledgeCandidateExtractor::normalizeKeyword(pq.keyword)
                                 : pq.normalizedKeyword;

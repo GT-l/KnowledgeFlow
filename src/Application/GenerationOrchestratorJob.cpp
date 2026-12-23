@@ -1,6 +1,8 @@
 #include "Application/GenerationOrchestratorJob.h"
 
 #include <QDeadlineTimer>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QThread>
 
 #include <QtConcurrent/QtConcurrentRun>
@@ -51,7 +53,9 @@ void GenerationOrchestratorJob::start(qint64 subjectId, const domain::Generation
         Outcome outcome;
         GenerationOrchestrator orchestrator(*db, enhancer);
         // 先入队（防重复）；已入队时仍直接执行现有任务，不新开一条。
-        (void)orchestrator.enqueue(subjectId, options, nullptr);
+        outcome.error = orchestrator.enqueue(subjectId, options, nullptr);
+        if (!outcome.error.isOk())
+            return outcome;
         outcome.error = orchestrator.generate(subjectId, options, &outcome.report);
         return outcome;
     });
@@ -73,11 +77,16 @@ void GenerationOrchestratorJob::resume(qint64 subjectId, const domain::Generatio
         } guard;
         Outcome outcome;
         GenerationOrchestrator orchestrator(*db, enhancer);
-        // 不重新 enqueue：保留 needs_retry 的 retryCount 与历史原因。
-        infra::GenerationTaskRepository tasks(*db);
-        qint64 taskId = 0;
-        (void)tasks.enqueue(subjectId, QStringLiteral("all"), QStringLiteral("{}"), &taskId);
-        outcome.error = orchestrator.generate(subjectId, options, &outcome.report);
+        infra::GenerationTaskRepository::TaskRow task;
+        outcome.error = orchestrator.statusFor(subjectId, &task);
+        if (!outcome.error.isOk())
+            return outcome;
+        const auto payload = QJsonDocument::fromJson(task.payloadJson.toUtf8()).object();
+        auto restored = options;
+        restored.days = payload.value(QStringLiteral("days")).toInt(options.days);
+        restored.dailyMinutes = payload.value(QStringLiteral("dailyMinutes")).toInt(options.dailyMinutes);
+        restored.allowLlm = payload.value(QStringLiteral("allowLlm")).toBool(options.allowLlm);
+        outcome.error = orchestrator.generate(subjectId, restored, &outcome.report);
         return outcome;
     });
     m_watcher.setFuture(m_future);
@@ -85,7 +94,7 @@ void GenerationOrchestratorJob::resume(qint64 subjectId, const domain::Generatio
 
 bool GenerationOrchestratorJob::isRunning() const
 {
-    return m_started && !m_future.isFinished();
+    return m_started;
 }
 
 void GenerationOrchestratorJob::onFinished()
@@ -95,8 +104,20 @@ void GenerationOrchestratorJob::onFinished()
     const Outcome outcome = m_watcher.result();
     m_started = false;
     emit progress(100, outcome.report.stage);
+    QString message = outcome.error.message();
+    if (outcome.error.isOk())
+    {
+        const auto &report = outcome.report;
+        message = QStringLiteral("可学习 %1 / %2 节，已安排 %3 项任务。")
+            .arg(report.lessonsReady).arg(report.lessonTotal).arg(report.taskCount);
+        if (report.lessonsReady < report.lessonTotal)
+            message += QStringLiteral("其余课时尚未就绪，请核对资料和时间预算。");
+        for (const QString &note : report.notes)
+            if (note.startsWith(QStringLiteral("容量不足")) || note.startsWith(QStringLiteral("超出每日预算")))
+                message += note;
+    }
     emit finished(m_subjectId, static_cast<int>(outcome.error.code()),
-                  outcome.error.message(), outcome.report.lessonsReady,
+                  message, outcome.report.lessonsReady,
                   outcome.report.sectionsWritten, outcome.report.planId);
 }
 

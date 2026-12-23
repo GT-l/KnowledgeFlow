@@ -2,7 +2,10 @@
 
 #include "TestUiUtils.h"
 
+#include <atomic>
+#include <QCheckBox>
 #include <QHash>
+#include "Infrastructure/ResourceRepository.h"
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -112,7 +115,7 @@ DiscoverySourceCallbacks makeOfflineCallbacks()
 
 /**
  * 验收标准：用户输入 C++，一次点击后得到知识体系。
- * 过程不允许要求选择来源、勾选关键词或逐条确认候选。
+ * 检索阶段无需手动配置，只有人工勾选后才确认并排课。
  */
 class TestQuickDiscovery : public QObject
 {
@@ -122,6 +125,7 @@ private slots:
     void initTestCase();
     void oneClickBuildsCppKnowledgeSystem();
     void resultCardOffersPlanShortcut();
+    void localOnlyUsesStoredPassagesWithoutSearch();
     void generateForSubjectCreatesVisiblePlan();
     void chipClickUsesTopicAndStartsGeneration();
     void liveZhipuDiscoveryProducesReadableKnowledge();
@@ -199,7 +203,9 @@ void TestQuickDiscovery::oneClickBuildsCppKnowledgeSystem()
         if (n.reviewStatus == KnowledgeReviewStatus::Confirmed)
             ++confirmed;
     }
-    QVERIFY2(confirmed >= 3, "generated knowledge points must be accepted automatically");
+    QCOMPARE(confirmed, 0);
+    for (const auto &node : nodes)
+        QVERIFY(node.reviewedBy.isEmpty());
 
     // UX v0.0.8：结果卡必须给出「生成学习计划」下一步入口，且点击后带出刚生成的主题 id。
     auto *goPlan = page.findChild<QPushButton *>(QStringLiteral("homeGoPlanButton"));
@@ -212,10 +218,56 @@ void TestQuickDiscovery::oneClickBuildsCppKnowledgeSystem()
         scroll->ensureWidgetVisible(goPlan, 0, 12);
         QCoreApplication::processEvents();
     }
-    QSignalSpy spy(&page, &HomePage::requestGeneratePlan);
+    QSignalSpy spy(&page, &HomePage::courseGenerationReady);
     QTest::mouseClick(goPlan, Qt::LeftButton);
-    QCOMPARE(spy.count(), 1);
-    QCOMPARE(spy.at(0).at(0).toLongLong(), subjectId);
+    QCOMPARE(spy.count(), 0);
+    // 无选择时即使点按钮也不能把目录伪装成已确认课程。
+    QVERIFY(m_knowledge->list(subjectId, &nodes).isOk());
+    for (const auto &node : nodes)
+        QCOMPARE(node.reviewStatus, KnowledgeReviewStatus::Candidate);
+}
+
+void TestQuickDiscovery::localOnlyUsesStoredPassagesWithoutSearch()
+{
+    const QString topic = QStringLiteral("潮汐入门");
+    qint64 sid = 0;
+    QVERIFY(m_subjects->create(topic, QString(), QString(), &sid).isOk());
+    ResourceRepository resources(*m_db);
+    ResourceRecord resource;
+    resource.subjectId = sid;
+    resource.url = QStringLiteral("file:///fixture/ocean.txt");
+    resource.title = QStringLiteral("海洋笔记");
+    resource.content = QStringLiteral("潮汐入门：潮汐是海水在月球和太阳引潮力作用下产生的周期性涨落。");
+    resource.fetchedAt = Database::nowIsoUtc();
+    qint64 rid = 0;
+    QVERIFY(resources.save(resource, &rid).isOk());
+    DocumentSegment segment;
+    segment.text = resource.content;
+    QVERIFY(resources.applyCleaned(rid, resource.title, QStringLiteral("zh"),
+                                   ResourceRepository::hashContent(resource.content), {segment}).isOk());
+    std::atomic_int requests{0};
+    QuickDiscoveryServices services;
+    services.subjects = m_subjects.get();
+    services.knowledge = m_knowledge.get();
+    services.database = m_db.get();
+    services.discoveryCallbacks.search = [&requests](const QString &, const QString &, int,
+        const QStringList &, CancellationToken, QList<SearchResultItem> *) {
+        ++requests;
+        return AppError::ok();
+    };
+    HomePage page(services);
+    auto *local = page.findChild<QCheckBox *>(QStringLiteral("homeLocalOnly"));
+    auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));
+    auto *preview = page.findChild<QLabel *>(QStringLiteral("homeEvidencePreview"));
+    QVERIFY(local && tree && preview);
+    local->setChecked(true);
+    QVERIFY(page.generateKnowledgeSystem(topic));
+    QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 10000);
+    QCOMPARE(requests.load(), 0);
+    QCOMPARE(page.currentSubjectId(), sid);
+    QVERIFY(page.usingLocalSourcesOnly());
+    QVERIFY2(preview->text().contains(resource.content), qPrintable(preview->text()));
+    QVERIFY(preview->text().contains(resource.url));
 }
 
 void TestQuickDiscovery::resultCardOffersPlanShortcut()

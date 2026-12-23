@@ -212,7 +212,7 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
     for (const QString &e : m.evidenceTexts)
     {
         const QString t = e.trimmed();
-        if (!t.isEmpty() && !evidence.contains(t))
+        if (!t.isEmpty() && !content.contains(t) && !evidence.contains(t))
             evidence.append(t);
     }
     QString evidenceBlock;
@@ -554,13 +554,17 @@ AppError ContentGenerationService::generateOne(const infra::CurriculumRepository
                 const QString text = ev.evidenceText.trimmed();
                 if (text.isEmpty())
                     continue;
+                if (ev.relationType == QStringLiteral("discovery_tree"))
+                    continue;
                 material.evidenceTexts.append(text);
                 QString label = ev.resourceTitle.trimmed();
                 if (label.isEmpty())
                     label = lesson.title;
-                const QString line = ev.resourceUrl.trimmed().isEmpty()
+                QString line = ev.resourceUrl.trimmed().isEmpty()
                                          ? QStringLiteral("《%1》").arg(label)
                                          : QStringLiteral("《%1》%2").arg(label, ev.resourceUrl.trimmed());
+                if (ev.segmentId > 0)
+                    line += QStringLiteral(" · 段落 #%1").arg(ev.segmentId);
                 if (!material.sourceLines.contains(line))
                     material.sourceLines.append(line);
                 if (material.evidenceRefs.size() < 8 && !ev.resourceUrl.trimmed().isEmpty())
@@ -753,8 +757,8 @@ AppError ContentGenerationService::generateForSubject(qint64 subjectId,
         tmpl = detectTemplate(subject.name, titles.mid(0, 20).join(QLatin1Char(' ')));
     }
 
-    // 预生成范围：days（3–7 天）× 每日分钟预算；maxLessons>0 时直接按条数截取。
-    const int days = qBound(1, options.days <= 0 ? 3 : options.days, 7);
+    // 预生成范围：days（1–30 天）× 每日分钟预算；maxLessons>0 时直接按条数截取。
+    const int days = qBound(1, options.days <= 0 ? 3 : options.days, 30);
     const int minutesPerDay = options.minutesPerDay > 0 ? options.minutesPerDay : 60;
     const int budgetMinutes = days * minutesPerDay;
     QList<infra::CurriculumRepository::LessonRow> planned;
@@ -803,7 +807,7 @@ AppError ContentGenerationService::generateForSubject(qint64 subjectId,
                     .arg(subject.name));
     }
     if (planned.size() < lessons.size())
-        report.notes.append(QStringLiteral("按 %1 天 × %2 分钟预算预生成 %3 / %4 节；其余课时由后台续生成")
+        report.notes.append(QStringLiteral("按 %1 天 × %2 分钟预算预生成 %3 / %4 节；其余课时请增加时间预算后生成")
                                 .arg(days).arg(minutesPerDay).arg(planned.size()).arg(lessons.size()));
 
     for (const auto &lesson : planned)

@@ -8,6 +8,7 @@
 #include "Application/KnowledgeDiscoveryEngine.h"
 #include "Domain/Llm.h"
 
+class QCheckBox;
 class QFrame;
 class QLabel;
 class QLineEdit;
@@ -15,6 +16,7 @@ class QListWidget;
 class QProgressBar;
 class QPushButton;
 class QScrollArea;
+class QSpinBox;
 class QShowEvent;
 class QTreeWidget;
 class QVBoxLayout;
@@ -44,7 +46,7 @@ namespace presentation
  * @brief 首页 = 一步式知识发现入口。
  *
  * 用户只需要输入主题（例如 C++）并点击「生成知识体系」，页面会自动完成：
- * 主题理解 → 领域包关键词计划 → 多来源检索 → 知识点抽取 → 知识树构建 → 采纳为正式知识点，
+ * 主题理解 → 领域包关键词计划 → 多来源检索 → 知识点抽取 → 知识树构建，用户核对后确认，
  * 并在同一页展示「发生了什么 / 得到什么 / 下一步做什么」。
  *
  * 数据库不可用时必须显示原因与重试入口，不得伪装成空数据（FIX-04 F-27）。
@@ -81,20 +83,25 @@ public:
     /// E12-R-B：课程内容编排过程的进度/完成反馈（由 MainWindow 收到编排 Job 信号后调用）。
     void showGenerationProgress(int percent, const QString &stage);
     void finishGeneration(bool ok, const QString &message);
+    int studyDays() const;
+    bool usingLocalSourcesOnly() const;
+    qint64 currentSubjectId() const { return m_subjectId; }
+    int dailyMinutes() const;
 
 signals:
     void requestCreateSubject();
     /// 旧入口保留：打开「网络采集」高级工具页。
     void requestOpenDiscovery();
+    void requestImport();
     /// 结果卡片「在知识体系中打开」：MainWindow 接回首主题。
     void requestOpenKnowledge(qint64 subjectId);
-    /// 结果卡片「生成学习计划 →」：MainWindow 接到计划页并立即为刚生成的主题生成计划。
+    /// 课程就绪后查看已有计划。
     void requestGeneratePlan(qint64 subjectId);
     /// 「开始今天的学习 →」：MainWindow 接到今日任务页并自动选中今天的第一个任务。
     void requestStartToday();
     /// E12-I：首页「继续学习」工作区选中的课时 → MainWindow 直达独立学习会话。
     void requestContinueLesson(qint64 lessonId);
-    /// E12-R-B：知识体系生成完成后，通知 MainWindow 启动课程内容生产唯一编排链。
+    /// E12-R-B：用户确认知识点后，通知 MainWindow 启动课程内容生产唯一编排链。
     void courseGenerationReady(qint64 subjectId);
     /// FIX-04 F-27：读取失败时的「重试」入口（由 MainWindow 接回 refresh）。
     void requestRetry();
@@ -118,9 +125,10 @@ private:
     void rebuildContinueCard();
     void renderDataError(const QString &reason);
     void setStage(const QString &stage, const QString &detail, int percent);
-    void showResult(const QString &topic, int nodeCount, int uniqueSources, int confirmed,
+    void showResult(const QString &topic, int uniqueSources,
                     const QString &stopReason);
     void refreshResultTree();
+    void confirmAndGenerate();
     void setBusy(bool busy);
 
     QuickDiscoveryServices m_services;
@@ -142,6 +150,12 @@ private:
     QPushButton *m_openKnowledgeButton = nullptr;
     QPushButton *m_goPlanButton = nullptr;
     QTreeWidget *m_resultTree = nullptr;
+    QLabel *m_preview = nullptr;
+    QSpinBox *m_days = nullptr;
+    QSpinBox *m_minutes = nullptr;
+    bool m_courseReady = false;
+    QCheckBox *m_localOnly = nullptr;
+    bool m_localRun = false;
     QScrollArea *m_scroll = nullptr;
 
     QVBoxLayout *m_contentLay = nullptr;

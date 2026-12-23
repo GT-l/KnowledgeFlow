@@ -157,6 +157,32 @@ domain::AppError KnowledgeService::confirm(qint64 id)
     return m_repo.confirm(id);
 }
 
+domain::AppError KnowledgeService::confirmSelection(qint64 subjectId, const QList<qint64> &ids)
+{
+    infra::DbTransaction tx(m_db.acquireForCurrentThread());
+    if (!tx.isActive())
+        return domain::AppError(domain::ErrorCode::DatabaseError, tx.errorText());
+    domain::AppError err = guard::requireWritableSubject(m_db, subjectId);
+    if (!err.isOk())
+        return err;
+    for (qint64 id : ids)
+    {
+        domain::KnowledgeNode node;
+        err = m_repo.findNode(id, &node);
+        if (!err.isOk())
+            return err;
+        if (node.subjectId != subjectId || node.reviewStatus != domain::KnowledgeReviewStatus::Candidate)
+            return domain::AppError(domain::ErrorCode::InvalidArgument,
+                                    QStringLiteral("知识点已变化，请刷新后重新确认。"));
+        err = m_repo.confirm(id);
+        if (!err.isOk())
+            return err;
+    }
+    if (!tx.commit())
+        return domain::AppError(domain::ErrorCode::DatabaseError, tx.errorText());
+    return domain::AppError::ok();
+}
+
 domain::AppError KnowledgeService::archive(qint64 id)
 {
     // C00：归档主题只读——写入门禁统一在 Application 层判定。

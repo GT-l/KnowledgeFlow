@@ -147,7 +147,10 @@ domain::AppError HtmlContentParser::parse(const QString &html, domain::CleanDocu
     {
         const QRegularExpressionMatch match = it.next();
         const QString tag = match.captured(1).toLower();
-        const QString text = normalize(match.captured(2));
+        // pre 中的换行和缩进影响预处理指令与 Python 语义。
+        const QString text = tag == QStringLiteral("pre")
+                                 ? decodeEntities(stripTags(match.captured(2))).trimmed()
+                                 : normalize(match.captured(2));
         if (text.isEmpty() || seen.contains(text))
             continue;
         seen.insert(text);

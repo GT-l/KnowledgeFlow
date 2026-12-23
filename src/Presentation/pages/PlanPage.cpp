@@ -327,6 +327,12 @@ PlanPage::PlanPage(application::SubjectService *subjects,
         QList<domain::DailyTask> tasks;
         if (m_plans->listTasks(planId, &tasks).isOk())
             renderTasks(tasks, QStringLiteral("计划任务"));
+        domain::StudyPlan plan;
+        if (m_plans->find(planId, &plan).isOk())
+        {
+            m_daysSpin->setValue(static_cast<int>(plan.startDate.daysTo(plan.endDate)) + 1);
+            m_minutesSpin->setValue(plan.dailyMinutes);
+        }
         showRevisionHistory(planId);
     });
 
@@ -454,7 +460,7 @@ void PlanPage::reloadPlans()
     }
 }
 
-bool PlanPage::generateForSubject(qint64 subjectId)
+bool PlanPage::generateForSubject(qint64 subjectId, bool createPlan)
 {
     if (!m_subjects || !m_plans || subjectId <= 0)
         return false;
@@ -469,7 +475,8 @@ bool PlanPage::generateForSubject(qint64 subjectId)
         return false;
     }
     m_subjectCombo->setCurrentIndex(idx);
-    generatePlan(false);
+    if (createPlan)
+        generatePlan(false);
     return true;
 }
 

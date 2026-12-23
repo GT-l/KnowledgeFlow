@@ -118,6 +118,25 @@ AppError CurriculumRepository::insertOutline(QSqlDatabase &db, qint64 subjectId,
     int lessonOrder = 0; // E12-R-D：多模块时 order_index 仍全局连续（兼容既有断言与顺序解释）
     // E12-R-D：先收集「知识点→课时 id」与待回填的先修键，全部课时插入后再写先修课时 id。
     QHash<qint64, qint64> lessonByKnowledge;
+    // 增量确认时追加模块，不重建已有课时，保留笔记、进度以及跨批次的先修映射。
+    QSqlQuery previous(db);
+    if (!previous.prepare(QStringLiteral(
+            "SELECT m.order_index,l.order_index,k.knowledge_id,l.id FROM curriculum_modules m "
+            "LEFT JOIN curriculum_lessons l ON l.module_id=m.id "
+            "LEFT JOIN lesson_knowledge_mapping k ON k.lesson_id=l.id "
+            "WHERE m.subject_id=? ORDER BY m.order_index,l.order_index,l.id")))
+        return dbError(previous, QStringLiteral("prepare previous outline"));
+    previous.addBindValue(subjectId);
+    if (!previous.exec())
+        return dbError(previous, QStringLiteral("read previous outline"));
+    while (previous.next())
+    {
+        moduleOrder = qMax(moduleOrder, previous.value(0).toInt() + 1);
+        if (!previous.value(1).isNull())
+            lessonOrder = qMax(lessonOrder, previous.value(1).toInt() + 1);
+        if (!previous.value(2).isNull())
+            lessonByKnowledge.insert(previous.value(2).toLongLong(), previous.value(3).toLongLong());
+    }
     QList<QPair<qint64, QStringList>> pendingPrereqs;
     for (const domain::ModuleDraft &module : modules)
     {

@@ -1,6 +1,7 @@
 #include "Application/GenerationOrchestrator.h"
 
 #include <QJsonArray>
+#include <QSet>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -33,9 +34,9 @@ QString optionsToJson(const GenerationOptions &o)
     return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
 }
 
-QString reportToJson(const GenerationReport &r)
+QString reportToJson(const GenerationReport &r, const GenerationOptions &options)
 {
-    QJsonObject obj;
+    QJsonObject obj = QJsonDocument::fromJson(optionsToJson(options).toUtf8()).object();
     obj.insert(QStringLiteral("subjectId"), r.subjectId);
     obj.insert(QStringLiteral("curriculumBuilt"), r.curriculumBuilt);
     obj.insert(QStringLiteral("moduleCount"), r.moduleCount);
@@ -82,34 +83,47 @@ AppError GenerationOrchestrator::ensureCurriculum(qint64 subjectId,
     if (!err.isOk())
         return err;
 
-    // 已有 ready 课时 → 课程结构已就绪，不重复重建（除非 force）。
-    if (!options.force)
-    {
-        for (const auto &lesson : lessons)
-            if (lesson.status == LessonStatus::Ready)
-            {
-                report->moduleCount = 0;
-                for (const auto &l : lessons)
-                    if (l.moduleId > 0)
-                        report->moduleCount = qMax(report->moduleCount, 1);
-                report->lessonCount = lessons.size();
-                report->notes.append(QStringLiteral("课程结构已存在（%1 课时），跳过重建").arg(lessons.size()));
-                return AppError::ok();
-            }
-    }
-
     // 从知识树 + 依赖 DAG 规划课程（唯一顺序来源：DAG 拓扑序）。
     CurriculumService curriculum(m_db);
     QList<ModuleDraft> modules;
     CurriculumBuildReport buildReport;
-    err = curriculum.preview(subjectId, CurriculumBuildOptions(), &modules, &buildReport);
+    CurriculumBuildOptions buildOptions;
+    buildOptions.dependency.confirmedOnly = true;
+    err = curriculum.preview(subjectId, buildOptions, &modules, &buildReport);
     if (!err.isOk())
         return err;
     if (modules.isEmpty())
         return AppError(ErrorCode::InvalidArgument,
                         QStringLiteral("知识树为空，无法组织课程；请先生成知识体系"));
 
-    err = repo.rebuildFromKnowledge(subjectId, modules, CurriculumService::algorithmVersion());
+    if (!options.force && !lessons.isEmpty())
+    {
+        QSet<qint64> existing;
+        for (const auto &lesson : lessons)
+        {
+            QList<qint64> ids;
+            err = repo.listLessonKnowledgeIds(lesson.id, &ids);
+            if (!err.isOk())
+                return err;
+            for (qint64 id : ids)
+                existing.insert(id);
+        }
+        for (auto &module : modules)
+            module.lessons.removeIf([&existing](const LessonDraft &lesson) {
+                return existing.contains(lesson.knowledgeKeys.value(0).toLongLong());
+            });
+        modules.removeIf([](const ModuleDraft &module) { return module.lessons.isEmpty(); });
+        if (modules.isEmpty())
+        {
+            report->moduleCount = buildReport.moduleCount;
+            report->lessonCount = lessons.size();
+            report->notes.append(QStringLiteral("已保留原课程及进度"));
+            return AppError::ok();
+        }
+        err = repo.saveOutline(subjectId, modules, CurriculumService::algorithmVersion());
+    }
+    else
+        err = repo.rebuildFromKnowledge(subjectId, modules, CurriculumService::algorithmVersion());
     if (!err.isOk())
         return err;
 
@@ -161,27 +175,54 @@ AppError GenerationOrchestrator::ensurePlan(qint64 subjectId,
     AppError err = plans.listBySubject(subjectId, &existing);
     if (!err.isOk())
         return err;
-    if (!options.force)
-    {
-        for (const StudyPlan &p : existing)
-            if (p.status == PlanStatus::Active)
-            {
-                report->planId = static_cast<int>(p.id);
-                QList<DailyTask> existingTasks;
-                (void)plans.listTasks(p.id, &existingTasks);
-                report->taskCount = existingTasks.size();
-                report->notes.append(QStringLiteral("已有学习计划 #%1，跳过重复建计划").arg(p.id));
-                return AppError::ok();
-            }
-    }
-
     PlanGenerationResult result;
-    err = plans.generateSimplified(subjectId, options.dailyMinutes, options.days, &result);
+    bool updated = false;
+    for (const StudyPlan &p : existing)
+    {
+        if (options.force || p.status != PlanStatus::Active)
+            continue;
+        QList<DailyTask> previous;
+        err = plans.listTasks(p.id, &previous);
+        if (!err.isOk())
+            return err;
+        const bool budgetChanged = p.dailyMinutes != options.dailyMinutes
+            || p.startDate.daysTo(p.endDate) + 1 != options.days;
+        if (!report->curriculumBuilt && !budgetChanged && !previous.isEmpty()
+            && report->sectionsWritten == 0)
+        {
+            report->planId = static_cast<int>(p.id);
+            report->taskCount = previous.size();
+            return AppError::ok();
+        }
+        for (const auto &task : previous)
+            if (task.lockedByUser && task.status != TaskStatus::Completed)
+                return AppError(ErrorCode::PermissionDenied,
+                    QStringLiteral("原计划有锁定任务，已保留课程和原计划。请在计划页核对后手动调整。"));
+        PlanConfig config;
+        config.subjectId = subjectId;
+        config.startDate = QDate::currentDate();
+        config.days = options.days;
+        config.dailyMinutes = options.dailyMinutes;
+        config.reviewRatio = p.reviewRatio;
+        config.maxNewPerDay = p.maxNewPerDay;
+        config.allowedWeekdays = p.allowedWeekdays;
+        config.allowWeekend = p.allowWeekend;
+        err = plans.regenerate(p.id, config, &result);
+        updated = true;
+        break;
+    }
+    if (!updated)
+        err = plans.generateSimplified(subjectId, options.dailyMinutes, options.days, &result);
     if (!err.isOk())
         return err;
     report->planId = static_cast<int>(result.planId);
     report->taskCount = result.tasks.size();
     report->usedCurriculum = result.usedCurriculum;
+    if (result.skippedCount > 0)
+        report->notes.append(QStringLiteral("容量不足：%1 项未排入，建议延长 %2 天或每天安排 %3 分钟。")
+            .arg(result.skippedCount).arg(result.extendedDays).arg(result.dailyMinutesNeeded));
+    if (result.hasOverload)
+        report->notes.append(QStringLiteral("超出每日预算：%1 天，请在计划页调整。").arg(result.overloadedDates.size()));
     report->notes.append(QStringLiteral("每日计划：%1 个任务（%2）")
                              .arg(result.tasks.size())
                              .arg(result.usedCurriculum ? QStringLiteral("课时级课程排课")
@@ -239,22 +280,22 @@ AppError GenerationOrchestrator::generate(qint64 subjectId, const GenerationOpti
     err = ensureCurriculum(subjectId, options, &local, &local.curriculumBuilt);
     if (!err.isOk())
     {
-        tasks.markFailed(task.id, err.message(), reportToJson(local));
+        tasks.markFailed(task.id, err.message(), reportToJson(local, options));
         if (report) *report = local;
         return err;
     }
-    tasks.updateState(task.id, GenerationStatus::Generating, 35, QString(), reportToJson(local));
+    tasks.updateState(task.id, GenerationStatus::Generating, 35, QString(), reportToJson(local, options));
 
     // 阶段 2：内容生成 + 质量验证
     err = ensureContent(subjectId, options, &local);
     if (!err.isOk())
     {
-        tasks.markFailed(task.id, err.message(), reportToJson(local));
+        tasks.markFailed(task.id, err.message(), reportToJson(local, options));
         if (report) *report = local;
         return err;
     }
     local.stage = QStringLiteral("内容生成");
-    tasks.updateState(task.id, GenerationStatus::Generating, 75, QString(), reportToJson(local));
+    tasks.updateState(task.id, GenerationStatus::Generating, 75, QString(), reportToJson(local, options));
 
     // 没有任何通过质量验证的课时 = 内容不足，诚实标记为可重试，不伪装完整课程。
     // 注意：缓存命中时本轮 processed=0，必须读库确认真实 ready 课时数，避免误判。
@@ -268,7 +309,7 @@ AppError GenerationOrchestrator::generate(qint64 subjectId, const GenerationOpti
     {
         const QString reason = QStringLiteral("内容不足：0 个课时通过质量验证（%1）")
                                    .arg(local.notes.join(QStringLiteral("；")));
-        tasks.markFailed(task.id, reason, reportToJson(local));
+        tasks.markFailed(task.id, reason, reportToJson(local, options));
         if (report) *report = local;
         return AppError(ErrorCode::OutOfCapacity, reason);
     }
@@ -279,12 +320,12 @@ AppError GenerationOrchestrator::generate(qint64 subjectId, const GenerationOpti
     if (!err.isOk())
     {
         // 内容已生成成功，仅计划失败：保留内容，标记可重试（重试会跳过已就绪内容）。
-        tasks.markFailed(task.id, err.message(), reportToJson(local));
+        tasks.markFailed(task.id, err.message(), reportToJson(local, options));
         if (report) *report = local;
         return err;
     }
     local.stage = QStringLiteral("完成");
-    tasks.updateState(task.id, GenerationStatus::Completed, 100, QString(), reportToJson(local));
+    tasks.updateState(task.id, GenerationStatus::Completed, 100, QString(), reportToJson(local, options));
 
     if (report)
         *report = local;

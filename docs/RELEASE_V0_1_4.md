@@ -28,7 +28,15 @@
 
 ## 4. CI 与 GitHub Release
 
-（待 CI 完成后回填）
+- 发布地址：https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.1.4（tag `v0.1.4` → 提交 `c9fd5aa`；附注标签经 GitHub API 创建，因本机到 github.com 的 git smart HTTP 代理持续 502）。
+- 首轮 tag CI `51609164790`：`macos-15-intel (x64)`、`windows-latest (x64)` 均通过；`macos-latest (arm64)` 因 GitHub 托管 runner 容量排队取消（0 步执行），按 FIX-02 F-10 门禁跳过 Release 创建。
+- 在 `v0.1.4` 上以 `workflow_dispatch` 勾选 `force_release_without_arm64=true` 触发发版 `51612201467`：**三平台车道 + release job 全部 success**，其中 arm64 本次实际完成编译与全量回归（14 步，非容量豁免）。
+- Release 资产（3 个，齐全）：
+  | 文件 | 大小（字节） |
+  |---|---|
+  | `KnowledgeFlow-0.1.4-macOS-arm64.dmg` | 29,710,543 |
+  | `KnowledgeFlow-0.1.4-macOS-x64.dmg` | 29,880,396 |
+  | `KnowledgeFlow-0.1.4-Windows-x64.zip` | 40,917,888 |
 
 ## 5. 本地打包产物（Windows x64 便携包，用于本机验收）
 

@@ -179,12 +179,12 @@ void TestUi::nativeTitleBarAndSidebarScroll()
     auto *sidebarScroll = win.findChild<QScrollArea *>(QStringLiteral("sidebarScroll"));
     QVERIFY(sidebarScroll != nullptr);
     QVERIFY(sidebarScroll->widget() != nullptr);
-    QVERIFY2(sidebarScroll->verticalScrollBar()->maximum() > 0,
-             "最小窗口高度下展开高级工具后侧栏应可滚动，而不是压缩子控件");
+    // min 高度触发的滚动区范围刷新经 LayoutRequest 异步到达（macOS runner 上
+    // 可能晚于固定 20ms），用条件等待而不是固定睡眠，避免平台时序抖动。
+    QTRY_VERIFY_WITH_TIMEOUT(sidebarScroll->verticalScrollBar()->maximum() > 0, 3000);
     // 收起高级工具后回到紧凑态（不需要滚动）。
     win.setAdvancedToolsExpanded(false);
-    QTest::qWait(20);
-    QCOMPARE(sidebarScroll->verticalScrollBar()->maximum(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(sidebarScroll->verticalScrollBar()->maximum(), 0, 3000);
 
     QVERIFY(!win.windowFlags().testFlag(Qt::FramelessWindowHint));
     QVERIFY(!win.findChild<QWidget *>(QStringLiteral("titleBar")));

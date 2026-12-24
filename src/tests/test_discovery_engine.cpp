@@ -165,6 +165,7 @@ private slots:
     void engineEmitsMonotonicProgress();
     void engineExpandsSingleNodeWithoutDuplicates();
     void engineWorksOfflineAndValidatesArguments();
+    void engineFillsVerifiableBodyForDiscoveredNodes();
 
 private:
     QString dbPath() const { return m_dir->path() + QStringLiteral("/engine.db"); }
@@ -685,6 +686,73 @@ void TestDiscoveryEngine::engineWorksOfflineAndValidatesArguments()
     QVERIFY(offline.run(taskId, nullptr, nullptr, &again).isOk());
     QCOMPARE(again.stopReason, DiscoveryStopReason::Completed);
     QCOMPARE(again.nodesAdded, 0);
+}
+
+void TestDiscoveryEngine::engineFillsVerifiableBodyForDiscoveredNodes()
+{
+    // 联网发现（无 LLM）常见故障：知识点标题都出来了，正文却是空的。
+    // 用带真实段落的离线 fixture 页面复现，并断言所有自动候选都有可核对正文。
+    QHash<QString, QString> pages;
+    pages.insert(QStringLiteral("cpp"), QStringLiteral(
+        "<html><body><h1>C++</h1>"
+        "<h2>内存管理</h2>"
+        "<p>C++ 的内存管理强调资源获取即初始化，对象生命周期结束时由析构函数自动释放资源，"
+        "避免手工 delete 造成的泄漏和重复释放。</p>"
+        "<h2>智能指针</h2>"
+        "<p>智能指针以 RAII 封装裸指针，std::unique_ptr 表达独占所有权，"
+        "std::shared_ptr 通过引用计数实现共享所有权。</p>"
+        "</body></html>"));
+    pages.insert(QStringLiteral("memory"), QStringLiteral(
+        "<html><body><h1>内存管理</h1>"
+        "<h2>智能指针</h2>"
+        "<p>内存管理的核心问题是确定资源的归属与释放时机。"
+        "现代 C++ 推荐使用智能指针与容器管理动态资源，减少手工内存操作。</p>"
+        "<h2>引用计数</h2>"
+        "<p>引用计数记录同一个对象被多少个 shared_ptr 共同持有，"
+        "计数归零时自动销毁对象；循环引用需要 weak_ptr 打破。</p>"
+        "</body></html>"));
+    pages.insert(QStringLiteral("smart"), QStringLiteral(
+        "<html><body><h1>智能指针</h1>"
+        "<p>std::unique_ptr 不允许拷贝，只能移动；std::shared_ptr 可共享，"
+        "但要注意循环引用带来的内存泄漏。</p>"
+        "</body></html>"));
+    pages.insert(QStringLiteral("shared"), QStringLiteral(
+        "<html><body><h1>shared_ptr</h1>"
+        "<p>shared_ptr 使用控制块保存引用计数，每增加一名所有者强引用计数加一，"
+        "析构时减一，最后一个持有者负责释放对象。</p>"
+        "</body></html>"));
+    pages.insert(QStringLiteral("refcount"), QStringLiteral(
+        "<html><body><h1>引用计数</h1>"
+        "<p>引用计数是一种内存管理技术，通过记录共享对象的所有者数量决定释放时机；"
+        "它简单高效，但无法自动处理环形依赖。</p>"
+        "</body></html>"));
+
+    const qint64 taskId = seedTask(m_subjectId, QStringLiteral("C++"), configJson(3));
+    KnowledgeDiscoveryEngine engine(*m_db, makeCallbacks(pages));
+    DiscoveryRunSummary summary;
+    QVERIFY2(engine.run(taskId, std::make_shared<DiscoveryControl>(), nullptr, &summary).isOk(),
+             "online discovery run should succeed");
+
+    KnowledgeRepository knowledge(*m_db);
+    QList<KnowledgeNode> nodes;
+    QVERIFY(knowledge.listNodes(m_subjectId, &nodes).isOk());
+    QVERIFY2(nodes.size() >= 4, "discovery should produce several knowledge points");
+    int withBody = 0;
+    for (const auto &n : nodes)
+    {
+        if (n.content.trimmed().size() >= 40)
+            ++withBody;
+        QVERIFY2(!n.description.startsWith(QStringLiteral("来自知识发现任务")),
+                 qPrintable(QStringLiteral("节点 %1 仍只有占位简介").arg(n.name)));
+    }
+    QCOMPARE(withBody, nodes.size());
+    // 兜底补齐后再次调用应保持幂等（不覆盖已有正文）。
+    QVERIFY(KnowledgeDiscoveryEngine::fillMissingCandidateBodies(*m_db, m_subjectId, taskId).isOk());
+    QList<KnowledgeNode> after;
+    QVERIFY(knowledge.listNodes(m_subjectId, &after).isOk());
+    QCOMPARE(after.size(), nodes.size());
+    for (const auto &n : after)
+        QVERIFY(n.content.trimmed().size() >= 40);
 }
 
 QTEST_GUILESS_MAIN(TestDiscoveryEngine)

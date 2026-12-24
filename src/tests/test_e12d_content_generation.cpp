@@ -152,6 +152,46 @@ private slots:
         QCOMPARE(static_cast<int>(lesson.status), static_cast<int>(LessonStatus::Ready));
     }
 
+    void defaultContentCombinesDescriptionContentAndEvidence()
+    {
+        static int counter = 0;
+        const qint64 subjectId = newSubject(QStringLiteral("C++ 内容体量%1").arg(++counter));
+        QVERIFY(subjectId > 0);
+        const qint64 nodeId = addNode(subjectId, QStringLiteral("智能指针"),
+                                      QStringLiteral("智能指针通过对象作用域自动管理动态内存，是 RAII 的典型应用。"),
+                                      richProgrammingContent(QStringLiteral("智能指针")));
+        QVERIFY(nodeId > 0);
+        const QString evidence = QStringLiteral(
+            "公开资料摘录：std::shared_ptr 使用控制块维护强引用计数，"
+            "计数归零时自动销毁对象；std::weak_ptr 用于打破循环引用，避免内存泄漏。");
+        QVERIFY(addEvidence(nodeId, evidence) > 0);
+
+        QList<qint64> lessonIds;
+        QVERIFY(buildCourse(subjectId, &lessonIds));
+        ContentGenerationService service(*m_db);
+        ContentGenerationOptions options;
+        options.days = 3;
+        ContentGenerationReport report;
+        QVERIFY(service.generateForSubject(subjectId, options, &report).isOk());
+        QCOMPARE(report.lessonsReady, 1);
+
+        CurriculumRepository repo(*m_db);
+        QList<CurriculumRepository::SectionRow> rows;
+        QVERIFY(repo.listSections(lessonIds.first(), &rows).isOk());
+        int totalChars = 0;
+        for (const auto &row : rows)
+            totalChars += row.content.size();
+        QVERIFY2(totalChars >= 1200,
+                 qPrintable(QStringLiteral("默认生成内容过少：%1 字").arg(totalChars)));
+        const auto it = std::find_if(rows.begin(), rows.end(), [](const CurriculumRepository::SectionRow &r) {
+            return r.type == SectionType::Principle;
+        });
+        QVERIFY(it != rows.end());
+        QVERIFY(it->content.contains(QStringLiteral("智能指针通过对象作用域自动管理动态内存")));
+        QVERIFY(it->content.contains(QStringLiteral("核心原理：")));
+        QVERIFY(it->content.contains(QStringLiteral("控制块维护强引用计数")));
+    }
+
     void programmingWithoutCodeStaysDraft()
     {
         static int counter = 0;

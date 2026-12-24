@@ -7,6 +7,7 @@
 #include "../../Application/AcquisitionService.h"
 #include "../../Application/DiscoveryPlanService.h"
 #include "../../Application/DiscoveryRuntime.h"
+#include "../../Application/KnowledgeDiscoveryEngine.h"
 #include "../../Application/KnowledgeDiscoveryJob.h"
 #include "../../Application/KnowledgeService.h"
 #include "../../Application/KnowledgeTreeBuilder.h"
@@ -1169,6 +1170,9 @@ void HomePage::onDiscoveryFinished(int errorCode, const QString &errorMessage,
         setStage(QStringLiteral("整理失败"), err.isOk() ? QStringLiteral("知识服务不可用") : err.userMessage(), 0);
         return;
     }
+    // 树构建可能补建占位候选：用本次检索的真实证据再兜底一次正文，避免只剩标题。
+    (void)application::KnowledgeDiscoveryEngine::fillMissingCandidateBodies(
+        *m_services.database, m_subjectId, m_taskId);
     infra::DiscoveryRepository repo(*m_services.database);
     QList<domain::DiscoveryResultRecord> results;
     err = repo.listResults(m_taskId, &results);

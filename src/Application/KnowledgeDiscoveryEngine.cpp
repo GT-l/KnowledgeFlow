@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
 
@@ -127,13 +128,26 @@ KnowledgeCandidate makeNodeCandidate(const DiscoveryNodeRecord &node, const Disc
     kc.score = node.priority;
     if (!evidenceText.trimmed().isEmpty())
     {
+        const QString clean = evidenceText.trimmed();
         domain::CandidateEvidence ev;
         ev.resourceId = 0;
         ev.segmentId = 0;
-        ev.evidenceText = evidenceText.trimmed();
+        ev.evidenceText = clean;
         ev.weight = weight;
         ev.relationType = QStringLiteral("evidence");
         kc.evidence.append(ev);
+        // 抽取阶段已经拿到该关键词在真实页面中的依据片段：直接形成可核对的正文，
+        // 不再让知识点只剩「来自知识发现任务」占位简介而显示「缺正文」。
+        const QString plain = clean.section(QStringLiteral("（来源页面："), 0, 0).trimmed();
+        if (plain.size() >= 12 && !plain.startsWith(QStringLiteral("发现节点：")))
+        {
+            kc.summary = plain.left(qMin(140, plain.size()));
+            kc.content = QStringLiteral("「%1」在公开资料中的相关段落：\n%2\n\n（来源：%3）")
+                             .arg(node.keyword.trimmed(), plain.left(900),
+                                  clean.section(QStringLiteral("（来源页面："), 1)
+                                      .section(QStringLiteral("）"), 0, 0).trimmed());
+            kc.contentOrigin = QStringLiteral("source_quote");
+        }
     }
     return kc;
 }
@@ -171,8 +185,133 @@ AppError storePage(infra::Database &db, qint64 subjectId, const QString &url,
     return resources.applyCleaned(*id, record.title, clean.language, clean.contentHash, clean.segments);
 }
 
+/// 从关键词拆出可检索词：完整词 + 分隔符分词 + 中文长词二元组。
+QStringList keywordTerms(const QString &keyword)
+{
+    QStringList terms;
+    const QString full = keyword.trimmed();
+    if (full.size() < 2)
+        return terms;
+    terms.append(full);
+    static const QRegularExpression sepRe(QStringLiteral("[\\s\\-_/|+:,，、()（）\\[\\]【】]+"));
+    for (const QString &part : full.split(sepRe, Qt::SkipEmptyParts))
+    {
+        if (part.size() >= 2 && !terms.contains(part, Qt::CaseInsensitive))
+            terms.append(part);
+    }
+    // 中文/无空格长词（如「C++内存管理策略」）按 2 字滑窗补召回，避免整词不匹配就丢正文。
+    if (full.size() >= 4 && terms.size() < 4)
+    {
+        for (int i = 0; i + 2 <= full.size() && terms.size() < 8; ++i)
+        {
+            const QString bi = full.mid(i, 2);
+            if (bi.contains(QLatin1Char(' ')) || bi == QLatin1String("++")
+                || terms.contains(bi, Qt::CaseInsensitive))
+                continue;
+            terms.append(bi);
+        }
+    }
+    return terms;
+}
+
+QString firstSentence(const QString &text, int maxChars)
+{
+    QString t = text.trimmed().simplified();
+    if (t.isEmpty())
+        return QString();
+    int cut = t.size();
+    for (const QChar ch : QStringLiteral("。！？.!?\n"))
+    {
+        const int idx = t.indexOf(ch);
+        if (idx >= 12 && idx < cut)
+            cut = idx + 1;
+    }
+    t = t.left(cut).trimmed();
+    if (t.size() > maxChars)
+        t = t.left(maxChars - 1) + QStringLiteral("…");
+    return t;
+}
+
+struct PassageHit
+{
+    qint64 resourceId = 0;
+    qint64 segmentId = 0;
+    int segmentIndex = 0;
+    QString text;
+    QString heading;
+    double score = 0.0;
+};
+
+/// 按关键词相关度给清洗后的段落打分；完整词命中权重最高，分词/章节命中作为回收。
+double scoreSegment(const domain::StoredSegment &segment, const QStringList &terms,
+                    const QString &fullTerm, int nextExample)
+{
+    const QString body = segment.text.trimmed();
+    if (body.size() < 12)
+        return 0.0;
+    const bool headingOnly = body == segment.heading.trimmed();
+    if (headingOnly)
+        return 0.0;
+    const int exact = fullTerm.size() >= 2 ? body.indexOf(fullTerm, 0, Qt::CaseInsensitive) : -1;
+    const QString section = segment.sectionPath.section(QStringLiteral(" > "), -1);
+    const bool inSection = fullTerm.size() >= 2
+        && (section.contains(fullTerm, Qt::CaseInsensitive)
+            || segment.heading.contains(fullTerm, Qt::CaseInsensitive));
+    const bool adjacentExample = segment.index == nextExample
+        && (body.startsWith(QStringLiteral("#include")) || body.startsWith(QStringLiteral("def "))
+            || body.startsWith(QStringLiteral("print(")) || body.endsWith(QLatin1Char(';'))
+            || body.contains(QStringLiteral("int main(")));
+    int tokenHits = 0;
+    for (int i = 1; i < terms.size(); ++i)
+    {
+        if (body.contains(terms.at(i), Qt::CaseInsensitive))
+            ++tokenHits;
+    }
+    double score = 0.0;
+    if (exact >= 0)
+        score += 6.0;
+    if (inSection)
+        score += 4.0;
+    if (tokenHits > 0)
+        score += 2.0 * qMin(tokenHits, 3);
+    if (adjacentExample)
+        score += 2.5;
+    if (score <= 0.0)
+        return 0.0;
+    // 中等长度段落信息密度更高，过长段落轻微降权；最新资料略优先。
+    if (body.size() >= 60 && body.size() <= 900)
+        score += 0.5;
+    return score;
+}
+
+QString composePassageBody(const QString &keyword, const QList<PassageHit> &hits,
+                           const QHash<qint64, QString> &resourceTitles,
+                           const QHash<qint64, QString> &resourceUrls)
+{
+    QStringList blocks;
+    blocks.append(QStringLiteral("「%1」的公开资料原文摘录（可逐段核对来源）：").arg(keyword));
+    for (int i = 0; i < hits.size(); ++i)
+    {
+        const PassageHit &h = hits.at(i);
+        QString label = resourceTitles.value(h.resourceId).trimmed();
+        if (label.isEmpty())
+            label = h.heading.trimmed();
+        if (label.isEmpty())
+            label = QStringLiteral("公开资料 #%1").arg(h.resourceId);
+        QString url = resourceUrls.value(h.resourceId).trimmed();
+        QString caption = QStringLiteral("[%1] 《%2》").arg(i + 1).arg(label);
+        if (!url.isEmpty())
+            caption += QStringLiteral("（%1）").arg(url);
+        if (!h.heading.trimmed().isEmpty() && h.heading.trimmed() != label)
+            caption += QStringLiteral(" · %1").arg(h.heading.trimmed());
+        blocks.append(caption + QLatin1Char('\n') + h.text.left(700));
+    }
+    return blocks.join(QStringLiteral("\n\n"));
+}
+
 // 在完成扩展后统一匹配，先抓到的页面也能为后发现的子节点提供正文。
-// 只摘录能在资料库按段落核对的文本。未命中时保留目录候选，不补写模板。
+// 只摘录能在资料库按段落核对的文本；未命中关键词时退回到同任务已抓取资料的正文摘要，
+// 保证联网发现出的知识点都有可学习的正文与来源，而不是只剩一个标题。
 AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
                         const std::shared_ptr<DiscoveryControl> &control)
 {
@@ -181,79 +320,156 @@ AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
     AppError err = discovery.listNodes(task.id, -1, 1000, &nodes);
     if (!err.isOk())
         return err;
+    infra::ResourceRepository resources(db);
     QHash<qint64, QList<domain::StoredSegment>> documents;
-    err = infra::ResourceRepository(db).listCleanedSegmentsBySubject(
+    err = resources.listCleanedSegmentsBySubject(
         task.subjectId, &documents, /*includeBuiltIn=*/false);
-    if (!err.isOk() || documents.isEmpty())
+    if (!err.isOk())
         return err;
+    QList<domain::ResourceRecord> records;
+    (void)resources.listBySubject(task.subjectId, &records);
+    QHash<qint64, QString> resourceTitles;
+    QHash<qint64, QString> resourceUrls;
+    for (const auto &r : records)
+    {
+        resourceTitles.insert(r.id, r.title.trimmed().isEmpty() ? r.sourceName : r.title);
+        resourceUrls.insert(r.id, r.url);
+    }
     auto ids = documents.keys();
     std::sort(ids.begin(), ids.end(), std::greater<qint64>());
+    // 同任务采集到的资料 id：兜底正文只引用本次真实抓取的页面，不借其他主题。
+    QSet<qint64> taskResourceIds;
+    QList<DiscoveryResultRecord> taskResults;
+    if (discovery.listResults(task.id, &taskResults).isOk())
+    {
+        for (const auto &r : taskResults)
+            if (r.resourceId > 0)
+                taskResourceIds.insert(r.resourceId);
+    }
+    const auto fallbackHits = [&]() -> QList<PassageHit> {
+        QList<PassageHit> out;
+        for (qint64 id : ids)
+        {
+            if (!taskResourceIds.isEmpty() && !taskResourceIds.contains(id))
+                continue;
+            for (const auto &seg : documents.value(id))
+            {
+                const QString body = seg.text.trimmed();
+                if (body.size() < 60 || body == seg.heading.trimmed()
+                    || body.startsWith(QStringLiteral("发现节点：")))
+                    continue;
+                PassageHit h;
+                h.resourceId = id;
+                h.segmentId = seg.id;
+                h.segmentIndex = seg.index;
+                h.text = body;
+                h.heading = seg.heading;
+                h.score = 0.2;
+                out.append(h);
+                if (out.size() >= 3)
+                    return out;
+            }
+        }
+        return out;
+    };
+    const QList<PassageHit> defaultHits = documents.isEmpty() ? QList<PassageHit>() : fallbackHits();
+
     infra::KnowledgeRepository knowledge(db);
     for (const auto &node : nodes)
     {
         if (!control->waitWhilePaused() || control->isCancelled())
             return AppError::ok();
         const QString term = node.keyword.trimmed();
-        if (term.size() < 2)
+        if (term.isEmpty())
             continue;
+        QString existingDescription;
         if (node.knowledgeId > 0)
         {
             domain::KnowledgeNode existing;
             err = knowledge.findNode(node.knowledgeId, &existing);
             if (!err.isOk())
                 return err;
-            if (existing.reviewStatus != domain::KnowledgeReviewStatus::Candidate
-                || !existing.content.trimmed().isEmpty())
+            // AI 校对已经产出完整微课：不覆盖其简介与正文。
+            if (existing.contentOrigin == QStringLiteral("model_generated")
+                || existing.reviewStatus != domain::KnowledgeReviewStatus::Candidate
+                || existing.content.trimmed().size() >= 180)
                 continue;
+            const QString desc = existing.description.trimmed();
+            if (!desc.isEmpty() && !desc.startsWith(QStringLiteral("知识发现候选"))
+                && !desc.startsWith(QStringLiteral("来自知识发现任务")))
+                existingDescription = desc;
         }
-        KnowledgeCandidate candidate = makeNodeCandidate(node, task, node.parentKnowledgeId,
-                                                          QString(), node.priority);
-        QStringList excerpts;
+        const QStringList terms = keywordTerms(term);
+        QList<PassageHit> scored;
         for (qint64 id : ids)
         {
-            const auto doc = documents.constFind(id);
             int nextExample = -1;
-            for (const auto &segment : doc.value())
+            for (const auto &segment : documents.value(id))
             {
-                // HTML 的标题行本身不算正文。TXT、Markdown、PDF 的正文会继承标题。
-                if (segment.text.trimmed() == segment.heading.trimmed() || segment.text.size() < 12)
+                const double score = scoreSegment(segment, terms, term, nextExample);
+                if (score <= 0.0)
                     continue;
-                const int hit = segment.text.indexOf(term, 0, Qt::CaseInsensitive);
-                const bool adjacentExample = segment.index == nextExample
-                    && (segment.text.startsWith(QStringLiteral("#include"))
-                        || segment.text.startsWith(QStringLiteral("def "))
-                        || segment.text.startsWith(QStringLiteral("print("))
-                        || segment.text.endsWith(QLatin1Char(';'))
-                        || segment.text.contains(QStringLiteral("int main(")));
-                const QString section = segment.sectionPath.section(QStringLiteral(" > "), -1);
-                const bool inSection = section.contains(term, Qt::CaseInsensitive)
-                    || segment.heading.contains(term, Qt::CaseInsensitive);
-                if (!adjacentExample && hit < 0 && !inSection)
-                    continue;
-                domain::CandidateEvidence ev;
-                ev.resourceId = id;
-                ev.segmentId = segment.id;
-                ev.evidenceStart = qMax(0, hit - 120);
-                ev.evidenceText = segment.text.mid(ev.evidenceStart, 600);
-                if (excerpts.contains(ev.evidenceText))
-                    continue;
-                ev.evidenceEnd = ev.evidenceStart + ev.evidenceText.size();
-                ev.weight = hit >= 0 ? 1.0 : 0.8;
-                nextExample = adjacentExample ? -1 : segment.index + 1;
-                excerpts.append(ev.evidenceText);
-                candidate.evidence.append(ev);
-                if (excerpts.size() == 3)
-                    break;
+                PassageHit h;
+                h.resourceId = id;
+                h.segmentId = segment.id;
+                h.segmentIndex = segment.index;
+                h.text = segment.text.trimmed();
+                h.heading = segment.heading.trimmed();
+                h.score = score;
+                scored.append(h);
+                nextExample = segment.index + 1;
             }
-            if (excerpts.size() == 3)
+        }
+        std::stable_sort(scored.begin(), scored.end(),
+                         [](const PassageHit &a, const PassageHit &b) { return a.score > b.score; });
+        QList<PassageHit> picked;
+        QSet<QString> seenText;
+        for (const auto &h : scored)
+        {
+            const QString key = h.text.left(120);
+            if (seenText.contains(key))
+                continue;
+            seenText.insert(key);
+            picked.append(h);
+            if (picked.size() == 4)
                 break;
         }
-        if (excerpts.isEmpty())
+        const bool usedFallback = picked.isEmpty() && !defaultHits.isEmpty();
+        if (picked.isEmpty())
+            picked = defaultHits;
+        if (picked.isEmpty())
             continue;
-        candidate.summary = excerpts.first().left(140);
-        candidate.content = excerpts.join(QStringLiteral("\n\n"));
+
+        KnowledgeCandidate candidate = makeNodeCandidate(node, task, node.parentKnowledgeId,
+                                                          QString(), node.priority);
+        for (const auto &h : picked)
+        {
+            domain::CandidateEvidence ev;
+            ev.resourceId = h.resourceId;
+            ev.segmentId = h.segmentId;
+            ev.evidenceStart = 0;
+            ev.evidenceText = h.text.left(600);
+            const QString url = resourceUrls.value(h.resourceId).trimmed();
+            if (!url.isEmpty())
+                ev.evidenceText += QStringLiteral("（来源页面：%1）").arg(url);
+            ev.evidenceEnd = ev.evidenceText.size();
+            ev.weight = qBound(0.4, h.score / 6.0, 1.0);
+            ev.relationType = QStringLiteral("evidence");
+            ev.originType = QStringLiteral("source_quote");
+            candidate.evidence.append(ev);
+        }
+        candidate.summary = !existingDescription.isEmpty()
+            ? existingDescription
+            : (usedFallback
+                   ? QStringLiteral("「%1」：%2").arg(term, firstSentence(picked.first().text, 130))
+                   : firstSentence(picked.first().text, 140));
+        candidate.content = composePassageBody(term, picked, resourceTitles, resourceUrls);
+        if (usedFallback)
+            candidate.content += QStringLiteral("\n\n（以上为本次检索资料的相关段落，"
+                                                "供结合「%1」对照学习。）").arg(term);
         candidate.contentOrigin = QStringLiteral("source_quote");
-        candidate.algorithmVersion = QStringLiteral("passages-v1");
+        candidate.algorithmVersion = usedFallback ? QStringLiteral("passages-fallback-v2")
+                                                  : QStringLiteral("passages-v2");
         qint64 kid = 0;
         infra::KnowledgeRepository::UpsertOutcome outcome;
         err = knowledge.upsertCandidate(task.subjectId, candidate, &outcome, &kid);
@@ -266,6 +482,83 @@ AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
                 return err;
         }
     }
+    return AppError::ok();
+}
+
+/// 兜底：把已从检索结果/证据落库但正文仍为空的候选，用真实资料片段补齐正文。
+AppError fillMissingCandidateBodiesForTask(infra::Database &db, const DiscoveryTaskRecord &task)
+{
+    infra::KnowledgeRepository knowledge(db);
+    infra::DiscoveryRepository discovery(db);
+    QList<domain::KnowledgeNode> nodes;
+    AppError err = knowledge.listNodes(task.subjectId, &nodes);
+    if (!err.isOk())
+        return err;
+    QList<domain::DiscoveryResultRecord> results;
+    (void)discovery.listResults(task.id, &results);
+    int filled = 0;
+    for (const auto &node : nodes)
+    {
+        if (node.reviewStatus != domain::KnowledgeReviewStatus::Candidate
+            || node.sourceType != QStringLiteral("auto")
+            || !node.content.trimmed().isEmpty())
+            continue;
+        QList<domain::KnowledgeEvidence> evidences;
+        (void)knowledge.listEvidence(node.id, &evidences);
+        QStringList snippets;
+        QStringList sources;
+        for (const auto &ev : evidences)
+        {
+            const QString t = ev.evidenceText.trimmed();
+            if (t.isEmpty() || t.startsWith(QStringLiteral("发现节点：")))
+                continue;
+            const QString clean = t.section(QStringLiteral("（来源页面："), 0, 0).trimmed();
+            if (clean.size() < 12)
+                continue;
+            if (!snippets.contains(clean))
+                snippets.append(clean);
+            const QString url = ev.resourceUrl.trimmed().isEmpty()
+                ? t.section(QStringLiteral("（来源页面："), 1).section(QStringLiteral("）"), 0, 0).trimmed()
+                : ev.resourceUrl.trimmed();
+            if (!url.isEmpty() && !sources.contains(url))
+                sources.append(url);
+            if (snippets.size() >= 3)
+                break;
+        }
+        if (snippets.isEmpty())
+        {
+            for (const auto &r : results)
+            {
+                const QString s = r.snippet.trimmed();
+                if (s.size() < 20 || s.startsWith(QStringLiteral("标签")))
+                    continue;
+                if (!snippets.contains(s))
+                    snippets.append(s);
+                if (!r.url.trimmed().isEmpty() && !sources.contains(r.url.trimmed()))
+                    sources.append(r.url.trimmed());
+                if (snippets.size() >= 2)
+                    break;
+            }
+        }
+        if (snippets.isEmpty())
+            continue;
+        QString body = QStringLiteral("「%1」的相关资料摘录：\n%2")
+                           .arg(node.name.trimmed(), snippets.join(QStringLiteral("\n\n")));
+        if (!sources.isEmpty())
+            body += QStringLiteral("\n\n来源：%1").arg(sources.mid(0, 3).join(QStringLiteral("；")));
+        const QString desc = node.description.trimmed();
+        const bool hasMeaningfulDesc = !desc.isEmpty()
+            && !desc.startsWith(QStringLiteral("知识发现候选"))
+            && !desc.startsWith(QStringLiteral("来自知识发现任务"))
+            && node.contentOrigin != QStringLiteral("model_generated");
+        const QString summary = hasMeaningfulDesc ? desc : firstSentence(snippets.first(), 140);
+        err = knowledge.updateNode(node.id, node.name, summary, body, node.difficulty,
+                                   node.estimatedMinutes, node.importance);
+        if (!err.isOk())
+            return err;
+        ++filled;
+    }
+    Q_UNUSED(filled);
     return AppError::ok();
 }
 
@@ -316,6 +609,20 @@ KnowledgeDiscoveryEngine::KnowledgeDiscoveryEngine(infra::Database &db,
 QString KnowledgeDiscoveryEngine::algorithmVersion()
 {
     return QStringLiteral("e11-engine-v1");
+}
+
+AppError KnowledgeDiscoveryEngine::fillMissingCandidateBodies(infra::Database &db,
+                                                               qint64 subjectId, qint64 taskId)
+{
+    if (subjectId <= 0 || taskId <= 0)
+        return AppError::ok();
+    domain::DiscoveryTaskRecord task;
+    const AppError err = infra::DiscoveryRepository(db).findTask(taskId, &task);
+    if (!err.isOk())
+        return err;
+    if (task.subjectId != subjectId)
+        return AppError::ok();
+    return fillMissingCandidateBodiesForTask(db, task);
 }
 
 AppError KnowledgeDiscoveryEngine::run(qint64 taskId,
@@ -1091,6 +1398,8 @@ AppError KnowledgeDiscoveryEngine::runInternal(qint64 taskId, qint64 onlyNodeId,
         && stop != DiscoveryStopReason::Cancelled)
     {
         fatalError = attachPassages(m_db, task, ctl);
+        if (fatalError.isOk())
+            fatalError = fillMissingCandidateBodiesForTask(m_db, task);
         if (ctl->isCancelled())
             stop = DiscoveryStopReason::Cancelled;
         if (!fatalError.isOk())

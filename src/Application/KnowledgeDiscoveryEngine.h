@@ -78,6 +78,10 @@ public:
                                       const ProgressCallback &progress,
                                       domain::DiscoveryRunSummary *outSummary);
 
+    /// 知识树构建完成后兜底补齐仍缺正文的自动候选（只用本次任务的真实检索证据/摘要）。
+    static domain::AppError fillMissingCandidateBodies(infra::Database &db, qint64 subjectId,
+                                                       qint64 taskId);
+
 private:
     domain::AppError runInternal(qint64 taskId, qint64 onlyNodeId,
                                  const std::shared_ptr<DiscoveryControl> &control,

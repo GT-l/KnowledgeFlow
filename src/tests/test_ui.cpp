@@ -46,6 +46,7 @@ private slots:
     void dataUnavailableDisablesDataPagesAndShowsRetry();
     void homeDistinguishesDataErrorFromEmptyState();
     void nativeTitleBarAndSidebarScroll();
+    void themeFollowsSystemColorScheme();
 
     // ---- B09：组卷页在服务缺失时必须明说「不可用」，不得伪装成空卷 ----
     void quizPageStatesServiceUnavailable();
@@ -209,6 +210,28 @@ void TestUi::nativeTitleBarAndSidebarScroll()
     QVERIFY(!win.findChild<QWidget *>(QStringLiteral("titleBar")));
     QVERIFY(win.close());
     QVERIFY(!win.isVisible());
+}
+
+void TestUi::themeFollowsSystemColorScheme()
+{
+    const QByteArray original = qgetenv("KF_THEME");
+    qputenv("KF_THEME", "light");
+    presentation::Theme::apply();
+    QVERIFY(!presentation::Theme::isDark());
+    QVERIFY(qApp->styleSheet().contains(QStringLiteral("#F2F6FC")));
+
+    qputenv("KF_THEME", "dark");
+    presentation::Theme::apply();
+    QVERIFY(presentation::Theme::isDark());
+    QVERIFY(qApp->styleSheet().contains(QStringLiteral("#0A1220")));
+    QVERIFY(qApp->styleSheet().contains(QStringLiteral("chevron-down-dark.png")));
+    QVERIFY(presentation::Theme::accent().lightness() > 100);
+
+    if (original.isNull())
+        qunsetenv("KF_THEME");
+    else
+        qputenv("KF_THEME", original);
+    presentation::Theme::apply();
 }
 
 void TestUi::dataUnavailableDisablesDataPagesAndShowsRetry()

@@ -345,10 +345,6 @@ QWidget *SectionCard::buildCodeWidget(const QString &code)
     edit->setFont(mono);
     const int lines = qBound(3, code.count(QLatin1Char('\n')) + 1, 16);
     edit->setFixedHeight(lines * 20 + 18);
-    edit->setStyleSheet(QStringLiteral(
-        "QPlainTextEdit#codeBlock { background: #1E2430; color: #E6EDF3; border: none; "
-        "border-radius: 8px; padding: 8px; selection-background-color: %1; }")
-                            .arg(Theme::accent().name()));
     lay->addWidget(edit);
     return container;
 }
@@ -364,10 +360,7 @@ QWidget *SectionCard::buildFormulaWidget(const QString &text)
     QFont font = label->font();
     font.setPointSize(font.pointSize() + 1);
     label->setFont(font);
-    label->setStyleSheet(QStringLiteral(
-        "QLabel#formulaBlock { background: #F1F5FB; color: %1; border-left: 3px solid %2; "
-        "border-radius: 6px; padding: 14px; }")
-                             .arg(Theme::textPrimary().name(), Theme::accent().name()));
+    // 视觉样式统一由 Theme 全局 QSS 提供，随系统深浅色自动切换。
     return label;
 }
 
@@ -475,9 +468,6 @@ QWidget *SectionCard::buildSelfCheckWidget(const QString &text)
         answerLabel->setTextFormat(Qt::RichText);
         answerLabel->setWordWrap(true);
         answerLabel->setText(QStringLiteral("<b>参考答案：</b><br/>") + markdownToHtml(answer));
-        answerLabel->setStyleSheet(QStringLiteral(
-            "QLabel#selfCheckAnswer { background: #F0F7F2; color: %1; border-radius: 6px; padding: 10px; }")
-                                       .arg(Theme::textPrimary().name()));
         answerLabel->setVisible(false);
         m_selfCheckAnswer = answerLabel;
         lay->addWidget(answerLabel);

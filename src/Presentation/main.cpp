@@ -1,6 +1,8 @@
 #include <QApplication>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QIcon>
+#include <QObject>
 
 #include "Application/AcquisitionService.h"
 #include "Application/AdaptivePlanService.h"
@@ -39,6 +41,26 @@
 #include "Presentation/MainWindow.h"
 #include "Presentation/Theme.h"
 
+namespace
+{
+/// 系统深浅色切换监听：收到 ThemeChange / ApplicationPaletteChange 时重刷全局 QSS。
+class SystemThemeWatcher : public QObject
+{
+public:
+    explicit SystemThemeWatcher(QObject *parent) : QObject(parent) {}
+protected:
+    bool eventFilter(QObject *obj, QEvent *ev) override
+    {
+        if (obj == qApp && (ev->type() == QEvent::ThemeChange
+                            || ev->type() == QEvent::ApplicationPaletteChange))
+        {
+            kf::presentation::Theme::apply();
+        }
+        return QObject::eventFilter(obj, ev);
+    }
+};
+} // namespace
+
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
@@ -48,6 +70,8 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName(kf::domain::AppPaths::applicationName());
     // 应用图标：窗口标题栏、任务栏/Dock、关于框统一使用（资源见 kf_resources.qrc）。
     app.setWindowIcon(QIcon(QStringLiteral(":/icons/appicon.png")));
+    SystemThemeWatcher themeWatcher(&app);
+    app.installEventFilter(&themeWatcher);
     kf::presentation::Theme::apply();
 
     // ---- 日志初始化（失败不阻断：退化为 stderr） ----

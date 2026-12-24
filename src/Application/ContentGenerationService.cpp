@@ -217,17 +217,25 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
             evidence.append(t);
     }
     QString evidenceBlock;
-    for (int i = 0; i < evidence.size() && i < 3; ++i)
+    for (int i = 0; i < evidence.size() && i < 5; ++i)
     {
         if (!evidenceBlock.isEmpty())
             evidenceBlock += QLatin1Char('\n');
-        evidenceBlock += clipped(evidence.at(i), 500);
+        evidenceBlock += clipped(evidence.at(i), 600);
     }
 
-    QString material = content.isEmpty() ? desc : content;
-    if (!evidenceBlock.isEmpty())
-        material = material.isEmpty() ? evidenceBlock : material + QLatin1Char('\n') + evidenceBlock;
-    material = material.trimmed();
+    // 正文与简介同时存在时都要保留：简介常给出定义，正文给出展开依据，
+    // 只取其一会让默认课程内容突然变薄。
+    QStringList materialParts;
+    if (!content.isEmpty())
+        materialParts.append(content);
+    if (!desc.isEmpty() && (content.isEmpty() || !content.contains(desc)))
+        materialParts.append(desc);
+    if (!evidenceBlock.isEmpty() && !materialParts.contains(evidenceBlock))
+        materialParts.append(evidenceBlock);
+    QString material = materialParts.join(QStringLiteral("\n\n")).trimmed();
+    if (material.size() > 3600)
+        material = clipped(material, 3600);
 
     const QString code = extractCodeBlock(material);
 
@@ -296,7 +304,8 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
     // 4. 核心原理（可学性门槛：≥80 字）
     QString principle;
     if (!material.isEmpty())
-        principle = QStringLiteral("核心原理（据知识点正文与资料整理）：\n%1").arg(clipped(material, 1800));
+        principle = QStringLiteral("核心原理（据知识点正文与公开资料整理）：\n%1")
+                        .arg(clipped(material, 2600));
     else
         principle = QStringLiteral("资料不足：暂无「%1」的正文或资料依据，无法形成核心原理。").arg(title);
     add(SectionType::Principle, principle, ContentOrigin::SystemSummary, true);
@@ -356,7 +365,7 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
                       .arg(code);
     else if (material.size() >= 40)
         example = QStringLiteral("示例说明（据资料整理）：\n%1\n请把它拆成前提条件、执行步骤与结果三部分复现。")
-                      .arg(clipped(material, 500));
+                      .arg(clipped(material, 900));
     else
         example = QStringLiteral("资料中暂无可用示例（需至少 40 字资料），请补充资料或启用 AI 增强后重试。");
     add(SectionType::Example, example, ContentOrigin::SystemSummary, true);

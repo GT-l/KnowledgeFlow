@@ -22,7 +22,7 @@
 ## 3. 验收证据摘要
 
 - 本地全量门禁（Windows / Qt 6.9.1 / MSYS2 UCRT64 GCC / Ninja / Release）：`bash scripts/run_tests.sh` → **73/73 套件通过、0 warning**（Total 137.10s；报告 `build-release-e12r/test-results/`；中文仓库路径经 `subst K:` 映射后从 `/k` 执行）。
-- CI 首轮 macOS x64 车道在 `kf_ui` 的 `nativeTitleBarAndSidebarScroll` 失败：新测试用固定 `qWait(20)` 等待滚动区范围刷新，macOS runner 上布局尚未来得及完成。改为 `QTRY_VERIFY_WITH_TIMEOUT` / `QTRY_COMPARE_WITH_TIMEOUT` 条件等待后复跑本地全量门禁 → **73/73 通过、0 warning**（Total 115.11s）。
+- CI 首轮 macOS x64 车道在 `kf_ui` 的 `nativeTitleBarAndSidebarScroll` 失败：新测试假定展开高级工具后侧栏必然出现滚动条，但 macOS 字号下内容刚好放入 600px 视口（`maximum()==0` 属合法状态）。测试改为校验真正的不变量——侧栏内容高度不小于布局最小高度（不被压缩），视口不足时滚动范围足够，否则滚动范围为 0；同时用 `QTRY_*` 条件等待替代固定 `qWait(20)`。调整后本地全量门禁 → **73/73 通过、0 warning**。
 - 示例核对：`python3 scripts/check_cpp_course.py` → 12/12 示例编译运行并输出 OK。
 - 重点用例：`kf_quick_discovery`、`kf_e12rb_ui_e2e`、`test_ui`、`test_e12i_main_ia`（离线课程、正文匹配、课程预览与学习界面）。
 - 本地 Windows 便携包 `dist/KnowledgeFlow-0.1.3-Windows-x64.zip`（见 §5），隔离 PATH 启动冒烟通过（`schemaVersion=29`）。

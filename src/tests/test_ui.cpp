@@ -178,10 +178,29 @@ void TestUi::nativeTitleBarAndSidebarScroll()
     // 侧栏放进滚动区：960×600 最小窗口下导航项不会与分组标题挤压堆叠。
     auto *sidebarScroll = win.findChild<QScrollArea *>(QStringLiteral("sidebarScroll"));
     QVERIFY(sidebarScroll != nullptr);
-    QVERIFY(sidebarScroll->widget() != nullptr);
-    // min 高度触发的滚动区范围刷新经 LayoutRequest 异步到达（macOS runner 上
-    // 可能晚于固定 20ms），用条件等待而不是固定睡眠，避免平台时序抖动。
-    QTRY_VERIFY_WITH_TIMEOUT(sidebarScroll->verticalScrollBar()->maximum() > 0, 3000);
+    auto *content = sidebarScroll->widget();
+    QVERIFY(content != nullptr);
+
+    // 平台字号不同：macOS 下展开后内容可能刚好放得进 600px 视口，Windows 下则可能超出。
+    // 真正要保证的不变量是「内容绝不被压缩」：内容高度不小于布局最小高度，
+    // 且当最小高度超过视口时滚动条必须提供足够的滚动范围。
+    QTRY_VERIFY_WITH_TIMEOUT(content->height() >= content->minimumSizeHint().height(), 3000);
+    const int viewportH = sidebarScroll->viewport()->height();
+    const int contentMinH = content->minimumSizeHint().height();
+    const int scrollMax = sidebarScroll->verticalScrollBar()->maximum();
+    const QString geom = QStringLiteral("window=%1x%2 viewportH=%3 contentH=%4 contentMinH=%5 scrollMax=%6")
+                             .arg(win.width()).arg(win.height()).arg(viewportH)
+                             .arg(content->height()).arg(contentMinH).arg(scrollMax);
+    QVERIFY2(content->height() >= contentMinH,
+             qPrintable(QStringLiteral("展开高级工具后侧栏内容被压缩：") + geom));
+    const int expectedMinScroll = qMax(0, contentMinH - viewportH);
+    QVERIFY2(scrollMax >= expectedMinScroll - 1,
+             qPrintable(QStringLiteral("侧栏滚动范围不足：") + geom));
+    if (expectedMinScroll > 0)
+        QTRY_VERIFY_WITH_TIMEOUT(sidebarScroll->verticalScrollBar()->maximum() > 0, 3000);
+    else
+        QCOMPARE(scrollMax, 0);
+
     // 收起高级工具后回到紧凑态（不需要滚动）。
     win.setAdvancedToolsExpanded(false);
     QTRY_COMPARE_WITH_TIMEOUT(sidebarScroll->verticalScrollBar()->maximum(), 0, 3000);

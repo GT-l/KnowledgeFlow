@@ -396,6 +396,26 @@ AppError CurriculumRepository::listLessonKnowledgeIds(qint64 lessonId, QList<qin
     return AppError::ok();
 }
 
+AppError CurriculumRepository::readyLessonForKnowledge(qint64 subjectId, qint64 knowledgeId,
+                                                       qint64 *out) const
+{
+    if (!out || subjectId <= 0 || knowledgeId <= 0)
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("请选择要学习的知识点"));
+    *out = 0;
+    QSqlQuery q(m_db.acquireForCurrentThread());
+    q.prepare(QStringLiteral(
+        "SELECT l.id FROM curriculum_lessons l JOIN lesson_knowledge_mapping k ON k.lesson_id=l.id "
+        "WHERE l.subject_id=? AND k.knowledge_id=? AND l.status='ready' ORDER BY l.id LIMIT 1"));
+    q.addBindValue(subjectId);
+    q.addBindValue(knowledgeId);
+    if (!q.exec())
+        return dbError(q, QStringLiteral("find ready lesson for knowledge"));
+    if (!q.next())
+        return AppError(ErrorCode::NotFound, QStringLiteral("本课尚未就绪，请在学习计划中查看进度。"));
+    *out = q.value(0).toLongLong();
+    return AppError::ok();
+}
+
 AppError CurriculumRepository::listReadyLessons(qint64 subjectId, QList<LessonRow> *out) const
 {
     const AppError err = listLessons(subjectId, out);

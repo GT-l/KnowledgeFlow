@@ -27,6 +27,7 @@
 #include "Application/ProviderRegistry.h"
 #include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
+#include "Application/StarterCourse.h"
 #include "Domain/AppPaths.h"
 #include "Domain/Discovery.h"
 #include "Domain/Knowledge.h"
@@ -125,6 +126,12 @@ private slots:
     void initTestCase();
     void oneClickBuildsCppKnowledgeSystem();
     void resultCardOffersPlanShortcut();
+    void localOnlyUsesStoredPassagesWithoutSearch_data()
+    {
+        QTest::addColumn<QString>("topic");
+        QTest::newRow("inherited-heading") << QStringLiteral("潮汐入门");
+        QTest::newRow("supplement-existing-course") << QStringLiteral("C++");
+    }
     void localOnlyUsesStoredPassagesWithoutSearch();
     void generateForSubjectCreatesVisiblePlan();
     void chipClickUsesTopicAndStartsGeneration();
@@ -168,6 +175,7 @@ void TestQuickDiscovery::oneClickBuildsCppKnowledgeSystem()
 
     // 用户唯一操作：输入主题 + 点一次按钮。
     input->setText(QStringLiteral("C++"));
+    page.findChild<QCheckBox *>(QStringLiteral("homeWebSearch"))->setChecked(true);
     QTest::mouseClick(button, Qt::LeftButton);
 
     auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));
@@ -229,27 +237,38 @@ void TestQuickDiscovery::oneClickBuildsCppKnowledgeSystem()
 
 void TestQuickDiscovery::localOnlyUsesStoredPassagesWithoutSearch()
 {
-    const QString topic = QStringLiteral("潮汐入门");
+    QFETCH(QString, topic);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Database db(QStringLiteral("local-sources"));
+    QVERIFY(db.open(dir.path() + QStringLiteral("/local.db")).isOk());
+    SubjectService subjects(db);
+    KnowledgeService knowledge(db);
+    const bool starter = StarterCourse::supports(topic);
     qint64 sid = 0;
-    QVERIFY(m_subjects->create(topic, QString(), QString(), &sid).isOk());
-    ResourceRepository resources(*m_db);
+    QVERIFY(subjects.create(topic, QString(), QString(), &sid).isOk());
+    ResourceRepository resources(db);
     ResourceRecord resource;
     resource.subjectId = sid;
     resource.url = QStringLiteral("file:///fixture/ocean.txt");
     resource.title = QStringLiteral("海洋笔记");
-    resource.content = QStringLiteral("潮汐入门：潮汐是海水在月球和太阳引潮力作用下产生的周期性涨落。");
+    resource.content = starter ? QStringLiteral("编译器可以通过静态检查发现不符合语法规则的表达式。")
+                               : QStringLiteral("潮汐是海水在月球和太阳引潮力作用下产生的周期性涨落。");
     resource.fetchedAt = Database::nowIsoUtc();
     qint64 rid = 0;
     QVERIFY(resources.save(resource, &rid).isOk());
     DocumentSegment segment;
     segment.text = resource.content;
+    segment.heading = QStringLiteral("第一章 ") + topic;
+    segment.sectionPath = segment.heading;
+    segment.headingLevel = 1;
     QVERIFY(resources.applyCleaned(rid, resource.title, QStringLiteral("zh"),
                                    ResourceRepository::hashContent(resource.content), {segment}).isOk());
     std::atomic_int requests{0};
     QuickDiscoveryServices services;
-    services.subjects = m_subjects.get();
-    services.knowledge = m_knowledge.get();
-    services.database = m_db.get();
+    services.subjects = &subjects;
+    services.knowledge = &knowledge;
+    services.database = &db;
     services.discoveryCallbacks.search = [&requests](const QString &, const QString &, int,
         const QStringList &, CancellationToken, QList<SearchResultItem> *) {
         ++requests;
@@ -260,12 +279,17 @@ void TestQuickDiscovery::localOnlyUsesStoredPassagesWithoutSearch()
     auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));
     auto *preview = page.findChild<QLabel *>(QStringLiteral("homeEvidencePreview"));
     QVERIFY(local && tree && preview);
+    if (starter) QVERIFY(StarterCourse::prepare(db, sid).isOk());
     local->setChecked(true);
     QVERIFY(page.generateKnowledgeSystem(topic));
     QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 10000);
     QCOMPARE(requests.load(), 0);
     QCOMPARE(page.currentSubjectId(), sid);
     QVERIFY(page.usingLocalSourcesOnly());
+    const auto roots = tree->findItems(topic, Qt::MatchExactly | Qt::MatchRecursive);
+    QVERIFY(!roots.isEmpty());
+    tree->setCurrentItem(roots.first());
+    QVERIFY(!preview->text().contains(QStringLiteral("内置讲义")));
     QVERIFY2(preview->text().contains(resource.content), qPrintable(preview->text()));
     QVERIFY(preview->text().contains(resource.url));
 }
@@ -405,6 +429,7 @@ void TestQuickDiscovery::liveZhipuDiscoveryProducesReadableKnowledge()
         HomePage page(services);
         page.show();
         QVERIFY(kf::testutil::waitForWindowExposed(&page));
+        page.findChild<QCheckBox *>(QStringLiteral("homeWebSearch"))->setChecked(true);
         QVERIFY2(page.generateKnowledgeSystem(QStringLiteral("C++")),
                  "应启动真实联网知识发现");
         auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));

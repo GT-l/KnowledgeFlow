@@ -77,6 +77,8 @@ public:
     /// 按主键读取单个课时（E12-D 内容生成按课时 id 处理）。
     domain::AppError findLesson(qint64 lessonId, LessonRow *out) const;
     /// 只返回 ready 课时——E12-E 排课的唯一入口。
+    /// 直接从知识点进入其已就绪的课时，未生成时返回 NotFound。
+    domain::AppError readyLessonForKnowledge(qint64 subjectId, qint64 knowledgeId, qint64 *out) const;
     domain::AppError listReadyLessons(qint64 subjectId, QList<LessonRow> *out) const;
     domain::AppError listSections(qint64 lessonId, QList<SectionRow> *out) const;
     /// 课时映射的知识点 id（primary 优先，按 sort_order）；E12-D 内容生成唯一知识点来源。

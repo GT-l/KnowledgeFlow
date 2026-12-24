@@ -94,6 +94,8 @@ add_library(kf_core STATIC
     src/Application/CurriculumGenerationJob.cpp
     src/Application/ContentGenerationService.h
     src/Application/ContentGenerationService.cpp
+    src/Application/StarterCourse.h
+    src/Application/StarterCourse.cpp
     src/Application/ContentGenerationJob.h
     src/Application/ContentGenerationJob.cpp
     src/Application/GenerationOrchestrator.h

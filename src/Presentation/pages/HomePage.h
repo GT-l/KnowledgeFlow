@@ -45,7 +45,7 @@ namespace presentation
 /**
  * @brief 首页 = 一步式知识发现入口。
  *
- * 用户只需要输入主题（例如 C++）并点击「生成知识体系」，页面会自动完成：
+ * 输入主题后点击「查看课程」。C++ 默认直接读取内置讲义，其余主题或选择补充资料时执行：
  * 主题理解 → 领域包关键词计划 → 多来源检索 → 知识点抽取 → 知识树构建，用户核对后确认，
  * 并在同一页展示「发生了什么 / 得到什么 / 下一步做什么」。
  *
@@ -148,6 +148,7 @@ private:
     QProgressBar *m_progressBar = nullptr;
     QPushButton *m_cancelButton = nullptr;
     QPushButton *m_openKnowledgeButton = nullptr;
+    QPushButton *m_studySelected = nullptr;
     QPushButton *m_goPlanButton = nullptr;
     QTreeWidget *m_resultTree = nullptr;
     QLabel *m_preview = nullptr;
@@ -155,6 +156,9 @@ private:
     QSpinBox *m_minutes = nullptr;
     bool m_courseReady = false;
     QCheckBox *m_localOnly = nullptr;
+    QCheckBox *m_supplement = nullptr;
+    QPushButton *m_selectAll = nullptr;
+    int m_readableCount = 0;
     bool m_localRun = false;
     QScrollArea *m_scroll = nullptr;
 

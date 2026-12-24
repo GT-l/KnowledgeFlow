@@ -313,7 +313,7 @@ void TestE12IMainIa::homeContinueCardShowsInProgressLesson()
     QVERIFY(summary->text().contains(QStringLiteral("共 2 课时")));
     QVERIFY(summary->text().contains(QStringLiteral("学习中 1")));
     QVERIFY2(button->isVisible(), "有未完成课时时必须给出继续学习入口");
-    QCOMPARE(button->text(), QStringLiteral("继续学习 →"));
+    QCOMPARE(button->text(), QStringLiteral("继续学习"));
     QVERIFY(list->isVisible());
     QVERIFY(list->count() >= 1);
     QVERIFY(list->item(0)->text().contains(QStringLiteral("RAII")));
@@ -409,7 +409,7 @@ void TestE12IMainIa::homeContinueCardPrefersNeedsReviewAndHandlesAllMastered()
     QVERIFY2(meta->text().contains(QStringLiteral("掌握度 30")), qPrintable(meta->text()));
     QVERIFY(summary->text().contains(QStringLiteral("已掌握 1")));
     QVERIFY(summary->text().contains(QStringLiteral("需复习 1")));
-    QCOMPARE(button->text(), QStringLiteral("继续学习 →"));
+    QCOMPARE(button->text(), QStringLiteral("继续学习"));
 
     // 两个课时都掌握后如实告知，不再硬给「继续学习」按钮。
     QVERIFY(f.progress->applyEvaluation(weakLesson,
@@ -546,7 +546,7 @@ void TestE12IMainIa::myLearningPageShowsProgressSummaryAndContinue()
 
     // 默认选中「该接着学」的课时（学习中优先）。
     QVERIFY(continueButton->isVisible());
-    QCOMPARE(continueButton->text(), QStringLiteral("继续学习 →"));
+    QCOMPARE(continueButton->text(), QStringLiteral("继续学习"));
     QCOMPARE(lessonList->currentItem()->data(Qt::UserRole).toLongLong(), learningLesson);
 
     QSignalSpy spy(&page, &MyLearningPage::requestOpenLesson);

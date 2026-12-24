@@ -77,22 +77,29 @@ StudySessionPage::StudySessionPage(application::LessonProgressService *progress,
     m_titleLabel = new QLabel(QStringLiteral("学习会话"), this);
     m_titleLabel->setObjectName(QStringLiteral("sessionTitle"));
     m_titleLabel->setFont(Theme::fontTitle());
-    header->addWidget(m_titleLabel, 1);
+    auto *identity = new QVBoxLayout();
+    identity->setSpacing(3);
+    m_titleLabel->setWordWrap(true);
+    identity->addWidget(m_titleLabel);
+    header->addLayout(identity, 1);
 
     m_metaLabel = new QLabel(this);
     m_metaLabel->setObjectName(QStringLiteral("sessionMetaLabel"));
     m_metaLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::textSecondary().name()));
-    header->addWidget(m_metaLabel);
+    m_metaLabel->setWordWrap(true);
+    identity->addWidget(m_metaLabel);
 
     m_timeLabel = new QLabel(QStringLiteral("已学 0 分 0 秒"), this);
     m_timeLabel->setObjectName(QStringLiteral("sessionTimeLabel"));
-    header->addWidget(m_timeLabel);
+    auto *clock = new QVBoxLayout();
+    clock->addWidget(m_timeLabel);
 
     // E12-R-E：预计剩余时间（按课时估时与真实已学时长计算）。
     m_remainingLabel = new QLabel(this);
     m_remainingLabel->setObjectName(QStringLiteral("sessionRemainingLabel"));
     m_remainingLabel->setStyleSheet(QStringLiteral("color: %1;").arg(Theme::textSecondary().name()));
-    header->addWidget(m_remainingLabel);
+    clock->addWidget(m_remainingLabel);
+    header->addLayout(clock);
 
     m_pauseButton = new QPushButton(QStringLiteral("暂停"), this);
     m_pauseButton->setObjectName(QStringLiteral("sessionPauseButton"));
@@ -215,6 +222,10 @@ StudySessionPage::StudySessionPage(application::LessonProgressService *progress,
     });
     nav->addWidget(m_nextButton);
     nav->addStretch(1);
+    auto *notes = new QPushButton(QStringLiteral("笔记"), this);
+    notes->setObjectName(QStringLiteral("sessionNotesToggle"));
+    notes->setCheckable(true);
+    nav->addWidget(notes);
     right->addLayout(nav);
 
     // ---- E12-G/J：练习与自测（与章节内容共用右侧区域，点击「练习与自测」切换）----
@@ -295,6 +306,11 @@ StudySessionPage::StudySessionPage(application::LessonProgressService *progress,
     m_noteList->setObjectName(QStringLiteral("sessionNoteList"));
     m_noteList->setFixedHeight(76);
     right->addWidget(m_noteList);
+    for (QWidget *field : QList<QWidget *>{m_noteEdit, m_noteKey, m_noteSave, m_noteList})
+    {
+        field->hide();
+        connect(notes, &QPushButton::toggled, field, &QWidget::setVisible);
+    }
 
     body->addLayout(right, 1);
     outer->addLayout(body, 1);

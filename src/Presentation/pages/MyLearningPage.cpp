@@ -151,7 +151,7 @@ MyLearningPage::MyLearningPage(application::SubjectService *subjects,
 
     auto *progressActions = new QHBoxLayout();
     progressActions->setSpacing(8);
-    m_continueButton = new QPushButton(QStringLiteral("继续学习 →"), progressCard);
+    m_continueButton = new QPushButton(QStringLiteral("继续学习"), progressCard);
     m_continueButton->setObjectName(QStringLiteral("myLearningContinueButton"));
     m_continueButton->setCursor(Qt::PointingHandCursor);
     progressActions->addWidget(m_continueButton);
@@ -250,7 +250,7 @@ void MyLearningPage::updateContinueButton()
     const int status = m_lessonList->currentItem()->data(Qt::UserRole + 1).toInt();
     m_continueButton->setText(status == static_cast<int>(domain::LessonProgressStatus::Unvisited)
                                   ? QStringLiteral("开始学习 →")
-                                  : QStringLiteral("继续学习 →"));
+                                  : QStringLiteral("继续学习"));
 }
 
 void MyLearningPage::reloadSubjects()

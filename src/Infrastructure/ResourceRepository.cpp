@@ -469,7 +469,7 @@ AppError ResourceRepository::applyCleaned(qint64 id, const QString &title,
 }
 
 AppError ResourceRepository::listCleanedSegmentsBySubject(
-    qint64 subjectId, QHash<qint64, QList<domain::StoredSegment>> *out)
+    qint64 subjectId, QHash<qint64, QList<domain::StoredSegment>> *out, bool includeBuiltIn)
 {
     // FIX-05 F-32：单条 JOIN 查询替代「每篇资料一次 listSegments」。
     if (out)
@@ -487,11 +487,13 @@ AppError ResourceRepository::listCleanedSegmentsBySubject(
             "s.start_offset,s.end_offset,s.page_number,s.heading_level,s.section_path "
             "FROM resource_segments s JOIN resources r ON s.resource_id = r.id "
             "WHERE r.subject_id=:s AND r.status='cleaned' "
+            "AND (:builtin OR r.url NOT LIKE 'qrc:/courses/%') "
             "ORDER BY s.resource_id, s.segment_index, s.id")))
     {
         return sqlError(QStringLiteral("prepare list subject segments"), q.lastError());
     }
     q.bindValue(QStringLiteral(":s"), subjectId);
+    q.bindValue(QStringLiteral(":builtin"), includeBuiltIn ? 1 : 0);
     if (!q.exec())
         return sqlError(QStringLiteral("list subject segments"), q.lastError());
 

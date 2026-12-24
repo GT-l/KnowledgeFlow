@@ -4,11 +4,15 @@
 
 #include <QCoreApplication>
 #include <QLineEdit>
+#include <QCheckBox>
+#include <QTreeWidgetItemIterator>
+#include "Presentation/Theme.h"
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTreeWidget>
 #include <QSpinBox>
 #include <QLabel>
+#include <QDir>
 #include <QTemporaryDir>
 
 #include <memory>
@@ -26,6 +30,7 @@
 #include "Application/PacingService.h"
 #include "Application/StudyPlanService.h"
 #include "Application/SubjectService.h"
+#include "Application/StarterCourse.h"
 #include "Domain/Subject.h"
 #include "Infrastructure/CurriculumRepository.h"
 #include "Infrastructure/Database.h"
@@ -101,15 +106,24 @@ class TestE12RbUiE2e : public QObject
 private slots:
     void initTestCase() { qRegisterMetaType<qint64>("qint64"); }
     /// 场景 A（真实 UI）：用户输入主题 → 发现 → 人工确认 → 编排课程内容 → 进入学习页看到真实章节。
+    void createCourseFromUiAndStudy_data()
+    {
+        QTest::addColumn<bool>("online");
+        QTest::newRow("offline-cpp17") << false;
+        QTest::newRow("additional-web-page") << true;
+    }
     void createCourseFromUiAndStudy();
     /// 生成失败时 UI 显示真实原因，不显示空白页。
     void failureShowsHonestState();
+    void starterCourseRespectsExistingSubjects();
 };
 
 void TestE12RbUiE2e::createCourseFromUiAndStudy()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
+    QFETCH(bool, online);
+    Theme::apply();
     Database db(QStringLiteral("e12rb-ui-e2e"));
     QVERIFY(db.open(dir.path() + QStringLiteral("/e2e.db")).isOk());
 
@@ -141,7 +155,7 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
     services.discoveryCallbacks = makeRichOfflineCallbacks();
 
     MainWindow win(services);
-    win.resize(1180, 780);
+    win.resize(online ? 1180 : 960, online ? 780 : 600);
     win.show();
     QVERIFY(kf::testutil::waitForWindowExposed(&win));
 
@@ -157,31 +171,67 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
     auto *minutes = home->findChild<QSpinBox *>(QStringLiteral("homeDailyMinutes"));
     auto *preview = home->findChild<QLabel *>(QStringLiteral("homeEvidencePreview"));
     QVERIFY(topic && discover && tree && confirm && days && minutes && preview);
+    const auto capture = [&](const QString &name) {
+        const auto directory = qEnvironmentVariable("KF_CAPTURE_DIR");
+        if (online || directory.isEmpty()) return;
+        QCoreApplication::processEvents();
+        QVERIFY(win.grab().save(QDir(directory).filePath(name)));
+    };
+    capture(QStringLiteral("khome.png"));
     topic->setText(QStringLiteral("C++"));
+    auto *web = home->findChild<QCheckBox *>(QStringLiteral("homeWebSearch"));
+    QVERIFY(web && !web->isChecked());
+    web->setChecked(online);
     QSignalSpy requests(home, &HomePage::courseGenerationReady);
     discover->click();
     QTRY_VERIFY_WITH_TIMEOUT(tree->topLevelItemCount() > 0, 20000);
     QCOMPARE(requests.count(), 0);
-    const auto roots = tree->findItems(QStringLiteral("C++"), Qt::MatchExactly | Qt::MatchRecursive);
-    QVERIFY(!roots.isEmpty());
-    auto *root = roots.first();
-    tree->setCurrentItem(root);
-    QVERIFY2(preview->text().contains(QStringLiteral("https://docs.test/raii")), qPrintable(preview->text()));
-    QVERIFY(preview->text().contains(QStringLiteral("生命周期")));
-    QVERIFY(preview->text().contains(QStringLiteral("#include <memory>\nint main()")));
-    KnowledgeNode node;
-    QVERIFY(knowledge.find(root->data(0, Qt::UserRole).toLongLong(), &node).isOk());
-    const qint64 subjectId = node.subjectId;
-    QCOMPARE(node.reviewStatus, KnowledgeReviewStatus::Candidate);
-    QList<KnowledgeEvidence> evidence;
-    QVERIFY(knowledge.evidence(node.id, &evidence).isOk());
-    QVERIFY(!evidence.isEmpty());
-    QVERIFY(evidence.first().segmentId > 0);
-    QVERIFY(evidence.first().resourceId > 0);
-    QVERIFY(!knowledge.confirmSelection(subjectId, {node.id, -1}).isOk());
-    QVERIFY(knowledge.find(node.id, &node).isOk());
-    QCOMPARE(node.reviewStatus, KnowledgeReviewStatus::Candidate);
-    root->setCheckState(0, Qt::Checked);
+    const qint64 subjectId = home->currentSubjectId();
+    if (!online)
+    {
+        QCOMPARE(tree->topLevelItemCount(), 4);
+        int count = 0;
+        for (QTreeWidgetItemIterator it(tree); *it; ++it)
+        {
+            ++count;
+            auto *item = *it;
+            QCOMPARE(item->checkState(0), Qt::Unchecked);
+            tree->setCurrentItem(item);
+            QVERIFY(preview->text().contains(QStringLiteral("int main()")));
+            QVERIFY(preview->text().contains(QStringLiteral("参考答案")));
+            QVERIFY(preview->text().contains(QStringLiteral("内置讲义")));
+            QVERIFY(!preview->text().contains(QStringLiteral("docs.test")));
+        }
+        QCOMPARE(count, 12);
+        tree->setCurrentItem(tree->topLevelItem(0));
+        auto *all = home->findChild<QPushButton *>(QStringLiteral("homeSelectReadable"));
+        QVERIFY(all);
+        all->click();
+        capture(QStringLiteral("klesson.png"));
+    }
+    else
+    {
+        const auto roots = tree->findItems(QStringLiteral("C++"), Qt::MatchExactly | Qt::MatchRecursive);
+        QVERIFY(!roots.isEmpty());
+        auto *root = roots.first();
+        tree->setCurrentItem(root);
+        QVERIFY2(preview->text().contains(QStringLiteral("https://docs.test/raii")), qPrintable(preview->text()));
+        QVERIFY(preview->text().contains(QStringLiteral("生命周期")));
+        QVERIFY(preview->text().contains(QStringLiteral("#include <memory>\nint main()")));
+        KnowledgeNode node;
+        QVERIFY(knowledge.find(root->data(0, Qt::UserRole).toLongLong(), &node).isOk());
+        QCOMPARE(node.subjectId, subjectId);
+        QCOMPARE(node.reviewStatus, KnowledgeReviewStatus::Candidate);
+        QList<KnowledgeEvidence> evidence;
+        QVERIFY(knowledge.evidence(node.id, &evidence).isOk());
+        QVERIFY(!evidence.isEmpty());
+        QVERIFY(evidence.first().segmentId > 0);
+        QVERIFY(evidence.first().resourceId > 0);
+        QVERIFY(!knowledge.confirmSelection(subjectId, {node.id, -1}).isOk());
+        QVERIFY(knowledge.find(node.id, &node).isOk());
+        QCOMPARE(node.reviewStatus, KnowledgeReviewStatus::Candidate);
+        root->setCheckState(0, Qt::Checked);
+    }
     days->setValue(18);
     minutes->setValue(35);
     confirm->click();
@@ -193,14 +243,18 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
         GenerationTaskRepository::TaskRow task;
         if (!generation.statusFor(subjectId, &task).isOk())
             return false;
-        return task.status == GenerationStatus::Completed;
+        return task.status == GenerationStatus::Completed || task.status == GenerationStatus::NeedsRetry;
     }(), 20000);
 
+    GenerationTaskRepository::TaskRow completed;
+    QVERIFY(generation.statusFor(subjectId, &completed).isOk());
+    QVERIFY2(completed.status == GenerationStatus::Completed, qPrintable(completed.errorMessage));
     // 校验真实业务数据：课时 + 章节 + 计划任务都已落库。
     QList<CurriculumRepository::LessonRow> lessons;
     QVERIFY(CurriculumRepository(db).listLessons(subjectId, &lessons).isOk());
-    QCOMPARE(lessons.size(), 1);
-    QCOMPARE(lessons.first().title, QStringLiteral("C++"));
+    QCOMPARE(lessons.size(), online ? 1 : 12);
+    if (online) QCOMPARE(lessons.first().title, QStringLiteral("C++"));
+    else QVERIFY(lessons.first().title.contains(QStringLiteral("编译与输出")));
     QList<StudyPlan> saved;
     QVERIFY(plans.listBySubject(subjectId, &saved).isOk());
     QCOMPARE(saved.size(), 1);
@@ -216,13 +270,27 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
         QVERIFY(CurriculumRepository(db).listSections(l.id, &sections).isOk());
         bool sourced = false;
         for (const auto &section : sections)
-            if (section.type == SectionType::Source && section.content.contains(QStringLiteral("docs.test/raii")))
+            if (section.type == SectionType::Source && section.content.contains(online ? QStringLiteral("docs.test/raii") : QStringLiteral("内置讲义")))
                 sourced = true;
         QVERIFY(sourced);
+        if (!online)
+        {
+            bool code = false, quiz = false, body = false;
+            for (const auto &section : sections)
+            {
+                if (section.type == SectionType::Example)
+                    code = section.content.contains(QStringLiteral("int main()")) && section.content.contains(QStringLiteral("预期输出"));
+                if (section.type == SectionType::SelfCheck)
+                    quiz = section.content.contains(QStringLiteral("参考答案")) && !section.content.contains(QStringLiteral("能说明其定义"));
+                if (section.type == SectionType::Principle)
+                    body = section.content.size() >= 80;
+            }
+            QVERIFY(code && quiz && body);
+        }
         QVERIFY(sections.size()
                 >= ContentGenerationService::moduleCount(DomainTemplate::Programming));
     }
-    QVERIFY(readyLessons >= 1);
+    QCOMPARE(readyLessons, online ? 1 : 12);
 
     QTRY_VERIFY_WITH_TIMEOUT(confirm->isEnabled(), 5000);
     confirm->click();
@@ -230,12 +298,19 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
     QVERIFY(plans.listBySubject(subjectId, &saved).isOk());
     QCOMPARE(saved.size(), 1);
     win.navigateTo(MainWindow::PageHome);
-    // 真实 UI：点击「开始今天的学习」→ 直达独立学习会话页并看到真实教学内容。
-    auto *startToday = home->findChild<QPushButton *>(QStringLiteral("homeStartTodayButton"));
-    if (!startToday)
-        startToday = win.findChild<QPushButton *>(QStringLiteral("homeStartTodayButton"));
-    QVERIFY(startToday != nullptr);
-    QTest::mouseClick(startToday, Qt::LeftButton);
+    if (online)
+    {
+        auto *startToday = home->findChild<QPushButton *>(QStringLiteral("homeStartTodayButton"));
+        QVERIFY(startToday);
+        QTest::mouseClick(startToday, Qt::LeftButton);
+    }
+    else
+    {
+        auto *study = home->findChild<QPushButton *>(QStringLiteral("homeStudySelected"));
+        QVERIFY(study && study->isVisible() && study->isEnabled());
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+        study->click();
+    }
 
     auto *session = win.findChild<StudySessionPage *>();
     QVERIFY(session != nullptr);
@@ -243,7 +318,50 @@ void TestE12RbUiE2e::createCourseFromUiAndStudy()
                                  >= ContentGenerationService::moduleCount(DomainTemplate::Programming),
                              8000);
     QVERIFY(session->currentLessonId() > 0);
+    if (!online) QCOMPARE(session->currentLessonId(), lessons.at(1).id);
+    capture(QStringLiteral("kstudy.png"));
     QCOMPARE(win.currentPageIndex(), static_cast<int>(MainWindow::PageStudySession));
+}
+
+void TestE12RbUiE2e::starterCourseRespectsExistingSubjects()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Database db(QStringLiteral("starter-existing"));
+    QVERIFY(db.open(dir.path() + QStringLiteral("/starter.db")).isOk());
+    SubjectService subjects(db);
+    qint64 sid = 0;
+    QVERIFY(subjects.create(QStringLiteral("C++"), QString(), QString(), &sid).isOk());
+    KnowledgeRepository repo(db);
+    KnowledgeCandidate old;
+    old.name = QStringLiteral("指针");
+    old.algorithm = QStringLiteral("e11-discovery-engine");
+    old.summary = QStringLiteral("来自知识发现任务（C++）");
+    qint64 oldId = 0;
+    KnowledgeRepository::UpsertOutcome outcome;
+    QVERIFY(repo.upsertCandidate(sid, old, &outcome, &oldId).isOk());
+    KnowledgeService knowledge(db);
+    QuickDiscoveryServices services;
+    services.subjects = &subjects;
+    services.knowledge = &knowledge;
+    services.database = &db;
+    HomePage page(services);
+    for (int run = 0; run < 2; ++run)
+    {
+        QVERIFY(page.generateKnowledgeSystem(QStringLiteral("C++")));
+        QCOMPARE(page.currentSubjectId(), sid);
+        auto *tree = page.findChild<QTreeWidget *>(QStringLiteral("quickResultTree"));
+        QVERIFY(tree);
+        QCOMPARE(tree->topLevelItemCount(), 4);
+        int total = 0;
+        QVERIFY(repo.countBySubject(sid, &total).isOk());
+        QCOMPARE(total, 13);
+        KnowledgeNode original;
+        QVERIFY(repo.findNode(oldId, &original).isOk());
+        QCOMPARE(original.name, old.name);
+    }
+    QVERIFY(subjects.archive(sid).isOk());
+    QCOMPARE(StarterCourse::prepare(db, sid).code(), ErrorCode::PermissionDenied);
 }
 
 void TestE12RbUiE2e::failureShowsHonestState()

@@ -8,20 +8,18 @@ namespace kf
 namespace presentation
 {
 
-// v0.0.8：整体改为单一浅色系。侧栏与内容区同为浅色，靠描边/层次区分，
-// 不再使用「深色侧栏 + 浅色选中块」造成的深浅交替割裂感。
-QColor Theme::background()    { return QColor(0xF5, 0xF7, 0xFC); }
+QColor Theme::background()    { return QColor(0xFF, 0xFF, 0xFF); }
 QColor Theme::card()          { return QColor(0xFF, 0xFF, 0xFF); }
-QColor Theme::accent()        { return QColor(0x3B, 0x5B, 0xDB); }
-QColor Theme::accentSoft()    { return QColor(0xEA, 0xEF, 0xFF); }
-QColor Theme::sidebar()       { return QColor(0xFF, 0xFF, 0xFF); }
-QColor Theme::sidebarText()   { return QColor(0x5B, 0x64, 0x78); }
+QColor Theme::accent()        { return QColor(0x00, 0x68, 0xD4); }
+QColor Theme::accentSoft()    { return QColor(0xE1, 0xEE, 0xFF); }
+QColor Theme::sidebar()       { return QColor(0xF5, 0xF5, 0xF7); }
+QColor Theme::sidebarText()   { return QColor(0x3A, 0x3A, 0x3C); }
 QColor Theme::success()       { return QColor(0x12, 0x80, 0x5C); }
 QColor Theme::warning()       { return QColor(0xB5, 0x47, 0x08); }
 QColor Theme::error()         { return QColor(0xB4, 0x23, 0x18); }
-QColor Theme::textPrimary()   { return QColor(0x10, 0x18, 0x28); }
-QColor Theme::textSecondary() { return QColor(0x66, 0x70, 0x85); }
-QColor Theme::border()        { return QColor(0xE1, 0xE6, 0xEE); }
+QColor Theme::textPrimary()   { return QColor(0x1D, 0x1D, 0x1F); }
+QColor Theme::textSecondary() { return QColor(0x63, 0x63, 0x66); }
+QColor Theme::border()        { return QColor(0xDF, 0xDF, 0xE2); }
 
 QFont Theme::fontTitle()
 {
@@ -45,9 +43,9 @@ QFont Theme::fontSecondary()
     return f;
 }
 
-int Theme::sidebarWidth()   { return 224; }
-int Theme::radiusPx()       { return 10; }
-int Theme::controlHeight()  { return 38; }
+int Theme::sidebarWidth()   { return 196; }
+int Theme::radiusPx()       { return 8; }
+int Theme::controlHeight()  { return 24; }
 int Theme::spacingUnit()    { return 8; }
 
 QMargins Theme::pageMargins()
@@ -81,27 +79,9 @@ void Theme::apply()
     // 占位符：%1背景 %2主文字 %3侧栏 %4侧栏文字 %5强调浅底 %6卡片
     //          %7次文字 %8描边 %9圆角 %10控件高度 %11强调 %12强调浅描边 %13标题字号
     const QString qss = QStringLiteral(
-        "* { font-family: \"Microsoft YaHei UI\", \"PingFang SC\", \"Segoe UI\", sans-serif; }"
         "QMainWindow, QWidget { background: %1; color: %2; }"
         // QLabel 默认透明：否则会继承 QWidget 的浅灰底，在白侧栏/白顶栏上形成一块块色条。
         "QLabel { background: transparent; }"
-
-        // ---- 自绘标题栏：与软件浅色主题一致（软件名 + 最小化/最大化/关闭） ----
-        "QWidget#titleBar { background: %6; border-bottom: 1px solid %8; }"
-        "QLabel#titleBarBadge { background: %11; color: #FFFFFF; font-size: 11px; "
-        "  font-weight: 700; border-radius: 6px; }"
-        "QLabel#titleBarTitle { color: %2; font-size: 13px; font-weight: 700; }"
-        "QLabel#titleBarSub { color: %7; font-size: 11px; }"
-        "QPushButton#titleBarMinButton, QPushButton#titleBarMaxButton, "
-        "QPushButton#titleBarCloseButton { background: transparent; border: none; "
-        "  border-radius: 6px; min-height: 28px; max-height: 28px; min-width: 36px; "
-        "  max-width: 36px; padding: 0; font-size: 13px; color: %7; }"
-        "QPushButton#titleBarMinButton:hover, QPushButton#titleBarMaxButton:hover "
-        "{ background: #EEF1F6; color: %2; }"
-        "QPushButton#titleBarMinButton:pressed, QPushButton#titleBarMaxButton:pressed "
-        "{ background: #E1E6EE; }"
-        "QPushButton#titleBarCloseButton:hover { background: #E5484D; color: #FFFFFF; }"
-        "QPushButton#titleBarCloseButton:pressed { background: #C93A3F; color: #FFFFFF; }"
 
         // ---- 侧栏：统一浅色，右侧一道描边分区；选中项主色浅底 + 左侧色条 ----
         "QWidget#sidebar { background: %3; border-right: 1px solid %8; }"
@@ -109,34 +89,24 @@ void Theme::apply()
         "QScrollArea#sidebarScroll, QScrollArea#sidebarScroll > QWidget, "
         "QWidget#sidebarContent { background: transparent; border: none; }"
         "QLabel#appBrand { color: %2; font-size: 17px; font-weight: 700; padding: 8px 16px 0 16px; }"
-        "QLabel#appBrandSub { color: %7; font-size: 11px; padding: 0 16px 12px 16px; }"
-        // 分组标题是「层级」，字号必须大于其下的导航项（14px > 13px）。
-        "QLabel#navSection { color: #667085; font-size: 14px; font-weight: 700; "
-        "  padding: 16px 16px 4px 16px; }"
         "QPushButton#navItem { background: transparent; color: %4; border: none; "
-        "  border-left: 3px solid transparent; border-radius: 8px; text-align: left; "
-        "  padding: 8px 12px 8px 22px; min-height: 34px; font-size: 13px; }"
+        "  border-radius: 8px; text-align: left; "
+        "  padding: 4px 10px 4px 14px; min-height: 28px; font-size: 13px; }"
         "QPushButton#navItem:hover { background: %5; color: %2; }"
-        "QPushButton#navItem:checked { background: %5; color: %11; border-left: 3px solid %11; "
+        "QPushButton#navItem:checked { background: %5; color: %11; "
         "  font-weight: 700; }"
         "QPushButton#navItem:disabled { color: #BFC6D4; background: transparent; }"
         // E12-I：高级工具二级区（默认收起）+ 主导航层级区分
-        "QPushButton#navItem[primaryNav=\"true\"] { font-size: 14px; font-weight: 600; }"
+        "QPushButton#navItem[primaryNav=\"true\"] { font-size: 14px; font-weight: 500; }"
         "QPushButton#advancedToolsToggle { background: transparent; color: %7; border: none; "
-        "  border-radius: 8px; text-align: left; padding: 8px 12px 8px 22px; "
-        "  min-height: 34px; font-size: 12px; font-weight: 600; }"
+        "  border-radius: 8px; text-align: left; padding: 4px 10px 4px 14px; "
+        "  min-height: 28px; font-size: 13px; font-weight: 600; }"
         "QPushButton#advancedToolsToggle:hover { background: %5; color: %2; }"
         "QWidget#advancedToolsPanel { background: transparent; }"
         "QPushButton#navItem[advancedNav=\"true\"] { color: %7; font-size: 12px; "
         "  padding-left: 28px; min-height: 30px; }"
         "QPushButton#navItem[advancedNav=\"true\"]:checked { color: %11; }"
 
-        // ---- 顶部上下文栏 ----
-        "QWidget#topBar { background: %3; border-bottom: 1px solid %8; }"
-        "QLabel#topBarTitle { color: %2; font-size: 15px; font-weight: 600; }"
-        "QLabel#topBarSub { color: %7; font-size: 12px; }"
-
-        // ---- 按钮 ----
         "QPushButton { background: %6; color: %2; border: 1px solid %8; border-radius: %9px; "
         "  min-height: %10px; padding: 6px 16px; font-size: 13px; }"
         "QPushButton:hover { border-color: %12; background: %5; }"
@@ -222,7 +192,6 @@ void Theme::apply()
         "{ border: 2px solid %11; padding: 3px 9px; }"
         "QLineEdit:disabled, QSpinBox:disabled, QDateEdit:disabled, QComboBox:disabled "
         "{ background: #F1F3F7; color: #A6AEBD; }"
-        "QLineEdit#topicInput { font-size: 17px; min-height: 46px; padding: 6px 14px; }"
         // 下拉框/日期/自旋框右侧给箭头留位置，文字不再压到箭头上。
         // 主题/来源等下拉框在空状态或短文本时会被压缩到只剩箭头，统一给最小宽度。
         "QComboBox { padding-right: 28px; min-width: 150px; }"
@@ -268,8 +237,7 @@ void Theme::apply()
         // ---- 卡片与分组 ----
         "QFrame#card, QWidget#card { background: %6; border: 1px solid %8; border-radius: %9px; }"
         "QFrame#heroCard, QWidget#heroCard { "
-        "  background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #FFFFFF, stop:1 %5); "
-        "  border: 1px solid %12; border-radius: %9px; }"
+        "  background: transparent; border: none; }"
         "QGroupBox { background: %6; border: 1px solid %8; border-radius: %9px; "
         "  margin-top: 10px; padding: 12px 12px 10px 12px; font-size: 13px; }"
         "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; "
@@ -419,6 +387,15 @@ void Theme::apply()
         "QScrollBar::handle:horizontal { background: #CFD6E4; border-radius: 5px; min-width: 30px; }"
         "QScrollBar::handle:horizontal:hover { background: #98A2B3; }"
         "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }"
+        "QLabel#homeEvidencePreview { color: %2; font-size: 15px; padding: 6px 14px; }"
+        "QTreeWidget#quickResultTree, QListWidget#sessionSectionList { border: none; background: %3; }"
+        "QTreeWidget#quickResultTree::item, QListWidget#sessionSectionList::item { border: none; padding: 6px; }"
+        "QLineEdit#topicInput { min-height: 32px; padding: 4px 12px; background: %3; font-size: 15px; }"
+        "QLineEdit#topicInput:focus { border: 1px solid %11; }"
+        "QPushButton#homeGenerateButton { min-height: 28px; }"
+        "QPushButton#sessionNextButton { background: %11; color: white; border-color: %11; }"
+        "QPushButton#sessionNextButton:disabled { background: %3; color: %7; border-color: %8; }"
+        "QPushButton:focus { border-color: %11; }"
         "QToolTip { background: %6; color: %2; border: 1px solid %8; "
         "  border-radius: 6px; padding: 5px 8px; font-size: 12px; }"
         )

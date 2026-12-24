@@ -181,9 +181,6 @@ public:
     int currentPageIndex() const;
     void navigateTo(int pageIndex);
 
-    /// 自绘标题栏（与软件主题一致）：窗口无系统边框，最小化/最大化/关闭由标题栏按钮完成。
-    bool isCustomTitleBar() const { return m_titleBar != nullptr; }
-
     /// 数据层当前是否可用（FIX-04 F-26，供 UI 测试断言）。
     bool isDataAvailable() const { return m_dataAvailable; }
     QString dataErrorMessage() const { return m_dataReason; }
@@ -201,23 +198,13 @@ signals:
     void subjectCreated(); ///< A04：主题新建/修改后，通知首页刷新
     void dataAvailabilityChanged(bool available);
 
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-    void changeEvent(QEvent *event) override;
-#ifdef Q_OS_WIN
-    bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
-#endif
-
 private:
-    QWidget *makeTitleBar(QWidget *parent);
     QWidget *makeSidebar(QWidget *pageContainer);
     QWidget *makeErrorBanner(QWidget *parent);
     QPushButton *addNavButton(QVBoxLayout *lay, const QString &text, int pageIndex);
     void buildPages();
     void applyDataAvailability();
     void onRetryClicked();
-    void toggleMaximized();
-    void updateWindowButtons();
     void startTodayLearning();
     /// E12-R-B：课程生产链完成 → 刷新首页/计划/今日页，必要时直达学习页。
     void onGenerationFinished(qint64 subjectId, int errorCode, const QString &errorMessage,
@@ -234,18 +221,10 @@ private:
     bool m_dataAvailable = true;
 
     QStackedWidget *m_stack = nullptr;
-    QWidget *m_titleBar = nullptr;
-    QPushButton *m_minButton = nullptr;
-    QPushButton *m_maxButton = nullptr;
-    QPushButton *m_closeButton = nullptr;
     QWidget *m_banner = nullptr;
-    QLabel *m_topTitle = nullptr;
-    QLabel *m_topSub = nullptr;
     QLabel *m_bannerText = nullptr;
     QPushButton *m_retryButton = nullptr;
     QList<QPushButton *> m_navButtons;
-    QPoint m_dragOffset;
-    bool m_dragging = false;
     HomePage *m_homePage = nullptr;
     application::GenerationOrchestratorJob *m_generationJob = nullptr;
     std::shared_ptr<domain::ISemanticEnhancer> m_enhancer;

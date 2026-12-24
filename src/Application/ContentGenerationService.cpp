@@ -1,4 +1,5 @@
 #include "Application/ContentGenerationService.h"
+#include "Application/StarterCourse.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -245,6 +246,8 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
     QString baseConcept;
     if (!conceptOverride.isEmpty())
         baseConcept = conceptOverride;
+    else if (!content.isEmpty())
+        baseConcept = clipped(content.section(QStringLiteral("\n\n"), 0, 0), 500);
     else if (!desc.isEmpty())
         baseConcept = clipped(desc, 200);
     else if (!evidence.isEmpty())
@@ -459,6 +462,10 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
         source = QStringLiteral("资料与依据：本节由主题「%1」的知识点与依赖关系整理（system_summary），暂无外部资料引用。")
                      .arg(subject);
     add(SectionType::Source, source, ContentOrigin::SystemSummary, !m.sourceLines.isEmpty());
+
+    const auto guide = StarterCourse::sections(content);
+    for (auto it = guide.constBegin(); it != guide.constEnd(); ++it)
+        add(it.key(), it.value(), ContentOrigin::PackSeed, true);
 
     // 按该教学策略的模块清单与顺序输出（动态模块，不再是固定 16 项）。
     QList<SectionDraft> out;

@@ -45,7 +45,7 @@ private slots:
     // ---- FIX-04 F-26/F-27：数据不可用必须可见、可重试、不得伪装空状态 ----
     void dataUnavailableDisablesDataPagesAndShowsRetry();
     void homeDistinguishesDataErrorFromEmptyState();
-    void customTitleBarAndSidebarScroll();
+    void nativeTitleBarAndSidebarScroll();
 
     // ---- B09：组卷页在服务缺失时必须明说「不可用」，不得伪装成空卷 ----
     void quizPageStatesServiceUnavailable();
@@ -161,7 +161,7 @@ void TestUi::allNavButtonsNavigable()
     }
 }
 
-void TestUi::customTitleBarAndSidebarScroll()
+void TestUi::nativeTitleBarAndSidebarScroll()
 {
     presentation::MainWindow win(m_service.get());
     win.resize(960, 600);
@@ -173,17 +173,6 @@ void TestUi::customTitleBarAndSidebarScroll()
     win.setAdvancedToolsExpanded(true);
     QTest::qWait(20);
 
-    // 标题栏不再使用系统原生边框：软件名与最小化/最大化/关闭都在软件自己的主题里。
-    QVERIFY(win.windowFlags().testFlag(Qt::FramelessWindowHint));
-    QVERIFY(win.isCustomTitleBar());
-    auto *titleBar = win.findChild<QWidget *>(QStringLiteral("titleBar"));
-    auto *title = win.findChild<QLabel *>(QStringLiteral("titleBarTitle"));
-    auto *minBtn = win.findChild<QPushButton *>(QStringLiteral("titleBarMinButton"));
-    auto *maxBtn = win.findChild<QPushButton *>(QStringLiteral("titleBarMaxButton"));
-    auto *closeBtn = win.findChild<QPushButton *>(QStringLiteral("titleBarCloseButton"));
-    QVERIFY(titleBar != nullptr && title != nullptr);
-    QCOMPARE(title->text(), QStringLiteral("KnowledgeFlow"));
-    QVERIFY(minBtn != nullptr && maxBtn != nullptr && closeBtn != nullptr);
     QCOMPARE(win.windowTitle(), QStringLiteral("KnowledgeFlow"));
 
     // 侧栏放进滚动区：960×600 最小窗口下导航项不会与分组标题挤压堆叠。
@@ -197,8 +186,9 @@ void TestUi::customTitleBarAndSidebarScroll()
     QTest::qWait(20);
     QCOMPARE(sidebarScroll->verticalScrollBar()->maximum(), 0);
 
-    // 关闭按钮可用（自绘按钮必须真的关得掉窗口）。
-    QTest::mouseClick(closeBtn, Qt::LeftButton);
+    QVERIFY(!win.windowFlags().testFlag(Qt::FramelessWindowHint));
+    QVERIFY(!win.findChild<QWidget *>(QStringLiteral("titleBar")));
+    QVERIFY(win.close());
     QVERIFY(!win.isVisible());
 }
 

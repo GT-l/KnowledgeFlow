@@ -489,11 +489,12 @@ QWidget *SectionCard::buildRichTextWidget(const QString &markdown)
 {
     auto *label = new QLabel(this);
     label->setObjectName(QStringLiteral("sectionText"));
+    label->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     label->setTextFormat(Qt::RichText);
     label->setWordWrap(true);
-    label->setText(markdownToHtml(markdown));
-    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    label->setStyleSheet(QStringLiteral("color: %1; line-height: 160%;")
+    label->setText(QStringLiteral("<div style=\"line-height: 135%\">%1</div>").arg(markdownToHtml(markdown)));
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+    label->setStyleSheet(QStringLiteral("color: %1; font-size: 16px;")
                              .arg(Theme::textPrimary().name()));
     return label;
 }

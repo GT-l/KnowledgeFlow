@@ -182,7 +182,8 @@ AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
     if (!err.isOk())
         return err;
     QHash<qint64, QList<domain::StoredSegment>> documents;
-    err = infra::ResourceRepository(db).listCleanedSegmentsBySubject(task.subjectId, &documents);
+    err = infra::ResourceRepository(db).listCleanedSegmentsBySubject(
+        task.subjectId, &documents, /*includeBuiltIn=*/false);
     if (!err.isOk() || documents.isEmpty())
         return err;
     auto ids = documents.keys();
@@ -214,7 +215,8 @@ AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
             int nextExample = -1;
             for (const auto &segment : doc.value())
             {
-                if (!segment.heading.isEmpty() || segment.text.size() < 12)
+                // HTML 的标题行本身不算正文。TXT、Markdown、PDF 的正文会继承标题。
+                if (segment.text.trimmed() == segment.heading.trimmed() || segment.text.size() < 12)
                     continue;
                 const int hit = segment.text.indexOf(term, 0, Qt::CaseInsensitive);
                 const bool adjacentExample = segment.index == nextExample
@@ -223,8 +225,10 @@ AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
                         || segment.text.startsWith(QStringLiteral("print("))
                         || segment.text.endsWith(QLatin1Char(';'))
                         || segment.text.contains(QStringLiteral("int main(")));
-                if (!adjacentExample && hit < 0 && segment.sectionPath.section(QStringLiteral(" > "), -1)
-                                   .compare(term, Qt::CaseInsensitive) != 0)
+                const QString section = segment.sectionPath.section(QStringLiteral(" > "), -1);
+                const bool inSection = section.contains(term, Qt::CaseInsensitive)
+                    || segment.heading.contains(term, Qt::CaseInsensitive);
+                if (!adjacentExample && hit < 0 && !inSection)
                     continue;
                 domain::CandidateEvidence ev;
                 ev.resourceId = id;

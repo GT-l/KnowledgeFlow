@@ -64,7 +64,8 @@ public:
     /// FIX-05 F-32：一次查询取回该主题下 status='cleaned' 资料的全部片段，
     /// 按 resourceId 归组——替代「遍历资料逐条 listSegments」的 N+1 查询。
     AppError listCleanedSegmentsBySubject(
-        qint64 subjectId, QHash<qint64, QList<domain::StoredSegment>> *out);
+        qint64 subjectId, QHash<qint64, QList<domain::StoredSegment>> *out,
+        bool includeBuiltIn = true);
 
 private:
     AppError insert(const domain::ResourceRecord &record, qint64 *outId);

@@ -45,7 +45,7 @@ void TeachingStrategyRegistry::registerBuiltins()
         p.key = QStringLiteral("programming");
         p.label = QStringLiteral("编程与软件工程");
         p.topicKeywords = {
-            QStringLiteral("c++"), QStringLiteral("python"), QStringLiteral("java"),
+            QStringLiteral("c++"), QStringLiteral("cpp"), QStringLiteral("python"), QStringLiteral("java"),
             QStringLiteral("rust"), QStringLiteral("编程"), QStringLiteral("代码"),
             QStringLiteral("程序"), QStringLiteral("算法"), QStringLiteral("函数"),
             QStringLiteral("指针"), QStringLiteral("stl"), QStringLiteral("linux"),
@@ -280,7 +280,7 @@ DomainTemplate TeachingStrategyRegistry::resolve(const QString &topic,
                                                  const QString &contentHint) const
 {
     auto find = [this](const QString &rawText) -> const TeachingStrategyProfile * {
-        const QString text = rawText.toLower();
+        const QString text = rawText.normalized(QString::NormalizationForm_KC).toLower();
         if (text.trimmed().isEmpty())
             return nullptr;
         for (const auto &p : m_profiles)

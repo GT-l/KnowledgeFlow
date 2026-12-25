@@ -20,7 +20,7 @@ struct CandidateExtractionOptions
     bool includeHeadings = true;  ///< <h1>..<h6> / Markdown 标题 / 纯文本短行标题
     bool includeLinks = true;     ///< 同源内链文本（HtmlLinkExtractor）
     bool includeTerms = true;     ///< <strong>/<b> 强调术语
-    int maxEvidenceLength = 120;
+    int maxEvidenceLength = 900;
     QStringList excludedTitles;   ///< 额外排除的模板标题（小写比较）
 };
 

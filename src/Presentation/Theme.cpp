@@ -310,7 +310,7 @@ QFont Theme::fontSecondary()
     return f;
 }
 
-int Theme::sidebarWidth()   { return 196; }
+int Theme::sidebarWidth()   { return 214; }
 int Theme::radiusPx()       { return 10; }
 int Theme::controlHeight()  { return 24; }
 int Theme::spacingUnit()    { return 8; }
@@ -675,6 +675,63 @@ void Theme::apply()
         "  border-color: %accent%; }"
         "QPushButton#sessionNextButton:disabled { background: %disabledBg%; color: %textMuted%; "
         "  border-color: %border%; }"
+        // ---- 顶栏命令栏与品牌细节 ----
+        "QFrame#topCommandBar { background: %sidebar%; border: none; "
+        "  border-bottom: 1px solid %border%; min-height: 52px; max-height: 52px; }"
+        "QLabel#topCrumbPath { color: %textMuted%; font-size: 11px; font-weight: 700; }"
+        "QLabel#topCrumbTitle { color: %text%; font-size: 13px; font-weight: 700; }"
+        "QLabel#topThemeBadge { color: %accent%; background: %accentSoft%; "
+        "  border: 1px solid %accentBorder%; border-radius: 12px; padding: 3px 10px; font-size: 11px; }"
+        "QPushButton#topQuickAction { background: %accentSoft%; color: %accent%; "
+        "  border: 1px solid %accentBorder%; border-radius: 14px; min-height: 26px; "
+        "  padding: 3px 14px; font-size: 12px; font-weight: 600; }"
+        "QPushButton#topQuickAction:hover { background: %accentSoftHover%; border-color: %accent%; }"
+        "QLabel#appBrandSub { color: %accent%; font-size: 10px; font-weight: 700; "
+        "  padding: 2px 0 6px 13px; letter-spacing: 1px; }"
+        "QLabel#navGroupLabel { color: %textMuted%; font-size: 11px; font-weight: 700; "
+        "  padding: 2px 10px 4px 14px; }"
+        "QLabel#sidebarFooterHint { color: %textMuted%; font-size: 11px; padding: 6px 12px 2px 14px; }"
+
+        // ---- 首页三步流程与双栏审阅工作台 ----
+        "QFrame#flowStrip { background: %card%; border: 1px solid %border%; "
+        "  border-top: 2px solid %accentBorder%; border-radius: %radius%px; }"
+        "QLabel#stepBadge { color: %accentOn%; background: %accent%; border-radius: 6px; "
+        "  padding: 2px 7px; font-size: 11px; font-weight: 700; min-width: 20px; }"
+        "QLabel#flowStepTitle { color: %text%; font-size: 13px; font-weight: 700; padding-left: 6px; }"
+        "QLabel#flowStepDesc { color: %textSecondary%; font-size: 11px; }"
+        "QLabel#flowArrow { color: %accent%; font-size: 18px; font-weight: 700; }"
+        "QFrame#homeReader { background: %card%; border: 1px solid %accentBorder%; "
+        "  border-top: 2px solid %accent%; border-radius: %radius%px; }"
+        "QFrame#homeTreePane { background: transparent; border: none; }"
+        "QFrame#homePreviewShell { background: %sidebar%; border: 1px solid %border%; "
+        "  border-radius: 10px; }"
+        "QScrollArea#homePreviewScroll, QScrollArea#homePreviewScroll > QWidget { "
+        "  background: transparent; border: none; }"
+        "QLabel#homePreviewTitle { color: %text%; font-size: 15px; font-weight: 700; }"
+        "QLabel#homePreviewMeta { color: %accent%; font-size: 11px; font-weight: 600; }"
+        "QLabel#homeStructureStats { color: %accent%; background: %accentSoft%; "
+        "  border: 1px solid %accentBorder%; border-radius: 8px; padding: 8px 12px; font-size: 12px; }"
+        "QLineEdit#homeTreeFilter { min-height: 30px; font-size: 13px; }"
+
+        // ---- 知识体系三视图阅读器 ----
+        "QWidget#knowledgeRightPanel { background: %bg%; }"
+        "QTextBrowser#knowledgeCardReader { background: %card%; color: %text%; "
+        "  border: 1px solid %border%; border-radius: 10px; padding: 8px; font-size: 14px; }"
+        "QLabel#knowledgeCardMeta { color: %accent%; font-size: 12px; font-weight: 600; }"
+        "QLabel#knowledgeMissingAspects { color: %textSecondary%; background: %bgAlt%; "
+        "  border: 1px solid %border%; border-radius: 8px; padding: 6px 10px; font-size: 11px; }"
+        "QPushButton#knowledgeConfirmButton { background: %primaryGrad%; color: %accentOn%; "
+        "  border: 1px solid %accent%; font-weight: 600; }"
+
+        // ---- 学习会话专注页 ----
+        "QLabel#sessionTitle { color: %text%; font-size: 20px; font-weight: 700; }"
+        "QLabel#sessionMetaLabel, QLabel#sessionTimeLabel, QLabel#sessionRemainingLabel, "
+        "QLabel#sessionProgressLabel { color: %textSecondary%; font-size: 12px; }"
+        "QPushButton#sessionCompleteButton { background: %primaryGrad%; color: %accentOn%; "
+        "  border: 1px solid %accent%; font-weight: 600; }"
+        "QPushButton#sessionMarkKeyButton, QPushButton#sessionCompleteSectionButton { "
+        "  background: %accentSoft%; color: %accent%; border: 1px solid %accentBorder%; font-weight: 600; }"
+
         "QToolTip { background: %card%; color: %text%; border: 1px solid %accentBorder%; "
         "  border-radius: 6px; padding: 5px 8px; font-size: 12px; }"
         );

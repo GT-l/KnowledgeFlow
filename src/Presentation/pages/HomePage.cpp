@@ -17,6 +17,7 @@
 #include "../../Domain/Curriculum.h"
 #include "../../Domain/Discovery.h"
 #include "../../Domain/Knowledge.h"
+#include "../../Domain/KnowledgeCard.h"
 #include "../../Domain/LessonProgress.h"
 #include "../../Infrastructure/CurriculumRepository.h"
 #include "../../Infrastructure/Database.h"
@@ -126,30 +127,77 @@ void HomePage::buildUi()
 
     auto *root = new QVBoxLayout(content);
     root->setSizeConstraint(QLayout::SetMinimumSize);
-    root->setContentsMargins(32, 28, 32, 24);
+    root->setContentsMargins(28, 22, 28, 24);
     root->setSpacing(14);
+
+    // ---- 学习闭环流程条：让用户一眼看懂「建模 → 审阅 → 计划与学习」 ----
+    auto *flowStrip = new QFrame(this);
+    flowStrip->setObjectName(QStringLiteral("flowStrip"));
+    auto *flowLay = new QHBoxLayout(flowStrip);
+    flowLay->setContentsMargins(18, 12, 18, 12);
+    flowLay->setSpacing(20);
+    struct StepInfo { const char *no; const char *title; const char *desc; };
+    const StepInfo steps[] = {
+        { "01", "主题建模与检索", "按定义、结构、原理、流程、应用与误区维度拆解并抓取原文" },
+        { "02", "审阅知识体系", "在层级目录中核对每个知识点的定义、机制、示例与来源" },
+        { "03", "确认计划与学习", "勾选可学知识卡，按每日时间预算生成课程与今日任务" }
+    };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto *col = new QVBoxLayout();
+        col->setSpacing(2);
+        auto *badgeRow = new QHBoxLayout();
+        auto *noLabel = new QLabel(QString::fromLatin1(steps[i].no), flowStrip);
+        noLabel->setObjectName(QStringLiteral("stepBadge"));
+        auto *stTitle = new QLabel(QString::fromUtf8(steps[i].title), flowStrip);
+        stTitle->setObjectName(QStringLiteral("flowStepTitle"));
+        badgeRow->addWidget(noLabel);
+        badgeRow->addWidget(stTitle);
+        badgeRow->addStretch(1);
+        col->addLayout(badgeRow);
+        auto *stDesc = new QLabel(QString::fromUtf8(steps[i].desc), flowStrip);
+        stDesc->setObjectName(QStringLiteral("flowStepDesc"));
+        stDesc->setWordWrap(true);
+        col->addWidget(stDesc);
+        flowLay->addLayout(col, 1);
+        if (i < 2)
+        {
+            auto *arrow = new QLabel(QStringLiteral("→"), flowStrip);
+            arrow->setObjectName(QStringLiteral("flowArrow"));
+            flowLay->addWidget(arrow, 0, Qt::AlignVCenter);
+        }
+    }
+    root->addWidget(flowStrip);
 
     // ---- Hero：单一目标、单一主操作 ----
     auto *hero = new QFrame(this);
     hero->setObjectName(QStringLiteral("heroCard"));
     auto *heroLay = new QVBoxLayout(hero);
-    heroLay->setContentsMargins(0, 6, 0, 14);
+    heroLay->setContentsMargins(22, 20, 22, 20);
     heroLay->setSpacing(12);
 
+    auto *eyebrow = new QLabel(QStringLiteral("KNOWLEDGE WORKBENCH · 本地可溯源知识体系"), hero);
+    eyebrow->setObjectName(QStringLiteral("eyebrow"));
+    heroLay->addWidget(eyebrow);
     auto *title = new QLabel(QStringLiteral("今天想学什么？"), hero);
     title->setObjectName(QStringLiteral("pageTitle"));
     heroLay->addWidget(title);
+    auto *heroSub = new QLabel(
+        QStringLiteral("不是罗列一句半句的名词解释：软件从公开资料与本地文件中抽取完整知识卡，组织成层级化、可核对的课程体系。"), hero);
+    heroSub->setObjectName(QStringLiteral("pageSubtitle"));
+    heroSub->setWordWrap(true);
+    heroLay->addWidget(heroSub);
 
     auto *inputRow = new QHBoxLayout();
     inputRow->setSpacing(10);
     m_topicInput = new QLineEdit(hero);
     m_topicInput->setObjectName(QStringLiteral("topicInput"));
-    m_topicInput->setPlaceholderText(QStringLiteral("输入一个主题，例如 C++"));
+    m_topicInput->setPlaceholderText(QStringLiteral("输入想掌握的主题，例如：C++、数据结构、操作系统…"));
     m_topicInput->setClearButtonEnabled(true);
     m_topicInput->setAccessibleName(QStringLiteral("学习主题"));
     m_topicInput->setFocus(Qt::OtherFocusReason);
     inputRow->addWidget(m_topicInput, 1);
-    m_generateButton = new QPushButton(QStringLiteral("查看课程"), hero);
+    m_generateButton = new QPushButton(QStringLiteral("生成知识体系"), hero);
     m_generateButton->setObjectName(QStringLiteral("homeGenerateButton"));
     m_generateButton->setDefault(true);
     m_generateButton->setCursor(Qt::PointingHandCursor);
@@ -295,45 +343,124 @@ void HomePage::buildUi()
     m_progressCard->hide();
     root->addWidget(m_progressCard);
 
-    // ---- 结果卡：明确回答「结果是什么 / 下一步做什么」 ----
+    // ---- 结果卡：知识审阅工作台（左目录树 + 右完整知识卡预览 + 底部计划预算） ----
     m_resultCard = new QFrame(this);
     m_resultCard->setObjectName(QStringLiteral("homeReader"));
     auto *resultLay = new QVBoxLayout(m_resultCard);
-    resultLay->setContentsMargins(0, 6, 0, 14);
+    resultLay->setContentsMargins(20, 16, 20, 18);
     resultLay->setSpacing(10);
+    auto *resultHeadRow = new QHBoxLayout();
     m_resultTitle = new QLabel(QStringLiteral("知识体系已生成"), m_resultCard);
     m_resultTitle->setObjectName(QStringLiteral("sectionTitle"));
+    resultHeadRow->addWidget(m_resultTitle);
+    resultHeadRow->addStretch(1);
+    m_selectAll = new QPushButton(QStringLiteral("全选可学内容"), m_resultCard);
+    m_selectAll->setObjectName(QStringLiteral("homeSelectReadable"));
+    connect(m_selectAll, &QPushButton::clicked, this, [this]() {
+        bool check = false;
+        for (QTreeWidgetItemIterator it(m_resultTree); *it; ++it)
+            if (!(*it)->isHidden() && (*it)->data(0, Qt::CheckStateRole).isValid() && (*it)->checkState(0) != Qt::Checked)
+                check = true;
+        for (QTreeWidgetItemIterator it(m_resultTree); *it; ++it)
+            if (!(*it)->isHidden() && (*it)->data(0, Qt::CheckStateRole).isValid())
+                (*it)->setCheckState(0, check ? Qt::Checked : Qt::Unchecked);
+        m_selectAll->setText(check ? QStringLiteral("取消全选") : QStringLiteral("全选可学内容"));
+    });
+    resultHeadRow->addWidget(m_selectAll);
+    resultLay->addLayout(resultHeadRow);
+
     m_resultSummary = new QLabel(QStringLiteral(""), m_resultCard);
     m_resultSummary->setObjectName(QStringLiteral("pageSubtitle"));
     m_resultSummary->setWordWrap(true);
+    resultLay->addWidget(m_resultSummary);
+    m_structureStats = new QLabel(QString(), m_resultCard);
+    m_structureStats->setObjectName(QStringLiteral("homeStructureStats"));
+    m_structureStats->setWordWrap(true);
+    resultLay->addWidget(m_structureStats);
+
+    auto *treeSearchRow = new QHBoxLayout();
+    auto *treeFilter = new QLineEdit(m_resultCard);
+    treeFilter->setObjectName(QStringLiteral("homeTreeFilter"));
+    treeFilter->setPlaceholderText(QStringLiteral("筛选目录中的知识点…"));
+    treeFilter->setClearButtonEnabled(true);
+    treeSearchRow->addWidget(treeFilter, 1);
+    auto *expandAllBtn = new QPushButton(QStringLiteral("展开全部"), m_resultCard);
+    expandAllBtn->setObjectName(QStringLiteral("ghost"));
+    connect(expandAllBtn, &QPushButton::clicked, this, [this] { m_resultTree->expandAll(); });
+    treeSearchRow->addWidget(expandAllBtn);
+    resultLay->addLayout(treeSearchRow);
+
     m_resultTree = new QTreeWidget(m_resultCard);
     m_resultTree->setObjectName(QStringLiteral("quickResultTree"));
     m_resultTree->setColumnCount(2);
-    m_resultTree->setIndentation(12);
-    m_resultTree->setHeaderLabels({QStringLiteral("知识点"), QStringLiteral("状态")});
-    m_resultTree->setMinimumWidth(220);
-    // 首列自适应 + 末列拉伸：否则长知识点名被截断、右侧留一大片空白。
+    m_resultTree->setIndentation(14);
+    m_resultTree->setHeaderLabels({QStringLiteral("知识点 / 模块"), QStringLiteral("状态")});
+    m_resultTree->setMinimumWidth(230);
     styleTreeView(m_resultTree);
-    resultLay->addWidget(m_resultTitle);
-    resultLay->addWidget(m_resultSummary);
     m_resultTree->header()->setStretchLastSection(false);
     m_resultTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_resultTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    connect(treeFilter, &QLineEdit::textChanged, this, [this](const QString &q) {
+        const QString needle = q.trimmed();
+        auto applyNode = [&](auto &&self, QTreeWidgetItem *item) -> bool {
+            const bool selfHit = needle.isEmpty()
+                || item->text(0).contains(needle, Qt::CaseInsensitive)
+                || item->data(0, Qt::UserRole + 1).toString().contains(needle, Qt::CaseInsensitive);
+            bool childHit = false;
+            for (int i = 0; i < item->childCount(); ++i)
+                if (self(self, item->child(i)))
+                    childHit = true;
+            const bool visible = selfHit || childHit;
+            item->setHidden(!visible);
+            if (!needle.isEmpty() && childHit)
+                item->setExpanded(true);
+            return visible;
+        };
+        for (int i = 0; i < m_resultTree->topLevelItemCount(); ++i)
+            applyNode(applyNode, m_resultTree->topLevelItem(i));
+    });
+
     auto *reading = new QSplitter(Qt::Horizontal, m_resultCard);
+    reading->setObjectName(QStringLiteral("homeWorkbenchSplitter"));
     reading->setChildrenCollapsible(false);
-    reading->setMinimumHeight(270);
-    reading->setMaximumHeight(420);
-    reading->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    reading->addWidget(m_resultTree);
-    auto *reader = new QScrollArea(reading);
+    reading->setMinimumHeight(320);
+    reading->setMaximumHeight(520);
+    reading->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    auto *treePane = new QFrame(reading);
+    treePane->setObjectName(QStringLiteral("homeTreePane"));
+    auto *treePaneLay = new QVBoxLayout(treePane);
+    treePaneLay->setContentsMargins(0, 0, 0, 0);
+    treePaneLay->addWidget(m_resultTree, 1);
+    reading->addWidget(treePane);
+
+    auto *previewShell = new QFrame(reading);
+    previewShell->setObjectName(QStringLiteral("homePreviewShell"));
+    auto *previewShellLay = new QVBoxLayout(previewShell);
+    previewShellLay->setContentsMargins(14, 12, 14, 12);
+    previewShellLay->setSpacing(6);
+    auto *previewHead = new QHBoxLayout();
+    m_previewTitle = new QLabel(QStringLiteral("知识卡预览"), previewShell);
+    m_previewTitle->setObjectName(QStringLiteral("homePreviewTitle"));
+    previewHead->addWidget(m_previewTitle, 1);
+    m_previewMeta = new QLabel(QString(), previewShell);
+    m_previewMeta->setObjectName(QStringLiteral("homePreviewMeta"));
+    previewHead->addWidget(m_previewMeta);
+    previewShellLay->addLayout(previewHead);
+
+    auto *reader = new QScrollArea(previewShell);
+    reader->setObjectName(QStringLiteral("homePreviewScroll"));
     reader->setWidgetResizable(true);
     reader->setFrameShape(QFrame::NoFrame);
     reader->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    reader->setMinimumWidth(240);
-    reading->addWidget(reader);
-    reading->setSizes({300, 480});
+    reader->setMinimumWidth(260);
+    previewShellLay->addWidget(reader, 1);
+    reading->addWidget(previewShell);
+    reading->setStretchFactor(0, 2);
+    reading->setStretchFactor(1, 3);
+    reading->setSizes({340, 560});
     resultLay->addWidget(reading);
-    m_preview = new QLabel(m_resultCard);
+
+    m_preview = new QLabel(previewShell);
     m_preview->setObjectName(QStringLiteral("homeEvidencePreview"));
     m_preview->setTextFormat(Qt::PlainText);
     m_preview->setWordWrap(true);
@@ -346,8 +473,17 @@ void HomePage::buildUi()
         if (!item || !m_services.knowledge)
         {
             m_preview->clear();
+            if (m_previewMeta)
+                m_previewMeta->clear();
             return;
         }
+        if (m_previewTitle)
+            m_previewTitle->setText(item->text(0));
+        const int comp = item->data(0, Qt::UserRole + 3).toInt();
+        if (m_previewMeta)
+            m_previewMeta->setText(comp >= 0
+                ? QStringLiteral("知识卡维度完整度 %1/10").arg(comp)
+                : QStringLiteral("纯文本资料"));
         QString text = item->data(0, Qt::UserRole + 1).toString();
         QList<domain::KnowledgeEvidence> sources;
         const auto err = m_services.knowledge->evidence(item->data(0, Qt::UserRole).toLongLong(), &sources);
@@ -382,19 +518,6 @@ void HomePage::buildUi()
     budget->addWidget(new QLabel(QStringLiteral("每天"), m_resultCard));
     budget->addWidget(m_minutes);
     budget->addStretch();
-    m_selectAll = new QPushButton(QStringLiteral("全选可学内容"), m_resultCard);
-    m_selectAll->setObjectName(QStringLiteral("homeSelectReadable"));
-    connect(m_selectAll, &QPushButton::clicked, this, [this]() {
-        bool check = false;
-        for (QTreeWidgetItemIterator it(m_resultTree); *it; ++it)
-            if ((*it)->data(0, Qt::CheckStateRole).isValid() && (*it)->checkState(0) != Qt::Checked)
-                check = true;
-        for (QTreeWidgetItemIterator it(m_resultTree); *it; ++it)
-            if ((*it)->data(0, Qt::CheckStateRole).isValid())
-                (*it)->setCheckState(0, check ? Qt::Checked : Qt::Unchecked);
-        m_selectAll->setText(check ? QStringLiteral("取消全选") : QStringLiteral("全选可学内容"));
-    });
-    budget->addWidget(m_selectAll);
     resultLay->addLayout(budget);
     auto *resultBtnRow = new QHBoxLayout();
     // 下一步主入口：直接把刚生成的知识体系排成学习计划，避免用户自己翻页找按钮。
@@ -427,7 +550,7 @@ void HomePage::buildUi()
     resultBtnRow->addWidget(m_openKnowledgeButton);
     resultBtnRow->addStretch();
     resultLay->addLayout(resultBtnRow);
-    m_resultCard->setMinimumHeight(480);
+    m_resultCard->setMinimumHeight(520);
     m_resultCard->hide();
     root->addWidget(m_resultCard);
     root->addWidget(m_continueCard);
@@ -1316,13 +1439,26 @@ void HomePage::refreshResultTree()
         return;
     }
     QTreeWidgetItem *firstReadable = nullptr;
+    int structuredCards = 0;
+    int completenessSum = 0;
+    int withExamples = 0;
     auto populate = [&](QTreeWidgetItem *item, const domain::KnowledgeNode &n) {
         const bool confirmed = n.reviewStatus == domain::KnowledgeReviewStatus::Confirmed;
         const bool readable = hasBody(n);
         if (readable) ++m_readableCount;
         item->setData(0, Qt::UserRole, n.id);
+        const domain::KnowledgeCard card = domain::KnowledgeCard::fromContent(n.content, n.name);
+        if (card.isValid())
+        {
+            ++structuredCards;
+            completenessSum += card.completeness();
+            if (!card.examples.isEmpty())
+                ++withExamples;
+        }
+        item->setData(0, Qt::UserRole + 3, card.isValid() ? card.completeness() : -1);
+        const QString body = card.isValid() ? card.toReadableText() : n.content.trimmed();
         item->setData(0, Qt::UserRole + 1, readable
-            ? (n.content.trimmed().isEmpty() ? n.description : n.content)
+            ? (body.isEmpty() ? n.description : body)
             : QStringLiteral("只有目录，暂缺可核对的正文。"));
         item->setData(0, Qt::UserRole + 2, confirmed && readable);
         item->setText(0, n.name);
@@ -1365,6 +1501,14 @@ void HomePage::refreshResultTree()
     m_resultTree->setCurrentItem(firstReadable ? firstReadable : m_resultTree->topLevelItem(0));
     if (firstReadable)
         m_resultTree->scrollToItem(firstReadable);
+    if (m_structureStats)
+    {
+        const int avg = structuredCards > 0 ? qRound(static_cast<double>(completenessSum) / structuredCards) : 0;
+        m_structureStats->setText(
+            QStringLiteral("体系概览：%1 个一级模块 · %2 个知识条目 · %3 张结构化知识卡 · 平均维度完整度 %4/10 · 含正例/示例 %5 个")
+                .arg(m_resultTree->topLevelItemCount()).arg(nodes.size())
+                .arg(structuredCards).arg(avg).arg(withExamples));
+    }
     m_selectAll->setEnabled(m_readableCount > 0);
     if (!firstReadable)
         m_preview->setText(QStringLiteral("本次只有目录，没有足够的正文。请导入本地资料或编辑知识点，再生成课程。"));

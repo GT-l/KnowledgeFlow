@@ -1,4 +1,5 @@
 #include "Application/ContentGenerationService.h"
+#include "Application/KnowledgeCardBuilder.h"
 #include "Application/StarterCourse.h"
 
 #include <QJsonArray>
@@ -32,6 +33,18 @@ QString clipped(const QString &text, int maxChars)
     if (t.size() <= maxChars)
         return t;
     return t.left(maxChars) + QStringLiteral("…");
+}
+
+QString numberedList(const QStringList &items, int limit)
+{
+    QStringList out;
+    for (int i = 0; i < items.size() && i < limit; ++i)
+    {
+        const QString t = items.at(i).trimmed();
+        if (!t.isEmpty())
+            out += QStringLiteral("%1. %2").arg(i + 1).arg(t);
+    }
+    return out.join(QLatin1Char('\n'));
 }
 
 /// 抽取资料中可复制的代码块：优先 ``` 围栏，否则收集像代码的行。
@@ -237,6 +250,13 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
     if (material.size() > 3600)
         material = clipped(material, 3600);
 
+    // 结构化知识卡优先：知识点正文已是「定义 + 命题 + 机制 + 正反例 + 误区 + 练习 + 自测」
+    // 时，直接按卡片组织教学模块，杜绝一句半句模板套话。旧版纯文本正文按标记解析成卡片。
+    domain::KnowledgeCard card = domain::KnowledgeCard::fromContent(content, title);
+    if (!card.isValid() && !content.isEmpty())
+        card = KnowledgeCardBuilder::fromPlainText(content, title, subject, tmpl);
+    const bool hasCard = card.isValid() && card.completeness() >= 4;
+
     const QString code = extractCodeBlock(material);
 
     QString evJson = QStringLiteral("[]");
@@ -254,6 +274,8 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
     QString baseConcept;
     if (!conceptOverride.isEmpty())
         baseConcept = conceptOverride;
+    else if (hasCard && !card.definition.isEmpty())
+        baseConcept = clipped(card.definition, 500);
     else if (!content.isEmpty())
         baseConcept = clipped(content.section(QStringLiteral("\n\n"), 0, 0), 500);
     else if (!desc.isEmpty())
@@ -281,30 +303,50 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
         built.insert(type, s);
     };
 
-    // 1. 概念卡
-    add(SectionType::Concept,
-        QStringLiteral("概念卡：「%1」——%2").arg(title, baseConcept),
-        ContentOrigin::SystemSummary,
-        true);
+    // 1. 概念卡：定义 + 从资料中抽取的关键命题与属性（不是一句半句术语）。
+    QString conceptText = QStringLiteral("概念卡：「%1」——%2").arg(title, baseConcept);
+    if (hasCard && !card.keyPropositions.isEmpty())
+        conceptText += QStringLiteral("\n关键命题与属性：\n")
+                       + numberedList(card.keyPropositions, 4);
+    add(SectionType::Concept, conceptText, ContentOrigin::SystemSummary, true);
 
-    // 2. 学习目标
+    // 2. 学习目标（ABCD：主体 + 行为 + 条件 + 程度）
     add(SectionType::Objective,
-        QStringLiteral("学完本节，你能够：① 用自己的话解释「%1」的核心含义与作用；"
-                       "② 说明它解决什么问题、在什么条件下使用；③ %2，完成一次可验证的练习。")
-            .arg(title, templateVerb(tmpl)),
+        hasCard && !card.objective.isEmpty()
+            ? QStringLiteral("学习目标：%1").arg(card.objective)
+            : QStringLiteral("学完本节，你能够：① 用自己的话解释「%1」的核心含义与作用；"
+                             "② 说明它解决什么问题、在什么条件下使用；③ %2，完成一次可验证的练习。")
+                  .arg(title, templateVerb(tmpl)),
         ContentOrigin::SystemSummary, false);
 
-    // 3. 为什么学
-    QString why = QStringLiteral("为什么学：「%1」是「%2」知识体系中的一环。").arg(title, subject);
-    if (!prereq.isEmpty())
-        why += QStringLiteral("学习本节前建议先掌握「%1」。").arg(prereq.join(QStringLiteral("」「")));
-    why += QStringLiteral("掌握它能帮助你理解后续内容，并减少在相关场景中的误用。");
+    // 3. 为什么学：优先用卡片中的因果与依赖事实。
+    QString why = (hasCard && !card.why.isEmpty())
+                      ? QStringLiteral("为什么学：%1").arg(card.why)
+                      : QStringLiteral("为什么学：「%1」是「%2」知识体系中的一环。").arg(title, subject);
+    if (!prereq.isEmpty() && !why.contains(prereq.first()))
+        why += QStringLiteral(" 学习本节前建议先掌握「%1」。").arg(prereq.join(QStringLiteral("」「")));
+    if (why == QStringLiteral("为什么学：「%1」是「%2」知识体系中的一环。").arg(title, subject))
+        why += QStringLiteral(" 掌握它能帮助你理解后续内容，并减少在相关场景中的误用。");
     add(SectionType::Why, why, ContentOrigin::SystemSummary, false);
 
-    // 4. 核心原理（可学性门槛：≥80 字）
+    // 4. 核心原理（可学性门槛：≥80 字）：按「命题 → 机制步骤 → 资料原文」组织。
     QString principle;
-    if (!material.isEmpty())
-        principle = QStringLiteral("核心原理（据知识点正文与公开资料整理）：\n%1")
+    if (hasCard && (!card.mechanism.isEmpty() || !card.keyPropositions.isEmpty()))
+    {
+        QStringList blocks;
+        blocks.append(QStringLiteral("核心原理：据「%1」的知识点卡片与公开资料整理").arg(title));
+        if (!card.keyPropositions.isEmpty())
+            blocks.append(QStringLiteral("关键命题：\n%1").arg(numberedList(card.keyPropositions, 5)));
+        if (!card.mechanism.isEmpty())
+            blocks.append(QStringLiteral("机制与步骤：\n%1").arg(numberedList(card.mechanism, 5)));
+        if (!card.examples.isEmpty())
+            blocks.append(QStringLiteral("应用线索：%1").arg(clipped(card.examples.first(), 400)));
+        if (!material.isEmpty())
+            blocks.append(QStringLiteral("资料依据与展开：\n%1").arg(clipped(material, 1200)));
+        principle = blocks.join(QStringLiteral("\n\n"));
+    }
+    else if (!material.isEmpty())
+        principle = QStringLiteral("核心原理：据知识点正文与公开资料整理\n%1")
                         .arg(clipped(material, 2600));
     else
         principle = QStringLiteral("资料不足：暂无「%1」的正文或资料依据，无法形成核心原理。").arg(title);
@@ -350,16 +392,22 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
     }
     add(SectionType::Formula, formula, ContentOrigin::SystemSummary, true);
 
-    // 6. 学习步骤
-    add(SectionType::Steps,
-        QStringLiteral("学习步骤：\n1. 先复述「%1」要解决的问题；\n2. 对照核心原理拆解关键概念与前提条件；\n"
-                       "3. 跟着示例逐段复现并记录结果；\n4. 完成练习，用自测题检查是否真正理解。")
-            .arg(title),
-        ContentOrigin::SystemSummary, false);
+    // 6. 学习步骤：优先给出资料中的真实机制与步骤。
+    QString stepsText;
+    if (hasCard && !card.mechanism.isEmpty())
+        stepsText = QStringLiteral("学习步骤（据资料整理）：\n%1\n5. 完成分层练习并用自测题核对要点。")
+                        .arg(numberedList(card.mechanism, 4));
+    else
+        stepsText = QStringLiteral("学习步骤：\n1. 先复述「%1」要解决的问题；\n2. 对照核心原理拆解关键概念与前提条件；\n"
+                                   "3. 跟着示例逐段复现并记录结果；\n4. 完成练习，用自测题检查是否真正理解。")
+                        .arg(title);
+    add(SectionType::Steps, stepsText, ContentOrigin::SystemSummary, hasCard && !card.mechanism.isEmpty());
 
     // 7. 示例（可学性门槛：≥40 字；编程模板必须有可复制代码）
     QString example;
-    if (!code.isEmpty())
+    if (hasCard && !card.examples.isEmpty())
+        example = QStringLiteral("示例与应用（据资料整理）：\n%1").arg(card.examples.mid(0, 2).join(QStringLiteral("\n\n")));
+    else if (!code.isEmpty())
         example = QStringLiteral("示例代码（可直接复制运行）：\n```\n%1\n```\n"
                                  "结合下方逐段解释，先运行再修改一处条件观察变化。")
                       .arg(code);
@@ -370,9 +418,19 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
         example = QStringLiteral("资料中暂无可用示例（需至少 40 字资料），请补充资料或启用 AI 增强后重试。");
     add(SectionType::Example, example, ContentOrigin::SystemSummary, true);
 
-    // 8. 示例逐段解释
+    // 8. 示例逐段解释：用卡片中的命题与边界条件解释，而不是空泛步骤。
     QString walkthrough;
-    if (!code.isEmpty())
+    if (hasCard && (!card.keyPropositions.isEmpty() || !card.counterExamples.isEmpty()))
+    {
+        QStringList parts;
+        parts.append(QStringLiteral("逐段解释（据资料命题）："));
+        for (int i = 0; i < qMin(3, card.keyPropositions.size()); ++i)
+            parts.append(QStringLiteral("%1. %2").arg(i + 1).arg(card.keyPropositions.at(i)));
+        if (!card.counterExamples.isEmpty())
+            parts.append(QStringLiteral("边界校验：%1").arg(card.counterExamples.first()));
+        walkthrough = parts.join(QLatin1Char('\n'));
+    }
+    else if (!code.isEmpty())
         walkthrough = QStringLiteral("逐段解释：\n1. 准备：确认运行环境与前置知识；\n"
                                      "2. 执行：按示例自上而下逐行运行，观察每步输出；\n"
                                      "3. 验证：对照原理检查结果是否符合预期；\n"
@@ -384,36 +442,55 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
         walkthrough = QStringLiteral("暂无示例可供拆解，补齐资料后可根据示例逐段解释。");
     add(SectionType::ExampleWalkthrough, walkthrough, ContentOrigin::SystemSummary, !code.isEmpty());
 
-    // 9. 对比理解
+    // 9. 对比理解：结合知识卡中的相关概念与同主题节点。
     QString comparison;
-    if (!siblings.isEmpty())
+    QStringList compareNames = hasCard ? card.related : QStringList();
+    for (const QString &s : siblings)
+        if (compareNames.size() >= 4)
+            break;
+        else if (!compareNames.contains(s))
+            compareNames.append(s);
+    if (!compareNames.isEmpty())
         comparison = QStringLiteral("对比理解：与「%1」同属「%2」知识体系，但关注的问题与适用场景不同；"
-                                    "学习时注意区分概念边界，避免混用。")
-                         .arg(siblings.mid(0, 4).join(QStringLiteral("」「")), subject);
+                                    "学习时逐一核对定义、前提条件与适用边界，避免混用。")
+                         .arg(compareNames.mid(0, 4).join(QStringLiteral("」「")), subject);
     else
         comparison = QStringLiteral("对比理解：本节聚焦「%1」，可与同主题下已学概念对照，梳理各自的适用场景。")
                          .arg(title);
     add(SectionType::Comparison, comparison, ContentOrigin::SystemSummary, false);
 
-    // 10. 常见误区
-    QString pitfall;
-    pitfall = QStringLiteral("常见误区：\n- 只背结论，不理解适用前提与边界条件；\n"
-                             "- 照抄示例而不验证每一步的原因；\n- 把「%1」与相近概念混用。")
-                  .arg(title);
-    add(SectionType::Pitfall, pitfall, ContentOrigin::SystemSummary, false);
+    // 10. 常见误区与反例：优先资料中的边界与易错表述。
+    QStringList pitfallParts;
+    if (hasCard)
+    {
+        pitfallParts.append(card.counterExamples.mid(0, 2));
+        pitfallParts.append(card.misconceptions.mid(0, 3));
+    }
+    if (pitfallParts.isEmpty())
+        pitfallParts.append(QStringLiteral("只背结论，不理解适用前提与边界条件；把「%1」与相近概念混用。").arg(title));
+    add(SectionType::Pitfall,
+        QStringLiteral("常见误区与边界辨析：\n%1").arg(numberedList(pitfallParts, 5)),
+        ContentOrigin::SystemSummary, hasCard && !card.counterExamples.isEmpty());
 
-    // 11. 依赖关系
+    // 11. 依赖关系（顺序 / 包含 / 相关三类语义边）
+    const QStringList relPrereq = hasCard && !card.prerequisites.isEmpty() ? card.prerequisites : prereq;
+    const QStringList relSucc = hasCard && !card.successors.isEmpty() ? card.successors : succ;
     QString relation = QStringLiteral("依赖关系：");
-    relation += prereq.isEmpty()
+    relation += relPrereq.isEmpty()
                     ? QStringLiteral("本节在依赖图中无显式前置，可直接学习。")
-                    : QStringLiteral("学习本节前建议先掌握「%1」。").arg(prereq.join(QStringLiteral("」「")));
-    relation += succ.isEmpty()
-                    ? QStringLiteral("暂无显式后续课时。")
-                    : QStringLiteral("学完本节后可继续「%1」。").arg(succ.join(QStringLiteral("」「")));
+                    : QStringLiteral("先修：学习本节前建议先掌握「%1」。").arg(relPrereq.join(QStringLiteral("」「")));
+    relation += relSucc.isEmpty()
+                    ? QStringLiteral(" 暂无显式后续课时。")
+                    : QStringLiteral(" 后续：学完本节后可继续「%1」。").arg(relSucc.join(QStringLiteral("」「")));
+    if (!compareNames.isEmpty())
+        relation += QStringLiteral(" 相关：%1。").arg(compareNames.mid(0, 3).join(QStringLiteral("、")));
     add(SectionType::Relation, relation, ContentOrigin::SystemSummary, false);
 
-    // 12. 练习
+    // 12. 练习：优先分层练习（基础巩固 / 理解辨析 / 应用迁移）。
     QString practice;
+    if (hasCard && !card.practice.isEmpty())
+        practice = QStringLiteral("分层练习：\n%1").arg(numberedList(card.practice, 4));
+    else
     switch (tmpl)
     {
     case DomainTemplate::Programming:
@@ -443,34 +520,47 @@ QList<SectionDraft> ContentGenerationService::composeSectionsFor(
     }
     add(SectionType::Practice, practice, ContentOrigin::SystemSummary, false);
 
-    // 13. 自测（可学性门槛：≥20 字且含参考答案）
+    // 13. 自测（可学性门槛：≥20 字且含参考答案；答案引用真实定义与命题）
     QString selfCheck;
-    selfCheck = QStringLiteral("自测题：不查看上文，用自己的话说明「%1」解决什么问题，并举一个适用场景。\n"
-                               "参考答案：能说明其定义、作用与使用条件即可；可对照概念卡与核心原理检查要点是否齐全。")
-                    .arg(title);
+    if (hasCard && !card.selfCheck.isEmpty())
+        selfCheck = card.selfCheck;
+    else
+        selfCheck = QStringLiteral("自测题：不查看上文，用自己的话说明「%1」解决什么问题，并举一个适用场景。\n"
+                                   "参考答案：能说明其定义、作用与使用条件即可；可对照概念卡与核心原理检查要点是否齐全。")
+                        .arg(title);
     add(SectionType::SelfCheck, selfCheck, ContentOrigin::SystemSummary, false);
 
-    // 14. 小结
-    add(SectionType::Summary,
-        QStringLiteral("小结：本节围绕「%1」——%2 请通过练习与自测巩固理解。").arg(title, clipped(baseConcept, 120)),
-        ContentOrigin::SystemSummary, false);
+    // 14. 小结：回扣定义与核心命题。
+    QString summaryText = QStringLiteral("小结：本节围绕「%1」——%2 请通过练习与自测巩固理解。")
+                              .arg(title, clipped(baseConcept, 120));
+    if (hasCard && !card.keyPropositions.isEmpty())
+        summaryText += QStringLiteral("\n核心命题：%1").arg(clipped(card.keyPropositions.first(), 160));
+    if (hasCard && !card.missingAspects.isEmpty())
+        summaryText += QStringLiteral("\n资料缺口：%1（已如实标注，未用模板补全）")
+                           .arg(card.missingAspects.join(QStringLiteral("、")));
+    add(SectionType::Summary, summaryText, ContentOrigin::SystemSummary, false);
 
     // 15. 延伸学习
-    QString further = succ.isEmpty()
+    QString further = relSucc.isEmpty()
                           ? QStringLiteral("延伸学习：继续浏览主题「%1」下的其他课时，比较相近概念的差异并补齐练习。")
                                 .arg(subject)
                           : QStringLiteral("延伸学习：建议继续学习后续课时「%1」，把本节概念应用到更完整的场景中。")
-                                .arg(succ.mid(0, 3).join(QStringLiteral("」「")));
+                                .arg(relSucc.mid(0, 3).join(QStringLiteral("」「")));
     add(SectionType::Further, further, ContentOrigin::SystemSummary, false);
 
     // 16. 资料与依据
+    QStringList sourceLines = m.sourceLines;
+    if (hasCard)
+        for (const QString &s : card.sourceLines)
+            if (!sourceLines.contains(s))
+                sourceLines.append(s);
     QString source;
-    if (!m.sourceLines.isEmpty())
-        source = QStringLiteral("资料与依据：\n- %1").arg(m.sourceLines.mid(0, 5).join(QStringLiteral("\n- ")));
+    if (!sourceLines.isEmpty())
+        source = QStringLiteral("资料与依据：\n- %1").arg(sourceLines.mid(0, 6).join(QStringLiteral("\n- ")));
     else
         source = QStringLiteral("资料与依据：本节由主题「%1」的知识点与依赖关系整理（system_summary），暂无外部资料引用。")
                      .arg(subject);
-    add(SectionType::Source, source, ContentOrigin::SystemSummary, !m.sourceLines.isEmpty());
+    add(SectionType::Source, source, ContentOrigin::SystemSummary, !sourceLines.isEmpty());
 
     const auto guide = StarterCourse::sections(content);
     for (auto it = guide.constBegin(); it != guide.constEnd(); ++it)

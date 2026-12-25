@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "Infrastructure/HtmlContentParser.h"
 #include "Infrastructure/HtmlLinkExtractor.h"
 #include "Infrastructure/TermNormalizer.h"
 
@@ -172,6 +173,16 @@ AppError KnowledgeCandidateExtractor::extract(const QString &content, const QStr
     const bool githubPage = host == QStringLiteral("github.com") || host.endsWith(QStringLiteral(".github.com"));
     QList<RawHit> hits;
     int order = 0;
+    const bool looksHtml = content.contains(QLatin1Char('<')) && content.contains(QLatin1Char('>'));
+    domain::CleanDocument cleanDoc;
+    QList<domain::DocumentSegment> segments;
+    QString fullPlain;
+    if (looksHtml && infra::HtmlContentParser().parse(content, &cleanDoc).isOk())
+    {
+        segments = cleanDoc.segments;
+        fullPlain = cleanDoc.fullText;
+    }
+    const QString pageTitleNorm = normalizeKeyword(cleanDoc.title);
     const auto addHit = [&](const QString &rawKeyword, const QString &origin,
                             const QString &reason, double priority) {
         const QString keyword = decodeEntities(rawKeyword).trimmed();
@@ -188,6 +199,9 @@ AppError KnowledgeCandidateExtractor::extract(const QString &content, const QStr
         const QString norm = normalizeKeyword(keyword);
         if (norm.isEmpty() || norm == parentNorm)
             return;
+        // 页面自身主标题（如「XX 完全指南」）是容器而非子知识点，避免套娃式目录节点。
+        if (!pageTitleNorm.isEmpty() && norm == pageTitleNorm)
+            return;
         RawHit hit;
         hit.keyword = keyword;
         hit.origin = origin;
@@ -197,7 +211,6 @@ AppError KnowledgeCandidateExtractor::extract(const QString &content, const QStr
         hits.append(hit);
     };
 
-    const bool looksHtml = content.contains(QLatin1Char('<')) && content.contains(QLatin1Char('>'));
     if (looksHtml)
     {
         QString stripped = content;
@@ -294,6 +307,94 @@ AppError KnowledgeCandidateExtractor::extract(const QString &content, const QStr
                          return a.order < b.order;
                      });
 
+    // 候选的证据必须是关键词所在的真实上下文段落，而不是把关键词名本身当作证据。
+    if (fullPlain.trimmed().isEmpty())
+    {
+        if (looksHtml)
+        {
+            QString body = content;
+            body.remove(QRegularExpression(
+                QStringLiteral("<script\\b[^>]*>.*?</script\\s*>|<style\\b[^>]*>.*?</style\\s*>"),
+                QRegularExpression::CaseInsensitiveOption
+                    | QRegularExpression::DotMatchesEverythingOption));
+            fullPlain = cleanMarkupText(body);
+        }
+        else
+        {
+            fullPlain = content;
+        }
+    }
+
+    const auto passageForKeyword = [&segments, &fullPlain](const QString &keyword) -> QString {
+        const QString term = keyword.trimmed();
+        if (term.isEmpty())
+            return QString();
+        QStringList blocks;
+        auto pushBlock = [&blocks](const QString &raw) {
+            const QString t = raw.trimmed();
+            if (t.size() < 12)
+                return;
+            for (const QString &existing : blocks)
+                if (existing == t || existing.contains(t))
+                    return;
+            blocks.append(t);
+        };
+
+        // 1) 标题型候选：取该标题对应的正文段及紧随的同节段落（跳过纯标题行）。
+        for (int i = 0; i < segments.size(); ++i)
+        {
+            const auto &seg = segments.at(i);
+            const bool titleMatch = seg.heading.trimmed() == term
+                || seg.sectionPath.section(QStringLiteral(" > "), -1).trimmed() == term;
+            if (!titleMatch)
+                continue;
+            if (seg.text.trimmed() != seg.heading.trimmed())
+                pushBlock(seg.text);
+            for (int j = i + 1; j < segments.size() && blocks.size() < 3; ++j)
+            {
+                const auto &next = segments.at(j);
+                if (next.heading.trimmed() != seg.heading.trimmed()
+                    && next.sectionPath == seg.sectionPath)
+                    break;
+                if (!next.text.trimmed().isEmpty() && next.text.trimmed() != next.heading.trimmed())
+                    pushBlock(next.text);
+            }
+            if (blocks.join(QStringLiteral("\n\n")).size() >= 80)
+                break;
+        }
+
+        // 2) 正文/链接/强调词候选：取首次实质性提及该术语的段落，短段则补下一段。
+        if (blocks.isEmpty())
+        {
+            for (int i = 0; i < segments.size(); ++i)
+            {
+                const QString text = segments.at(i).text.trimmed();
+                if (text == segments.at(i).heading.trimmed()
+                    || !text.contains(term, Qt::CaseInsensitive))
+                    continue;
+                pushBlock(text);
+                if (text.size() < 160 && i + 1 < segments.size())
+                    pushBlock(segments.at(i + 1).text);
+                break;
+            }
+        }
+
+        // 3) 纯文本窗口兜底（HTML 无段落或纯文本输入）。
+        if (blocks.isEmpty())
+        {
+            const int pos = fullPlain.indexOf(term, 0, Qt::CaseInsensitive);
+            if (pos >= 0)
+            {
+                int start = pos;
+                while (start > 0 && pos - start < 80
+                       && fullPlain.at(start - 1) != QLatin1Char('\n'))
+                    --start;
+                pushBlock(fullPlain.mid(start, 680));
+            }
+        }
+        return blocks.join(QStringLiteral("\n\n")).trimmed();
+    };
+
     QSet<QString> seen;
     for (const RawHit &hit : hits)
     {
@@ -306,7 +407,10 @@ AppError KnowledgeCandidateExtractor::extract(const QString &content, const QStr
         DiscoveredCandidate candidate;
         candidate.keyword = hit.keyword;
         candidate.normalizedKeyword = norm;
-        QString evidence = hit.keyword;
+        QString evidence = passageForKeyword(hit.keyword);
+        // 确实找不到上下文时保留标题本身（交由后续段落回填补正文），不伪造句子。
+        if (evidence.isEmpty())
+            evidence = hit.keyword;
         if (evidence.size() > options.maxEvidenceLength)
             evidence = evidence.left(options.maxEvidenceLength);
         candidate.evidenceText = evidence;

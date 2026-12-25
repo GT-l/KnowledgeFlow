@@ -152,6 +152,9 @@ private:
     QPushButton *m_goPlanButton = nullptr;
     QTreeWidget *m_resultTree = nullptr;
     QLabel *m_preview = nullptr;
+    QLabel *m_previewTitle = nullptr;
+    QLabel *m_previewMeta = nullptr;
+    QLabel *m_structureStats = nullptr;
     QSpinBox *m_days = nullptr;
     QSpinBox *m_minutes = nullptr;
     bool m_courseReady = false;

@@ -9,7 +9,9 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
+class QProgressBar;
 class QPushButton;
+class QTabWidget;
 class QShowEvent;
 class QSpinBox;
 class QTimer;
@@ -70,8 +72,10 @@ private:
 
 protected:
     void showEvent(QShowEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private:
+    void renderReader(qint64 id);
     /// FIX-05 F-39：只用已加载节点重算可见性（不查库、不重建树）。
     void applyFilter();
     qint64 currentSubjectId() const;
@@ -111,6 +115,16 @@ private:
     QTimer *m_filterDebounce = nullptr;
     QList<domain::KnowledgeNode> m_loadedNodes;
     QHash<qint64, QTreeWidgetItem *> m_treeItems;
+    QTabWidget *m_tabs = nullptr;
+    QTextBrowser *m_reader = nullptr;
+    QLabel *m_readerMeta = nullptr;
+    QLabel *m_missingLabel = nullptr;
+    QLabel *m_treeCount = nullptr;
+    QProgressBar *m_completenessBar = nullptr;
+    QString m_loadedRawContent;
+    QString m_loadedReadableContent;
+    bool m_loadedIsCard = false;
+    bool m_rendering = false;
 };
 
 } // namespace presentation

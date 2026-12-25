@@ -36,6 +36,7 @@
 #include "Application/TopicUnderstandingService.h"
 #include "Domain/AppError.h"
 #include "Domain/Knowledge.h"
+#include "Domain/KnowledgeCard.h"
 #include "Domain/Relation.h"
 #include "Domain/Subject.h"
 #include "Infrastructure/Database.h"
@@ -1928,8 +1929,11 @@ void AcquisitionPage::onDiscoveryTreeSelectionChanged()
                                       rel.sourceId == nodeId ? rel.targetName : rel.sourceName);
         }
     }
-    const QString contentText = !node.content.trimmed().isEmpty()
-                                    ? node.content.left(160)
+    const domain::KnowledgeCard nodeCard =
+        domain::KnowledgeCard::fromContent(node.content, node.name);
+    const QString nodeReadable = nodeCard.isValid() ? nodeCard.toReadableText() : node.content.trimmed();
+    const QString contentText = !nodeReadable.isEmpty()
+                                    ? nodeReadable.left(160)
                                     : (node.description.trimmed().isEmpty()
                                            ? QStringLiteral("（暂无内容）")
                                            : node.description.left(160));

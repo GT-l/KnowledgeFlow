@@ -8,7 +8,9 @@
 #include <QPushButton>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QPlainTextEdit>
 #include <QTemporaryDir>
+#include <QTextBrowser>
 #include <QTreeWidget>
 #include <memory>
 
@@ -16,6 +18,7 @@
 #include "Application/SubjectService.h"
 #include "Domain/AppPaths.h"
 #include "Domain/Knowledge.h"
+#include "Domain/KnowledgeCard.h"
 #include "Infrastructure/Database.h"
 #include "Infrastructure/KnowledgeRepository.h"
 #include "Presentation/MainWindow.h"
@@ -52,6 +55,7 @@ private slots:
     void duplicateNameRejected();
     void treeSurvivesRestart();
     void knowledgePageRendersAndConfirms();
+    void knowledgePageSavePreservesStructuredCard();
 
     // ---- FIX-04 F-29/F-30 ----
     void createHonorsMetricsAndParent();
@@ -526,6 +530,84 @@ void TestKnowledge::knowledgePageRendersAndConfirms()
     domain::KnowledgeNode node;
     QVERIFY(m_service->find(id, &node).isOk());
     QCOMPARE(node.reviewStatus, domain::KnowledgeReviewStatus::Confirmed);
+}
+
+void TestKnowledge::knowledgePageSavePreservesStructuredCard()
+{
+    const qint64 subject = newSubject(QStringLiteral("结构化卡片保存主题"));
+    const qint64 id = insertCandidate(subject, QStringLiteral("RAII 资源管理"),
+                                      {QStringLiteral("RAII")}, QStringLiteral("证据"));
+    QVERIFY(id > 0);
+
+    domain::KnowledgeCard card;
+    card.title = QStringLiteral("RAII 资源管理");
+    card.subject = QStringLiteral("C++");
+    card.definition = QStringLiteral("RAII 是指将资源生命周期绑定到对象作用域的技术。");
+    card.keyPropositions = {QStringLiteral("构造时获取资源，析构时自动释放资源。"),
+                            QStringLiteral("依赖栈展开保证异常路径也能释放资源。")};
+    card.why = QStringLiteral("避免手动释放遗漏导致的内存泄漏。");
+    card.mechanism = {QStringLiteral("进入作用域调用构造函数获取句柄。"),
+                      QStringLiteral("离开作用域自动调用析构函数释放句柄。")};
+    card.examples = {QStringLiteral("std::unique_ptr 离开作用域自动释放堆对象。")};
+    card.selfCheck = QStringLiteral("异常抛出时局部对象如何析构？");
+    card.sourceQuotes = {QStringLiteral("RAII 将资源生命周期绑定到对象作用域。")};
+    const QString rawJson = card.toContent();
+    QVERIFY(card.isValid());
+
+    domain::KnowledgeNode before;
+    QVERIFY(m_service->find(id, &before).isOk());
+    QVERIFY(m_service->edit(id, before.name, card.definition, rawJson,
+                            before.difficulty, before.estimatedMinutes,
+                            before.importance).isOk());
+
+    presentation::MainWindow win(m_subjects.get(), m_service.get());
+    win.show();
+    QVERIFY(kf::testutil::waitForWindowExposed(&win));
+    win.navigateTo(presentation::MainWindow::PageKnowledge);
+
+    auto *combo = win.findChild<QComboBox *>(QStringLiteral("knowledgeSubjectCombo"));
+    QVERIFY(combo != nullptr);
+    const int subjectIndex = combo->findData(subject);
+    QVERIFY(subjectIndex >= 0);
+    combo->setCurrentIndex(subjectIndex);
+
+    QTreeWidget *tree = win.findChild<QTreeWidget *>(QStringLiteral("knowledgeTree"));
+    QVERIFY(tree != nullptr);
+    QTreeWidgetItem *targetItem = nullptr;
+    for (int i = 0; i < tree->topLevelItemCount(); ++i) {
+        if (tree->topLevelItem(i)->data(0, Qt::UserRole).toLongLong() == id) {
+            targetItem = tree->topLevelItem(i);
+            break;
+        }
+    }
+    QVERIFY(targetItem != nullptr);
+    tree->setCurrentItem(targetItem);
+
+    auto *reader = win.findChild<QTextBrowser *>(QStringLiteral("knowledgeCardReader"));
+    QVERIFY(reader != nullptr);
+    QVERIFY(reader->toHtml().contains(QStringLiteral("自动释放资源")));
+
+    QPushButton *saveBtn = nullptr;
+    for (QPushButton *b : win.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("保存编辑"))
+            saveBtn = b;
+    QVERIFY(saveBtn != nullptr);
+    QTest::mouseClick(saveBtn, Qt::LeftButton);
+
+    domain::KnowledgeNode saved;
+    QVERIFY(m_service->find(id, &saved).isOk());
+    QCOMPARE(saved.content, rawJson);
+    QVERIFY(domain::KnowledgeCard::fromContent(saved.content).isValid());
+
+    // 用户主动修改正文时仍应正常保存新文本
+    const QString editedText = QStringLiteral("用户手动修订后的正文说明");
+    if (auto *edit = win.findChild<QPlainTextEdit *>(QStringLiteral("knowledgeContentEdit")))
+        edit->setPlainText(editedText);
+    else
+        QVERIFY2(false, "expected knowledgeContentEdit objectName for body editor");
+    QTest::mouseClick(saveBtn, Qt::LeftButton);
+    QVERIFY(m_service->find(id, &saved).isOk());
+    QCOMPARE(saved.content, editedText);
 }
 
 void TestKnowledge::editArchivedRejectedKeepsArchivedStatus()

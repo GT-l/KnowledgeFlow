@@ -4,6 +4,7 @@
 #include <QSet>
 #include <QUrl>
 
+#include "Domain/KnowledgeCard.h"
 #include "Infrastructure/DiscoveryRepository.h"
 #include "Infrastructure/KnowledgeRepository.h"
 #include "Infrastructure/LlmConfigStore.h"
@@ -411,12 +412,15 @@ domain::LearningContent LearningContentService::compose(
             evidenceLines.append(clipped(text, kMaxSnippetLength));
     }
 
-    // ---- 内容：正文 > 有效简介 > 公开资料要点 > 证据 > 学习要点 ----
+    // ---- 内容：结构化知识卡 > 正文 > 有效简介 > 公开资料要点 > 证据 > 学习要点 ----
     const QString nodeContent = node.content.trimmed();
+    const domain::KnowledgeCard card =
+        domain::KnowledgeCard::fromContent(nodeContent, result.title);
+    const QString readableContent = card.isValid() ? card.toReadableText() : nodeContent;
     const QString nodeDescription = node.description.trimmed();
-    if (!nodeContent.isEmpty())
+    if (!readableContent.isEmpty())
     {
-        result.content = nodeContent;
+        result.content = readableContent;
         result.fromNodeContent = true;
     }
     else if (!isGenericNodeDescription(nodeDescription))
@@ -465,7 +469,11 @@ domain::LearningContent LearningContentService::compose(
     }
 
     // ---- 示例：正文里的示例 > 资料里的示例 > 可操作的来源示例 > 通用自测示例 ----
-    QString example = extractExample(nodeContent);
+    QString example;
+    if (card.isValid() && !card.examples.isEmpty())
+        example = clipped(card.examples.first(), 900);
+    if (example.isEmpty())
+        example = extractExample(readableContent);
     if (example.isEmpty())
         example = extractExample(nodeDescription);
     if (example.isEmpty())

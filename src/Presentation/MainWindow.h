@@ -245,6 +245,9 @@ private:
     SettingsPage *m_settingsPage = nullptr;
     StudySessionPage *m_studySessionPage = nullptr;
     QWidget *m_sidebar = nullptr;
+    QWidget *m_topBar = nullptr;
+    QLabel *m_crumbTitle = nullptr;
+    QLabel *m_themeBadge = nullptr;
     QWidget *m_advancedPanel = nullptr;
     QPushButton *m_advancedToggle = nullptr;
 };

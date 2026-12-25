@@ -12,6 +12,7 @@
 #include <QUrl>
 
 #include "Application/KnowledgeCandidateExtractor.h"
+#include "Application/KnowledgeCardBuilder.h"
 #include "Infrastructure/HtmlContentParser.h"
 #include "Infrastructure/ResourceRepository.h"
 #include "Application/SearchFusion.h"
@@ -141,12 +142,21 @@ KnowledgeCandidate makeNodeCandidate(const DiscoveryNodeRecord &node, const Disc
         const QString plain = clean.section(QStringLiteral("（来源页面："), 0, 0).trimmed();
         if (plain.size() >= 12 && !plain.startsWith(QStringLiteral("发现节点：")))
         {
-            kc.summary = plain.left(qMin(140, plain.size()));
-            kc.content = QStringLiteral("「%1」在公开资料中的相关段落：\n%2\n\n（来源：%3）")
-                             .arg(node.keyword.trimmed(), plain.left(900),
-                                  clean.section(QStringLiteral("（来源页面："), 1)
-                                      .section(QStringLiteral("）"), 0, 0).trimmed());
+            KnowledgeCardInput cardInput;
+            cardInput.title = node.keyword.trimmed();
+            cardInput.passages.append(plain.left(1200));
+            const QString url = clean.section(QStringLiteral("（来源页面："), 1)
+                                    .section(QStringLiteral("）"), 0, 0).trimmed();
+            cardInput.sourceLines.append(url.isEmpty()
+                ? QStringLiteral("检索摘要")
+                : QStringLiteral("检索摘要 %1").arg(url));
+            const domain::KnowledgeCard card = KnowledgeCardBuilder::build(cardInput);
+            kc.summary = !card.definition.isEmpty()
+                             ? card.definition.left(140)
+                             : plain.left(qMin(140, plain.size()));
+            kc.content = card.toContent();
             kc.contentOrigin = QStringLiteral("source_quote");
+            kc.algorithmVersion = QStringLiteral("card-extract-v1");
         }
     }
     return kc;
@@ -284,31 +294,6 @@ double scoreSegment(const domain::StoredSegment &segment, const QStringList &ter
     return score;
 }
 
-QString composePassageBody(const QString &keyword, const QList<PassageHit> &hits,
-                           const QHash<qint64, QString> &resourceTitles,
-                           const QHash<qint64, QString> &resourceUrls)
-{
-    QStringList blocks;
-    blocks.append(QStringLiteral("「%1」的公开资料原文摘录（可逐段核对来源）：").arg(keyword));
-    for (int i = 0; i < hits.size(); ++i)
-    {
-        const PassageHit &h = hits.at(i);
-        QString label = resourceTitles.value(h.resourceId).trimmed();
-        if (label.isEmpty())
-            label = h.heading.trimmed();
-        if (label.isEmpty())
-            label = QStringLiteral("公开资料 #%1").arg(h.resourceId);
-        QString url = resourceUrls.value(h.resourceId).trimmed();
-        QString caption = QStringLiteral("[%1] 《%2》").arg(i + 1).arg(label);
-        if (!url.isEmpty())
-            caption += QStringLiteral("（%1）").arg(url);
-        if (!h.heading.trimmed().isEmpty() && h.heading.trimmed() != label)
-            caption += QStringLiteral(" · %1").arg(h.heading.trimmed());
-        blocks.append(caption + QLatin1Char('\n') + h.text.left(700));
-    }
-    return blocks.join(QStringLiteral("\n\n"));
-}
-
 // 在完成扩展后统一匹配，先抓到的页面也能为后发现的子节点提供正文。
 // 只摘录能在资料库按段落核对的文本；未命中关键词时退回到同任务已抓取资料的正文摘要，
 // 保证联网发现出的知识点都有可学习的正文与来源，而不是只剩一个标题。
@@ -392,7 +377,8 @@ AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
             // AI 校对已经产出完整微课：不覆盖其简介与正文。
             if (existing.contentOrigin == QStringLiteral("model_generated")
                 || existing.reviewStatus != domain::KnowledgeReviewStatus::Candidate
-                || existing.content.trimmed().size() >= 180)
+                || (existing.content.trimmed().size() >= 180
+                    && existing.algorithmVersion != QStringLiteral("card-extract-v1")))
                 continue;
             const QString desc = existing.description.trimmed();
             if (!desc.isEmpty() && !desc.startsWith(QStringLiteral("知识发现候选"))
@@ -458,18 +444,35 @@ AppError attachPassages(infra::Database &db, const DiscoveryTaskRecord &task,
             ev.originType = QStringLiteral("source_quote");
             candidate.evidence.append(ev);
         }
-        candidate.summary = !existingDescription.isEmpty()
-            ? existingDescription
-            : (usedFallback
-                   ? QStringLiteral("「%1」：%2").arg(term, firstSentence(picked.first().text, 130))
-                   : firstSentence(picked.first().text, 140));
-        candidate.content = composePassageBody(term, picked, resourceTitles, resourceUrls);
+        KnowledgeCardInput cardInput;
+        cardInput.title = term;
+        cardInput.description = existingDescription;
+        for (const auto &h : picked)
+        {
+            cardInput.passages.append(h.text);
+            QString label = resourceTitles.value(h.resourceId).trimmed();
+            if (label.isEmpty())
+                label = h.heading.trimmed();
+            if (label.isEmpty())
+                label = term;
+            QString src = QStringLiteral("《%1》").arg(label);
+            const QString url = resourceUrls.value(h.resourceId).trimmed();
+            if (!url.isEmpty())
+                src += QStringLiteral(" %1").arg(url);
+            cardInput.sourceLines.append(src);
+        }
+        domain::KnowledgeCard card = KnowledgeCardBuilder::build(cardInput);
         if (usedFallback)
-            candidate.content += QStringLiteral("\n\n（以上为本次检索资料的相关段落，"
-                                                "供结合「%1」对照学习。）").arg(term);
+            card.missingAspects.append(QStringLiteral("未命中「%1」的直接定义，依据来自同任务检索资料").arg(term));
+        candidate.summary = !existingDescription.isEmpty()
+                                ? existingDescription
+                                : (card.definition.isEmpty()
+                                       ? firstSentence(picked.first().text, 140)
+                                       : card.definition.left(140));
+        candidate.content = card.toContent();
         candidate.contentOrigin = QStringLiteral("source_quote");
-        candidate.algorithmVersion = usedFallback ? QStringLiteral("passages-fallback-v2")
-                                                  : QStringLiteral("passages-v2");
+        candidate.algorithmVersion = usedFallback ? QStringLiteral("card-fallback-v1")
+                                                  : QStringLiteral("knowledge-card-v1");
         qint64 kid = 0;
         infra::KnowledgeRepository::UpsertOutcome outcome;
         err = knowledge.upsertCandidate(task.subjectId, candidate, &outcome, &kid);
@@ -542,16 +545,29 @@ AppError fillMissingCandidateBodiesForTask(infra::Database &db, const DiscoveryT
         }
         if (snippets.isEmpty())
             continue;
-        QString body = QStringLiteral("「%1」的相关资料摘录：\n%2")
-                           .arg(node.name.trimmed(), snippets.join(QStringLiteral("\n\n")));
-        if (!sources.isEmpty())
-            body += QStringLiteral("\n\n来源：%1").arg(sources.mid(0, 3).join(QStringLiteral("；")));
+        KnowledgeCardInput cardInput;
+        cardInput.title = node.name.trimmed();
+        cardInput.description = node.description.trimmed();
+        cardInput.passages = snippets;
+        for (int i = 0; i < snippets.size(); ++i)
+        {
+            const QString src = i < sources.size() ? sources.at(i)
+                                                   : (sources.isEmpty() ? QStringLiteral("检索摘要")
+                                                                        : sources.last());
+            cardInput.sourceLines.append(src);
+        }
+        const domain::KnowledgeCard card = KnowledgeCardBuilder::build(cardInput);
+        const QString body = card.toContent();
         const QString desc = node.description.trimmed();
         const bool hasMeaningfulDesc = !desc.isEmpty()
             && !desc.startsWith(QStringLiteral("知识发现候选"))
             && !desc.startsWith(QStringLiteral("来自知识发现任务"))
             && node.contentOrigin != QStringLiteral("model_generated");
-        const QString summary = hasMeaningfulDesc ? desc : firstSentence(snippets.first(), 140);
+        const QString summary = hasMeaningfulDesc
+                                    ? desc
+                                    : (card.definition.isEmpty()
+                                           ? firstSentence(snippets.first(), 140)
+                                           : card.definition.left(140));
         err = knowledge.updateNode(node.id, node.name, summary, body, node.difficulty,
                                    node.estimatedMinutes, node.importance);
         if (!err.isOk())

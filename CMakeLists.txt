@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(KnowledgeFlow VERSION 0.1.4 LANGUAGES CXX)
+project(KnowledgeFlow VERSION 0.1.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,6 +42,8 @@ add_library(kf_core STATIC
     src/Domain/Parsing.h
     src/Domain/Nlp.h
     src/Domain/Knowledge.h
+    src/Domain/KnowledgeCard.h
+    src/Domain/KnowledgeCard.cpp
     src/Domain/StudyPlan.h
     src/Domain/StudyPlan.cpp
     src/Domain/StudySession.h
@@ -94,6 +96,8 @@ add_library(kf_core STATIC
     src/Application/CurriculumGenerationJob.cpp
     src/Application/ContentGenerationService.h
     src/Application/ContentGenerationService.cpp
+    src/Application/KnowledgeCardBuilder.h
+    src/Application/KnowledgeCardBuilder.cpp
     src/Application/StarterCourse.h
     src/Application/StarterCourse.cpp
     src/Application/ContentGenerationJob.h

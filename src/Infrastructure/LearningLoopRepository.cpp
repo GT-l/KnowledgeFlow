@@ -140,16 +140,30 @@ AppError LearningLoopRepository::countLessonsCompletedOnDate(qint64 subjectId,
     if (out) *out = 0;
     if (subjectId <= 0 || dateIso.isEmpty())
         return AppError(ErrorCode::InvalidArgument, QStringLiteral("主题或日期非法"));
+    const QDate wanted = QDate::fromString(dateIso, Qt::ISODate);
+    if (!wanted.isValid())
+        return AppError(ErrorCode::InvalidArgument, QStringLiteral("日期格式非法"));
+    // completed_at 以 UTC ISO 时间落库，而每日总结按用户本地日期统计；
+    // 直接比较 substr(...,1,10) 会在 UTC+8 的 00:00–08:00 漏算当日完成课时。
     QSqlQuery q(m_db.acquireForCurrentThread());
     q.prepare(QStringLiteral(
-        "SELECT COUNT(*) FROM lesson_progress p "
-        "WHERE p.subject_id=? AND substr(p.completed_at,1,10)=?"));
+        "SELECT completed_at FROM lesson_progress p "
+        "WHERE p.subject_id=? AND p.completed_at IS NOT NULL AND p.completed_at != ''"));
     q.addBindValue(subjectId);
-    q.addBindValue(dateIso);
     if (!q.exec())
         return dbError(q, QStringLiteral("count lessons completed on date"));
-    if (q.next() && out)
-        *out = q.value(0).toInt();
+    int completed = 0;
+    while (q.next())
+    {
+        const QString raw = q.value(0).toString();
+        const QDateTime utc = QDateTime::fromString(raw, Qt::ISODate);
+        const QDate day = utc.isValid() ? utc.toLocalTime().date()
+                                        : QDate::fromString(raw.left(10), Qt::ISODate);
+        if (day == wanted)
+            ++completed;
+    }
+    if (out)
+        *out = completed;
     return AppError::ok();
 }
 

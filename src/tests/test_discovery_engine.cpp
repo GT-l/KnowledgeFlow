@@ -9,6 +9,7 @@
 
 #include "Application/DiscoveryControl.h"
 #include "Application/KnowledgeCandidateExtractor.h"
+#include "Application/KnowledgeCardBuilder.h"
 #include "Application/KnowledgeDiscoveryEngine.h"
 #include "Domain/Discovery.h"
 #include "Domain/Knowledge.h"
@@ -156,6 +157,7 @@ private slots:
     void cleanup();
 
     void extractorFiltersTemplateTitlesAndExtractsStructure();
+    void extractorCapturesSectionBodyAsEvidence();
     void engineBuildsLayeredDiscoveryTreeWithParents();
     void engineRerunIsIdempotent();
     void engineProtectsUserConfirmedAndAdjustedNodes();
@@ -213,6 +215,40 @@ qint64 TestDiscoveryEngine::seedTask(qint64 subjectId, const QString &topic,
     const AppError err = repo.createTask(task, &id);
     Q_ASSERT(err.isOk());
     return id;
+}
+
+void TestDiscoveryEngine::extractorCapturesSectionBodyAsEvidence()
+{
+    const QString html = QStringLiteral(
+        "<html><body>"
+        "<h2>智能指针</h2>"
+        "<p>智能指针是一种利用对象作用域自动管理动态内存的 C++ 类模板，是 RAII 原则的典型应用。</p>"
+        "<p>它通过析构函数在离开作用域时自动释放所指向的对象，从而避免手动 delete 造成的内存泄漏；"
+        "std::shared_ptr 使用控制块维护强引用计数，计数归零时才销毁托管对象。</p>"
+        "<h2>循环引用</h2>"
+        "<p>当两个对象互相持有 shared_ptr 时引用计数永远不归零，会造成内存泄漏，需要改用 weak_ptr。</p>"
+        "</body></html>");
+    QList<DiscoveredCandidate> out;
+    CandidateExtractionOptions options;
+    QVERIFY(KnowledgeCandidateExtractor::extract(
+                html, QStringLiteral("https://docs.test/smartptr"), QStringLiteral("C++"),
+                options, &out).isOk());
+    const auto it = std::find_if(out.begin(), out.end(), [](const DiscoveredCandidate &c) {
+        return c.keyword == QStringLiteral("智能指针");
+    });
+    QVERIFY(it != out.end());
+    QVERIFY2(it->evidenceText.size() > 80,
+             qPrintable(QStringLiteral("证据不能只保留关键词名：%1").arg(it->evidenceText)));
+    QVERIFY(it->evidenceText.contains(QStringLiteral("自动管理动态内存")));
+    QVERIFY(it->evidenceText.contains(QStringLiteral("控制块维护强引用计数")));
+
+    // 抽取候选经 makeNodeCandidate 后应立即形成完整知识卡正文而非关键词复述。
+    KnowledgeCardInput input;
+    input.title = it->keyword;
+    input.passages.append(it->evidenceText);
+    const domain::KnowledgeCard card = KnowledgeCardBuilder::build(input);
+    QVERIFY(card.isValid());
+    QVERIFY(card.definition.contains(QStringLiteral("自动管理动态内存")));
 }
 
 void TestDiscoveryEngine::extractorFiltersTemplateTitlesAndExtractsStructure()

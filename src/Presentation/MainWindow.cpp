@@ -75,7 +75,36 @@ MainWindow::MainWindow(const AppServices &services, const QString &dataError,
     // 侧栏滚动区已内置于 makeSidebar（小窗口下导航项可滚动、不堆叠）。
     m_sidebar = makeSidebar(m_stack);
     lay->addWidget(m_sidebar);
-    lay->addWidget(m_stack, 1);
+
+    // 右侧工作区：顶部上下文/快捷操作命令栏 + 页面栈（沉浸式学习会话时顶栏随侧栏一起隐藏）。
+    auto *rightArea = new QWidget(body);
+    auto *rightLay = new QVBoxLayout(rightArea);
+    rightLay->setContentsMargins(0, 0, 0, 0);
+    rightLay->setSpacing(0);
+    m_topBar = new QFrame(rightArea);
+    m_topBar->setObjectName(QStringLiteral("topCommandBar"));
+    auto *topLay = new QHBoxLayout(m_topBar);
+    topLay->setContentsMargins(22, 8, 22, 8);
+    topLay->setSpacing(12);
+    auto *crumbPath = new QLabel(QStringLiteral("WORKSPACE  /"), m_topBar);
+    crumbPath->setObjectName(QStringLiteral("topCrumbPath"));
+    m_crumbTitle = new QLabel(QStringLiteral("首页"), m_topBar);
+    m_crumbTitle->setObjectName(QStringLiteral("topCrumbTitle"));
+    topLay->addWidget(crumbPath);
+    topLay->addWidget(m_crumbTitle);
+    topLay->addStretch(1);
+    m_themeBadge = new QLabel(m_topBar);
+    m_themeBadge->setObjectName(QStringLiteral("topThemeBadge"));
+    m_themeBadge->setText(QStringLiteral("跟随系统 · 自动深浅色"));
+    topLay->addWidget(m_themeBadge);
+    auto *topToday = new QPushButton(QStringLiteral("进入今日学习 →"), m_topBar);
+    topToday->setObjectName(QStringLiteral("topQuickAction"));
+    topToday->setCursor(Qt::PointingHandCursor);
+    connect(topToday, &QPushButton::clicked, this, &MainWindow::startTodayLearning);
+    topLay->addWidget(topToday);
+    rightLay->addWidget(m_topBar);
+    rightLay->addWidget(m_stack, 1);
+    lay->addWidget(rightArea, 1);
     setCentralWidget(central);
 
     buildPages();
@@ -477,12 +506,18 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
     auto *brand = new QLabel(QStringLiteral("KnowledgeFlow"), inner);
     brand->setObjectName(QStringLiteral("appBrand"));
     lay->addWidget(brand);
+    auto *brandSub = new QLabel(QStringLiteral("LOCAL KNOWLEDGE OS"), inner);
+    brandSub->setObjectName(QStringLiteral("appBrandSub"));
+    lay->addWidget(brandSub);
     // 按钮按 PageId 索引存放（导航顺序与页面索引解耦：主/次导航可按产品层重排，
     // 但 m_navButtons[PageId] 始终指向对应页面按钮）。
     m_navButtons = QList<QPushButton *>(PageStudySession, nullptr);
 
     // ---- E12-I：6 个主导航（覆盖普通用户 90% 的日常路径）----
-    lay->addSpacing(16);
+    lay->addSpacing(12);
+    auto *groupLabel = new QLabel(QStringLiteral("学习闭环"), inner);
+    groupLabel->setObjectName(QStringLiteral("navGroupLabel"));
+    lay->addWidget(groupLabel);
     addNavButton(lay, QStringLiteral("首页"), PageHome)->setProperty("primaryNav", true);
     addNavButton(lay, QStringLiteral("学习主题"), PageSubjects)->setProperty("primaryNav", true);
     addNavButton(lay, QStringLiteral("我的学习"), PageMyLearning)->setProperty("primaryNav", true);
@@ -524,6 +559,9 @@ QWidget *MainWindow::makeSidebar(QWidget *pageContainer)
 
     lay->addStretch(1);
     addNavButton(lay, QStringLiteral("设置"), PageSettings);
+    auto *footerHint = new QLabel(QStringLiteral("数据仅存本机 · 跟随系统深浅色"), inner);
+    footerHint->setObjectName(QStringLiteral("sidebarFooterHint"));
+    lay->addWidget(footerHint);
 
     return sidebar;
 }
@@ -582,11 +620,23 @@ void MainWindow::navigateTo(int pageIndex)
         if (btn)
             btn->setChecked(btn->property("pageIndex").toInt() == pageIndex);
     }
-    // E12-F：独立沉浸式学习会话隐藏侧栏（专注模式）；切回其他页面恢复。
+    if (m_crumbTitle)
+    {
+        static const char *const titles[] = {
+            "首页 · 知识工作台", "学习主题", "资料导入", "网络采集", "我的学习",
+            "知识体系", "知识依赖图", "学习路径", "学习计划", "今日任务",
+            "练习与复习", "限时考试", "错题本", "学习统计", "学习报告", "设置", "学习会话"
+        };
+        if (pageIndex >= 0 && pageIndex < static_cast<int>(sizeof(titles) / sizeof(titles[0])))
+            m_crumbTitle->setText(QString::fromUtf8(titles[pageIndex]));
+    }
+    if (m_themeBadge)
+        m_themeBadge->setText(QStringLiteral("跟随系统 · 自动深浅色"));
+    // E12-F：独立沉浸式学习会话隐藏侧栏与顶栏（专注模式）；切回其他页面恢复。
     if (m_sidebar)
         m_sidebar->setVisible(pageIndex != PageStudySession);
-
-
+    if (m_topBar)
+        m_topBar->setVisible(pageIndex != PageStudySession);
 }
 
 } // namespace presentation

@@ -29,7 +29,15 @@
 
 ## 4. CI 与 GitHub Release
 
-（待 CI 完成后回填）
+- 提交与标签：release 提交 `a737ac231e6a0a82895724fccbe15eec66acd49e`（基于 `origin/main` `0628143`），annotated tag `v0.1.5` 指向该提交；本地与远程 `main` 已推送（本机 git 走 `-c http.version=HTTP/1.1` 规避代理 502）。
+- CI 运行：
+  - `main` push run `51701140404`：completed / **success**。
+  - tag `v0.1.5` run `51701157664`：Windows x64 / macOS x64 / macOS arm64 三条构建车道 + `release` job **全部 success**（未使用强制放行参数）。
+- **GitHub Release v0.1.5 已发布**（release id `496808390`，`published_at` 2026-12-25T01:38:10Z，draft=false，prerelease=false）：
+  - 地址：https://github.com/GT-l/KnowledgeFlow/releases/tag/v0.1.5
+  - `KnowledgeFlow-0.1.5-macOS-arm64.dmg`：29,788,205 B，SHA-256 `35a0e8bd5e3aabfe2e058b95ddc677dc2d94f6f10f6dd41b59a7255c2eeb8262`（本次 arm64 产物已验证：编译 + 回归全通过）
+  - `KnowledgeFlow-0.1.5-macOS-x64.dmg`：29,954,530 B，SHA-256 `a7659c3162d81451e22743f2d55a59768f3978d00cbbce99f59e83e51d312066`
+  - `KnowledgeFlow-0.1.5-Windows-x64.zip`：40,990,902 B，SHA-256 `5eb55e6d9d7988bf3f8481689aaa5031108dce66cdb6b959c05601ee18ae101a`
 
 ## 5. 本地打包产物（Windows x64 便携包，用于本机验收）
 
